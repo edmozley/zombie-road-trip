@@ -1031,7 +1031,7 @@ function estate(T, s, rnd) {
   for (let v = 30; v <= 42; v += 2) T.line(c0 + 2, v, c0 + 34, v, 0.3, C.crops);
 
   // the bunker: a grassy mound with a concrete portal facing the house, the
-  // blast door open, air vents on top - and the stash just inside the door
+  // blast door open, air vents on top - and the stash waiting at the door
   bunker(T, ...span(N, 40, 66), 188, 210);
   T.pickup(N(60), 183, 'ammo');
   const [bx, bz] = T.W(N(53), 183.5);

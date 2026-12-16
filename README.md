@@ -85,6 +85,27 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Billionaire estates
+
+Out in the countryside, away from the towns, the rich have walled themselves in - gold squares on the minimap, "<Name> Hall", "Manor", "Park", "Towers" in NEARBY. Drive in through the gate piers and up the tree-lined avenue:
+
+- **The house:** three floors with a portico of columns over the front door and a wing either side, a fountain in the forecourt, box hedges in the formal garden.
+- **The toys** (on the side with more room): a tennis court, a row of garages with **supercars** you can take - the fastest thing on wheels (about 170 mph), low and twitchy, and it won't take much of a beating - and a helipad with a helicopter.
+- **Behind the house:** the terrace, the swimming pool with sun loungers and a pool house.
+- **The staff:** a lodge by the gate, a terrace of servants' cottages and their kitchen garden.
+- **The bunker:** a grassy mound in the back corner with a concrete portal and an open blast door. The family's **cash stash (£1,000)** is waiting at the door - once per visit, it doesn't come back.
+
+Estates only go in map squares that no industrial site wanted, so adding them moved nothing that was already there.
+
+![A billionaire's estate from the air: house, pool, bunker, helipad, tennis court and cottages](docs/images/estate-aerial.png)
+![Taking a supercar up the drive](docs/images/estate-supercar.png)
+
+## Farms and animals
+
+Every farmyard (farmhouse, barn, silo) now has a pig pen and a chicken run with a coop, and every block round it is a fenced field: **sheep up on the hills; cows, sheep or crops (wheat, or something green) in the lowlands**. Pastures have a water trough. The animals wander about their field, stop to graze, and run from you - on foot when you get close, and much sooner from a vehicle (the faster it's going, the sooner). Sheep keep together as a flock; chickens dart about and peck.
+
+![A farm: cows, pigs, sheep, wheat](docs/images/farm-aerial.png)
+
 ## Boatyards and speedboats
 
 About every kilometre along the rivers, out in the countryside, there's a boatyard: a boathouse on the bank, a gangway down to a floating jetty, and a speedboat or two moored alongside - cyan diamonds on the minimap. Walk down the jetty and take one. Boats only go on water: run aground on the bank and you stop dead (it hurts at speed). The rudder needs water flowing past it, so a boat won't turn until it's moving, and it slides through corners; the bow lifts as you open it up and it leaves a wake. Stop by the jetty's pump to refuel, and step off onto a jetty or the bank. Rivers run under the highway bridges, so a boat is a way through the country the roads don't take.
@@ -226,6 +247,7 @@ Each 800 m highway square can hold one site. `world.js` decides where it goes an
 - spaceports only where there are no settlements nearby; deserts preferred
 - power stations get cooling towers only if a river runs behind them; otherwise they're built as gas plants
 - solar farms in the desert, wind farms on the hills
+- billionaire estates only in squares no industry took (the next 15% of the same roll), away from towns and cities, not in the desert or the mountains
 - every site has an access road from the nearest highway to its gate, on the 50 m street grid, meeting the highway at a T-junction
 
 **Layout:** each site is laid out front (the gate) to back, with the big, noisy or dangerous parts at the back: runways, launch pads, cooling towers.

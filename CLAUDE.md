@@ -27,7 +27,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `world.js` | World rules, pure maths, no rendering: continents and the sea (`coast(x, z)` = metres inland, `shore`, `cliffiness`, countries), noise terrain, biomes, settlements and urban density, rivers, industrial site planning, and the height layers |
 | `chunks.js` | Builds a chunk: terrain mesh and grid, water, roads, junctions, bridges, blocks and lots, countryside props. Also `ChunkManager` (streaming and colliders) |
 | `buildings.js` | Town architecture: 6 skyscraper styles, offices and flats, shops, houses, facades (windows and doors rules), rooftops, street furniture |
-| `sites.js` | Industrial site layouts: airport, spaceport, military, power, solar, wind. Uses a local frame: u along the gate side, v inward from the gate |
+| `sites.js` | Site layouts: airport, spaceport, military, power, solar, wind, and billionaire estates. Uses a local frame: u along the gate side, v inward from the gate |
 | `geo.js` | `GeoBuilder` (faces, decals, lines, surface weights) and 2D footprint helpers |
 | `ground.js` | One ShaderMaterial for all faces: grass, sand, rock, snow, pavements, concrete, water, lit windows |
 | `car.js` | The vehicle you're in (one `Car`, re-dressed by `setSpec`): per-vehicle arcade driving, tracks, helicopter flight (`fly`), collisions, and the car's cockpit interior |
@@ -41,6 +41,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `seaside.js` | Seafront blocks (promenade, hotels/shops), harbours (`harbourFor` per town, built in pieces per chunk), clifftop viewpoints |
 | `boatyards.js` | Boatyards on the rivers (`boatyardFor`: ~1 per km, pure, spaced by a hash contest; `buildBoatyard`; `nearBoatyard` keeps trees off). Speedboats are a vehicle (`SPECS.boat`, `Car.sail`) |
 | `rail.js` | Railways: lines between cities along highways (`railLine`), the track 14 m beside the road (`trackPos`), town blocks set back for it (`railClearance`), the deck height profile per line (`railY`: clearance, 4% slopes, level stations), viaduct/stations geometry (`buildRail`), trains to a timetable (`trainAt`, `drawTrain`, solid via FX faces) |
+| `animals.js` | Farm animals: chunks list pens (`out.animals`), `Animals` keeps the nearby herds alive (wander, graze, flee) and draws them into the FX buffer (lines + faces) |
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |

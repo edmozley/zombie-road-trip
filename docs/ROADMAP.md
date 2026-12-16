@@ -27,6 +27,8 @@ _Last updated: 2026-12-16_
 22. Boatyards and speedboats (16 Dec): a boatyard about every km of river (`boatyards.js`) with a floating jetty and moored speedboats; boats sail on water only (`Car.sail`: aground stops you, rudder needs speed), with a wake
 23. The sea (16 Dec): continents on a hex grid ~17 km apart (~10 min by speedboat), coasts with beaches and cliffs, islands, mountain spines; other countries with their own names, driving on the right. The seaside (`seaside.js`): promenades with hotels and shops, harbours with lighthouses and boats, clifftop viewpoints
 
+24. Billionaire estates and farm animals (16 Dec): an `estate` site type (`world.planSite` → `placeSite`; layout `estate()` in `sites.js`) only in cells no industry took, so nothing existing moved: walls and lodge, avenue, fountain, house with portico and wings, pool, tennis court, servants' cottages, garages with supercars (new `SPECS.supercar`), helipad, a bunker with a one-off £1,000 `cash` pickup. Farms gain a pig pen, a chicken run and fenced fields on every block round them (`farmNear`/`field` in `chunks.js`: sheep on hills, cows/sheep/crops in the lowlands); the animals (`animals.js`) wander, graze and flee, drawn into the FX buffer within 120 m
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.
@@ -46,6 +48,7 @@ _Last updated: 2026-12-16_
 - **Boats:** rivers dwindle in town centres, so there are no boatyards in towns; the river doesn't flow (no current); you can't drive a boat under a low bridge into a town that the river doesn't reach.
 - **Railways:** only cities get stations (towns are passed over); lines only run along one highway, so two cities on different rows and columns aren't joined; trains don't hit anything (you, a helicopter); you can't take a vehicle on the train.
 - **Missions:** the active job isn't saved (reload and it's gone; the cash you earned stays). Passengers aren't drawn in the vehicle. Job pay is a first guess.
+- **Estates and farms:** the bunker can't be entered (the portal is solid; the stash waits at the door); the stash only stays taken until you reload; the pool is a decal (you can drive over it); estate rooms are solid like every building. Animals can't be hurt (shots and cars pass through them), zombies ignore them, and they have no colliders; a field's fence is drawn but doesn't stop you.
 - **Helicopter feel** hasn't been tried by a person yet: climb rate, turn rate and the chase camera distance (`HELI` in `car.js`, `cam` in `SPECS`) are first guesses.
 
 ## Ideas: next steps (agreed or likely)
