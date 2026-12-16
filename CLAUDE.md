@@ -32,6 +32,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `ground.js` | One ShaderMaterial for all faces: grass, sand, rock, snow, pavements, concrete, water, lit windows |
 | `car.js` | The vehicle you're in (one `Car`, re-dressed by `setSpec`): per-vehicle arcade driving, tracks, helicopter flight (`fly`), fast jets (`jetFly`: throttle, roll, pull, stall, touchdown; `autopilot` while main.js autolands it), collisions, and the car's cockpit interior |
 | `vehicles.js` | Every vehicle: `SPECS` (handling), `GUNS`, wireframe models, `bakeVehicle` (parked ones are part of the chunk geometry; `TAKEN` + `rebuildAt` removes one), and the `Fleet` (vehicles you left behind: one small mesh + `chunks.extra` colliders) |
+| `figure.js` | The figure you play: body-part templates (points, triangles, seam outlines) built once; `drawFigure` places each on its bone (`boneFrame`) or the body and writes it into the FX buffer (~1,100 triangles, ~700 lines, 0.07 ms) |
 | `player.js` | On foot: walking, jumping, collisions, falls, the parachute, the inventory (`player.inv`) and the cyan figure holding the selected weapon, drawn into the FX buffer (no extra draw calls) |
 | `weapons.js` | The five weapons (stats, prices, ammo packs, wireframe models shared by the hands and the shop), `KILL_CASH`, `SELL_RATE`, and thrown `Grenades` |
 | `shop.js` | The gun shop page: DOM overlay plus its own small turntable renderer, created on open and disposed on close |

@@ -21,6 +21,7 @@
 //    when you land on the ground. Landing hard without one hurts - that's
 //    falls in general.
 import * as THREE from 'three';
+import { drawFigure } from './figure.js';
 import { rgb } from './geo.js';
 import { clamp } from './noise.js';
 import { newInventory, weaponModel } from './weapons.js';
@@ -206,8 +207,9 @@ export class Player {
     return out.set(this.pos.x + fx * 0.75 + rx * 0.18, this.pos.y + 1.42 + Math.sin(this.pitch) * 0.6, this.pos.z + fz * 0.75 + rz * 0.18);
   }
 
-  // Wireframe figure: same build as a zombie (boxes + jointed limbs) but upright,
-  // cyan, and holding a pistol out in front with both hands.
+  // The figure: posed from the walk and the aim, drawn by figure.js (a
+  // low-poly body built once and moved onto its bones each frame), holding
+  // the selected weapon out in front with both hands.
   draw(fx) {
     if (!this.active) return;
     const cy = Math.cos(this.heading), sy = Math.sin(this.heading);
@@ -219,64 +221,25 @@ export class Player {
       return [X + x * cy + z * sy, Y + y, Z - x * sy + z * cy];
     };
     const seg = (a, b, c) => { const p = tf(...a), q = tf(...b); fx.seg(p[0], p[1], p[2], q[0], q[1], q[2], c); };
-    const box = (x0, y0, z0, x1, y1, z1, c) => {
-      const v = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]];
-      const w = v.map(([a, , b]) => [a, y1, b]);
-      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; seg(v[i], v[j], c); seg(w[i], w[j], c); seg(v[i], w[i], c); }
-    };
-    // A limb is a narrow square tube from a to b: four edges plus a square at
-    // each end. Single lines read as sticks close up; tubes read as arms/legs.
-    const limb = (a, b, r, c) => {
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-      const L = Math.hypot(ux, uy, uz) || 1;
-      // a side vector at right angles to the limb (use x unless the limb runs along x)
-      let vx = 0, vy = uz / L, vz = -uy / L;
-      if (Math.abs(ux / L) > 0.9) { vx = -uz / L; vy = 0; vz = ux / L; }
-      const vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
-      const wx = (uy * vz - uz * vy) / L, wy = (uz * vx - ux * vz) / L, wz = (ux * vy - uy * vx) / L;
-      const ring = (p) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) =>
-        [p[0] + (vx * i + wx * j) * r, p[1] + (vy * i + wy * j) * r, p[2] + (vz * i + wz * j) * r]);
-      const A = ring(a), B = ring(b);
-      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; seg(A[i], A[j], c); seg(B[i], B[j], c); seg(A[i], B[i], c); }
-    };
     const moving = this.speed > 0.4 && this.onGround;
     const sw = moving ? Math.sin(this.phase) * (this.speed > WALK + 0.5 ? 0.7 : 0.45) : 0;
     const bob = moving ? Math.abs(Math.sin(this.phase)) * 0.05 : 0;
-    const hip = 0.95 + bob;
-    // torso: hips narrower than shoulders, so the outline reads as a person
-    // from behind (a plain box reads as a robot)
-    const hw = 0.17, sw2 = 0.26, td = 0.11, shY = hip + 0.56;
-    const lo = [[-hw, hip, -td], [hw, hip, -td], [hw, hip, td], [-hw, hip, td]];
-    const hi = [[-sw2, shY, -td], [sw2, shY, -td], [sw2, shY, td], [-sw2, shY, td]];
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; seg(lo[i], lo[j], BODY); seg(hi[i], hi[j], BODY); seg(lo[i], hi[i], BODY); }
-    // belt, and a jacket zip down the front
-    const by = hip + 0.06, bw = hw + (sw2 - hw) * 0.1;
-    seg([-bw, by, td], [bw, by, td], TROUSERS); seg([-bw, by, -td], [bw, by, -td], TROUSERS);
-    seg([0, hip + 0.06, td], [0, shY - 0.02, td], BODY);
-    // backpack: you mostly see the player from behind, and it reads well from there
-    box(-0.17, hip + 0.14, -td - 0.17, 0.17, shY - 0.05, -td, PACK);
-    seg([-0.17, hip + 0.32, -td - 0.17], [0.17, hip + 0.32, -td - 0.17], PACK);   // flap
-    seg([0, shY, 0], [0, shY + 0.07, 0.01], HEAD);                            // neck
-    box(-0.11, shY + 0.07, -0.1, 0.11, shY + 0.33, 0.13, HEAD);              // head
-    seg([-0.07, shY + 0.22, 0.13], [0.07, shY + 0.22, 0.13], HEAD);         // eyes / visor line
-    // legs: thigh and shin tubes, swinging, with boots pointing forward
-    for (const [lx, s] of [[-0.1, sw], [0.1, -sw]]) {
+    const hip = 0.95 + bob, shY = hip + 0.56;
+    // the joints (body-local): legs swinging, arms out in front holding the
+    // gun at chest height, tilted with the aim, kicked back by recoil
+    const legs = [[-0.1, sw], [0.1, -sw]].map(([lx, s]) => {
       const ky = hip - 0.48 * Math.cos(s), kz = 0.48 * Math.sin(s);
-      const fy = Math.max(0.09, ky - 0.42), fzz = kz + (s > 0 ? -0.05 : 0.05);
-      limb([lx, hip, 0], [lx, ky, kz], 0.075, TROUSERS);
-      limb([lx, ky, kz], [lx, fy, fzz], 0.06, TROUSERS);
-      box(lx - 0.065, fy - 0.09, fzz - 0.08, lx + 0.065, fy, fzz + 0.2, BOOT);
-    }
-    // arms out in front, gun at chest height, tilted with the aim
+      const fy = Math.max(0.09, ky - 0.42), fz = kz + (s > 0 ? -0.05 : 0.05);
+      return { hip: [lx, hip, 0], knee: [lx, ky, kz], ankle: [lx, fy, fz], toe: -s * 0.3, side: lx > 0 ? -1 : 1 };
+    });
     const reach = 0.6 - this.recoil * 0.12, gy = hip + 0.46 + Math.sin(this.pitch) * 0.45 + this.recoil * 0.06;
-    const hand = [-0.04, gy, reach];
-    // upper arm + forearm tubes from the shoulders, elbows bent, hands on the grip
-    const eR = [0.21, gy - 0.12, reach * 0.42], eL = [-0.25, gy - 0.12, reach * 0.42];
-    limb([0.24, shY - 0.04, 0], eR, 0.055, BODY);
-    limb(eR, [0.02, gy - 0.03, reach - 0.03], 0.045, BODY);
-    limb([-0.24, shY - 0.04, 0], eL, 0.055, BODY);
-    limb(eL, [-0.1, gy - 0.03, reach - 0.03], 0.045, BODY);
-    box(-0.11, gy - 0.07, reach - 0.08, 0.03, gy + 0.03, reach + 0.02, HEAD);    // hands
+    const arms = [
+      { shoulder: [0.24, shY - 0.04, 0], elbow: [0.21, gy - 0.12, reach * 0.42], wrist: [0.02, gy - 0.03, reach - 0.08], side: 1 },
+      { shoulder: [-0.24, shY - 0.04, 0], elbow: [-0.25, gy - 0.12, reach * 0.42], wrist: [-0.1, gy - 0.03, reach - 0.08], side: -1 },
+    ];
+    // the body leans into a run; the head tips with your aim
+    const lean = moving ? (this.speed > WALK + 0.5 ? 0.16 : 0.06) : 0;
+    drawFigure(fx, { hip: [0, hip, 0], left: legs[1], right: legs[0], armL: arms[0], armR: arms[1] }, tf, lean, this.pitch * 0.5);
     // the selected weapon, from its model: tilted with the aim, kicked back by recoil
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const hx = -0.04, hy = gy, hz = reach + 0.02;

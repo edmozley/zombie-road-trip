@@ -49,6 +49,8 @@ _Last updated: 2026-12-16_
 
 35. Fast jets, autoland and the far view (16 Dec, Ed: "high altitude fast jets... can the plane land automatically - an actual landing sequence"; and "people won't mind the airplane taxiing" -> flights taxi at a real 10 m/s again, 5.5-7 min): `SPECS.jet` + `jetModel` (vehicles.js), `Car.jetFly` (throttle that stays, roll + auto-level, pull, stall, gentle-touchdown-or-crash, ceiling 9 km, Mach 1.2), two per airport behind the helipads, cannon 700 m, refuel at airports, sonic boom, ejection (`player.drop` openBelow 800); `planLanding` in flights.js (L: a Bezier from where you are, stretched to come down at 20%, onto the final; even sample spacing; re-uses speeds/attitude) and `landingDir` (land over clear ground); `far.js` (2 km tiles, 200 m samples, slot buffers, a hole round the loaded chunks) with the fog drawn back by height in main.js
 
+36. The figure you play, rebuilt (16 Dec, Ed: "significantly increase geometry of our main character without hammering compute"): `figure.js` - every body part a template built once (points, triangles, seam outlines), placed on its bone each frame and written into the FX buffer: 686 lines + 1,140 solid triangles (was ~150 lines), 0.066 ms a frame, no draw calls; head with face and goggles, shaped torso with collar/zip/pockets, belt and pouches, cargo trousers with knee pads, boots with laces, gloves, backpack with bedroll and straps; leans into a run, head tips with the aim. FX limits up to 48k/30k vertices
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.
@@ -79,7 +81,7 @@ _Last updated: 2026-12-16_
 - **Helicopter feel** hasn't been tried by a person yet: climb rate, turn rate and the chase camera distance (`HELI` in `car.js`, `cam` in `SPECS`) are first guesses.
 
 ## Ideas: next steps (agreed or likely)
-- **Player figure polish** (noticed in screenshots, 16 Dec): an 8-sided head instead of a box; a forward lean and arm pump when running; a slumped dead pose instead of tipping flat; check the figure against the night sky. A level crosshair passes just over zombie heads at range (the camera is 2.05 m up) - fine with mouse aim, worth a look.
+- **Player figure polish:** the rounded head and the lean are done (item 36); still open: a slumped dead pose instead of tipping flat; the zombies could get the same treatment (they're still boxes and lines, and there are hundreds, so it would need a near/far version); check the figure against the night sky. A level crosshair passes just over zombie heads at range (the camera is 2.05 m up) - fine with mouse aim, worth a look.
 - **More neon signs:** the stroke font in `buildings.js` only has G, U, N and S.
 - **Vehicle follow-ups:** cockpit views for the others (the tank's periscope, the helicopter's bubble); boats on the big rivers; NEARBY listing the nearest helicopter; the airliners you can ride but not fly (flying one yourself would need a take-off and landing model a person can steer).
 - **Car upgrades in shops:** turret ammo, armour, a better turret (garages rather than gun shops?).

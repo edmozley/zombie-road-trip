@@ -49,6 +49,10 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 
 Press **E** to get out of the car and walk, with a pistol. The car stays where you left it and shows on the minimap and in NEARBY. Aiming on foot is a setting (**Mouse**, **Assisted** or **Auto**). Ammo crates fill the pistol, repair kits patch you up, and dying on foot is game over: you get your score, and an offer of resurrection at your car.
 
+You're a proper survivor: goggles pushed up on your head, a jacket with a collar and zip, a belt with pouches, cargo trousers with knee pads, laced boots, gloves, and a backpack with a bedroll. About 1,100 solid triangles, built once and moved onto the skeleton every frame, so it costs next to nothing (0.07 ms a frame, no extra draw calls). You lean into a run, and your head tips with your aim.
+
+![You, from the front](docs/images/figure-front.png)
+
 ## Vehicles
 
 Walk up to any parked vehicle and press **E** to take it. The one you were in stays where you left it (you can go back for it). Each handles differently:
@@ -380,7 +384,8 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/seaside.js` | the seaside: promenades with hotels and shops, harbours, clifftop viewpoints |
 | `src/boatyards.js` | where boatyards go on the rivers, and what's in one |
 | `src/rail.js` | railways: the network, the viaduct's height profile, stations, trains and their timetable |
-| `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
+| `src/player.js` | on foot: walking, jumping, collisions, the inventory, posing the figure |
+| `src/figure.js` | the figure you play: a low-poly body (about 1,100 triangles) built once and moved onto its bones each frame |
 | `src/weapons.js` | the five weapons: stats, prices, ammo, wireframe models; thrown grenades |
 | `src/shop.js` | the gun shop page and its turntable renderer |
 | `src/zombies.js` | horde AI, drawn in one batch |
