@@ -79,8 +79,11 @@ export class Zombies {
     return false;
   }
 
-  update(dt, car, viewDist, time) {
-    const px = car.pos.x, pz = car.pos.z;
+  // `player` is the person on foot, or null when driving. Zombies chase and
+  // bite whoever is exposed: the car when you're in it, you when you're not.
+  update(dt, car, viewDist, time, player = null) {
+    const who = player || car;
+    const px = who.pos.x, pz = who.pos.z;
     // keep the population topped up
     const want = this.max;
     let spawns = 0;
@@ -113,17 +116,17 @@ export class Zombies {
         continue;
       }
 
-      // Hit by the car?
-      if (dist < 2.3 && Math.abs(car.pos.y - z.y) < 2.5) {
-        if (carSpeed > 5) {
-          const s = carSpeed;
-          this.hit(z, 99, car.vel.x * 1.1 + (Math.random() - 0.5) * 4, 5 + s * 0.35, car.vel.z * 1.1 + (Math.random() - 0.5) * 4);
-          car.vel.multiplyScalar(0.96);
-          car.health = Math.max(0, car.health - 0.6);
-          continue;
-        }
-        attackers++;
+      // Hit by the car? (a parked car still knocks down anyone it rolls into)
+      const cd = player ? Math.hypot(car.pos.x - z.x, car.pos.z - z.z) : dist;
+      if (cd < 2.3 && Math.abs(car.pos.y - z.y) < 2.5 && carSpeed > 5) {
+        const s = carSpeed;
+        this.hit(z, 99, car.vel.x * 1.1 + (Math.random() - 0.5) * 4, 5 + s * 0.35, car.vel.z * 1.1 + (Math.random() - 0.5) * 4);
+        car.vel.multiplyScalar(0.96);
+        car.health = Math.max(0, car.health - 0.6);
+        continue;
       }
+      // Close enough to claw at the car, or to bite you
+      if (dist < (player ? 1.25 : 2.3) && Math.abs(who.pos.y - z.y) < (player ? 1.6 : 2.5)) attackers++;
 
       // AI
       if (dist < sense) z.state = 'chase';
@@ -131,7 +134,7 @@ export class Zombies {
       let tx, tz, spd;
       if (z.state === 'chase') {
         z.yaw = Math.atan2(dx, dz);
-        spd = dist < 1.6 ? 0 : z.speed;
+        spd = dist < (player ? 0.9 : 1.6) ? 0 : z.speed;
       } else {
         z.wanderT -= dt;
         if (z.wanderT <= 0) { z.yaw += (Math.random() - 0.5) * 2.5; z.wanderT = 2 + Math.random() * 4; }
@@ -147,8 +150,8 @@ export class Zombies {
       // height lookups are the expensive bit: far zombies update less often
       if (dist < 120 || ((i + (time * 60 | 0)) & 3) === 0) z.y = this.world.height(z.x, z.z);
     }
-    // Zombies clawing at a slow car hurt it
-    if (attackers > 0 && car.health > 0) car.health = Math.max(0, car.health - attackers * 6 * dt);
+    // Zombies clawing at a slow car hurt it; bites hurt you far more
+    if (attackers > 0 && who.health > 0) who.health = Math.max(0, who.health - attackers * (player ? 14 : 6) * dt);
     this.attackers = attackers;
     this.draw(car, viewDist);
   }
@@ -213,6 +216,43 @@ export class Zombies {
       a.addUpdateRange(0, Math.max(3, v * 3));   // only upload what's used
       a.needsUpdate = true;
     }
+  }
+
+  // Which zombie does a ray hit first? (aimed shots on foot)
+  // The ray is tested against each zombie as a vertical column: find where
+  // the ray passes closest to the zombie's centre line (in plan), then check
+  // that point is within `r` sideways and between its feet and the top of its
+  // head. Above 1.5m counts as a head shot.
+  rayHit(o, d, range, r = 0.38) {
+    const hh = d.x * d.x + d.z * d.z;
+    if (hh < 1e-6) return null;
+    let best = null, bestT = range;
+    for (const z of this.list) {
+      if (z.state === 'dead') continue;
+      const t = ((z.x - o.x) * d.x + (z.z - o.z) * d.z) / hh;
+      if (t < 0 || t > bestT) continue;
+      const qx = o.x + d.x * t, qy = o.y + d.y * t, qz = o.z + d.z * t;
+      if (Math.hypot(qx - z.x, qz - z.z) > r) continue;
+      const h = qy - z.y;
+      if (h < 0 || h > 1.9) continue;
+      bestT = t; best = { z, t, head: h > 1.5, x: qx, y: qy, z2: qz };
+    }
+    return best;
+  }
+
+  // Assisted aim: the living zombie nearest the crosshair, if it's within
+  // `cone` radians of the aim direction (measured to its chest)
+  nearestToRay(o, d, range, cone = 0.08) {
+    let best = null, bestA = cone;
+    for (const z of this.list) {
+      if (z.state === 'dead') continue;
+      const vx = z.x - o.x, vy = z.y + 1.2 - o.y, vz = z.z - o.z;
+      const L = Math.hypot(vx, vy, vz);
+      if (L > range || L < 0.5) continue;
+      const a = Math.acos(Math.min(1, (vx * d.x + vy * d.y + vz * d.z) / L));
+      if (a < bestA) { bestA = a; best = z; }
+    }
+    return best;
   }
 
   // Best target in front of the car for auto-aim

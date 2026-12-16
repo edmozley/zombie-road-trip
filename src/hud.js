@@ -10,10 +10,12 @@ const $ = (id) => document.getElementById(id);
 export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
+  car: '#ff8a00',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
+  car: 'parked',
 };
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
@@ -42,7 +44,9 @@ export class HUD {
       fps: $('fps'), debug: $('debug'), place: $('place'),
       speed: $('speed'), fuel: $('fuel-bar'), health: $('health-bar'),
       ammo: $('ammo'), kills: $('kills'), msg: $('msg'),
+      bar1: $('bar1-label'), bar2: $('bar2-label'), ammoLabel: $('ammo-label'),
     };
+    this.footMode = null;
     this.map = $('minimap');
     this.ctx = this.map.getContext('2d');
     this.msgT = 0;
@@ -70,10 +74,19 @@ export class HUD {
     }
     const mph = Math.round(s.car.speed * 2.237);
     this.el.speed.textContent = mph;
-    this.el.fuel.style.width = s.car.fuel + '%';
-    this.el.fuel.style.background = s.car.fuel < 20 ? '#ff3b3b' : '#ff9a3c';
-    this.el.health.style.width = s.car.health + '%';
-    this.el.health.style.background = s.car.health < 30 ? '#ff3b3b' : '#3cff7a';
+    // On foot the dashboard shows you: your health, the car's armour (so you
+    // know whether it's worth walking back to) and pistol rounds
+    if (this.footMode !== s.onFoot) {
+      this.footMode = s.onFoot;
+      this.el.bar1.textContent = s.onFoot ? 'HEALTH' : 'PETROL';
+      this.el.bar2.textContent = s.onFoot ? 'CAR' : 'ARMOUR';
+      this.el.ammoLabel.textContent = s.onFoot ? 'PISTOL' : 'AMMO';
+    }
+    const b1 = s.onFoot ? s.car.health : s.car.fuel, b2 = s.onFoot ? s.vehicle.health : s.car.health;
+    this.el.fuel.style.width = b1 + '%';
+    this.el.fuel.style.background = s.onFoot ? (b1 < 30 ? '#ff3b3b' : '#3ce8ff') : (b1 < 20 ? '#ff3b3b' : '#ff9a3c');
+    this.el.health.style.width = b2 + '%';
+    this.el.health.style.background = b2 < 30 ? '#ff3b3b' : '#3cff7a';
     this.el.ammo.textContent = s.car.ammo;
     this.el.kills.textContent = s.kills;
 
@@ -109,6 +122,8 @@ export class HUD {
         }
       }
     }
+    // on foot, your car is the most important place in the world
+    if (s.onFoot) all.push({ id: 'car', name: 'Your car', kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
     for (const p of s.stations) all.push({ id: `p${Math.round(p.x)},${Math.round(p.z)}`, name: 'Petrol station', kind: 'petrol', x: p.x, z: p.z, arrive: 15 });
     for (const p of all) p.dist = Math.hypot(p.x - cx, p.z - cz);
     all.sort((a, b) => a.dist - b.dist);
@@ -116,6 +131,11 @@ export class HUD {
     // and sites out to ~6km
     let fuel = 0;
     const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2)).slice(0, 8);
+    // keep a selected car's position live (it can roll), and drop it once you're back in
+    if (this.selected && this.selected.kind === 'car') {
+      if (!s.onFoot) this.selected = null;
+      else { this.selected.x = s.vehicle.pos.x; this.selected.z = s.vehicle.pos.z; }
+    }
     // keep the selected place in the list even when it's further away
     if (this.selected && !list.some((p) => p.id === this.selected.id)) list.push(this.selected);
     return list;
@@ -289,12 +309,18 @@ export class HUD {
       const [x, y] = toMap(z.x, z.z);
       ctx.fillRect(x - 1, y - 1, 2, 2);
     }
+    // your parked car, when you're on foot
+    if (s.onFoot) {
+      const [x, y] = toMap(s.vehicle.pos.x, s.vehicle.pos.z);
+      ctx.fillStyle = '#ff8a00';
+      ctx.fillRect(x - 3.5, y - 3.5, 7, 7);
+    }
     ctx.restore();
     this.drawWaypoint(s, scale);
-    // car arrow (always centre, pointing up)
+    // you (always centre, pointing up): orange in the car, cyan on foot
     ctx.save();
     ctx.translate(W / 2, Hh / 2);
-    ctx.fillStyle = '#ff8a00';
+    ctx.fillStyle = s.onFoot ? '#3ce8ff' : '#ff8a00';
     ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill();
     ctx.restore();
   }

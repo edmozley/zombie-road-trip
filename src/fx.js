@@ -14,7 +14,7 @@ const COL = {
 const MAXV = 20000;
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
-  spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff',
+  spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00',
 };
 const RESPAWN_MS = 120000;
 
@@ -104,10 +104,12 @@ export class FX {
     }
   }
 
-  // returns list of collected pickups
-  collect(car) {
+  // returns list of collected pickups; `accept(p)` can leave some behind
+  // (on foot you can't carry a jerry can)
+  collect(car, accept = null) {
     const got = [];
     for (const [id, p] of this.pickups) {
+      if (accept && !accept(p)) continue;
       if (Math.hypot(p.x - car.pos.x, p.z - car.pos.z) < 3 && Math.abs(p.y - car.pos.y) < 3) {
         this.pickups.delete(id);
         this.collected.set(id, performance.now());
@@ -147,7 +149,8 @@ export class FX {
     return pts;
   }
 
-  update(dt, time, car, target, viewDist) {
+  // `extra(fx)` draws anything else into this frame's buffer (the player on foot)
+  update(dt, time, car, target, viewDist, extra = null) {
     this.v = 0;
     const cut = viewDist * viewDist;
     // pickups: spinning crates with a beacon
@@ -215,6 +218,7 @@ export class FX {
         this.seg(ex, y + top, ez, ex - sx * sgn * k, y + top, ez - sz * sgn * k, c);
       }
     }
+    if (extra) extra(this);
     const g = this.mesh.geometry;
     g.setDrawRange(0, this.v);
     for (const a of [g.attributes.position, g.attributes.color]) {

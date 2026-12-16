@@ -240,7 +240,8 @@ export class Car {
       vR *= Math.exp(-grip * dt);
       // turn
       this.heading += (vF * Math.tan(this.steer) / WHEELBASE) * dt * (input.handbrake ? 1.35 : 1);
-      if (hasFuel) this.fuel = Math.max(0, this.fuel - (0.03 + Math.max(0, throttle) * 0.32) * dt);
+      // engineOn is false while you're out of the car: a parked car burns nothing
+      if (hasFuel && this.engineOn !== false) this.fuel = Math.max(0, this.fuel - (0.03 + Math.max(0, throttle) * 0.32) * dt);
     }
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
     this.vel.x = nfx * vF + -nfz * vR;

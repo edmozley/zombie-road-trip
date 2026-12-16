@@ -20,6 +20,12 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **A spaceport**, only ever built far from any town | **A military base**: walls, watchtowers, hangars |
 | ![A river beside the highway](docs/images/bridge.png) | ![A town with wind turbines on the hills](docs/images/wind.png) |
 | **Rivers** wind across the country; highways bridge them | **Wind farms** sit on the hills above town |
+| ![On foot with the pistol, facing a horde](docs/images/on-foot.png) | ![The game-over screen](docs/images/game-over.png) |
+| **On foot**: get out with E and take on the horde with a pistol | **Die on foot** and it's game over, with a score and an offer you can't refuse |
+
+## On foot
+
+Press **E** to get out of the car and walk, with a pistol. The car stays where you left it and shows on the minimap and in NEARBY. Aiming on foot is a setting (**Mouse**, **Assisted** or **Auto**). Ammo crates fill the pistol, repair kits patch you up, and dying on foot is game over: you get your score, and an offer of resurrection at your car.
 
 ## Run it
 
@@ -44,7 +50,11 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | W / S | accelerate / brake & reverse |
 | A / D | steer |
 | Space | handbrake (drift) |
-| Mouse / F | fire (auto-aims at zombies ahead) |
+| Mouse / F | fire (in the car the turret auto-aims at zombies ahead) |
+| E | get out of the car (when nearly stopped) / get back in |
+| On foot: W A S D, Shift, Space | walk, run, jump |
+| On foot: mouse or arrow keys | aim (click once to capture the mouse; Esc frees it) |
+| O | aim setting on foot: mouse / assisted / auto (also on the start screen) |
 | C | camera: chase / far / close / drone / cockpit |
 | V | jump straight to / from the cockpit view |
 | Tab / Shift+Tab | pick a destination from NEARBY (or click it) |
@@ -59,7 +69,8 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 - `?q=low|medium|high`: quality preset
 - `?sky=dusk|day|night`: sky
 - `?x=..&z=..&heading=..`: start position
-- `?demo=N`: auto-start and drive for N seconds; `?horde=N` drops N zombies ahead; `?nav=N` preselects the Nth nearby place; `?cam=0-4` picks the camera (testing)
+- `?foot=1`: start on foot; `?aim=mouse|assist|auto`: the aim setting
+- `?demo=N`: auto-start and drive for N seconds (on foot: keep firing); `?horde=N` drops N zombies ahead; `?nav=N` preselects the Nth nearby place; `?cam=0-4` picks the camera (testing)
 
 ## How the world is made
 
@@ -68,6 +79,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/world.js` | terrain height, biomes, settlements, urban density |
 | `src/chunks.js` | builds and streams 100 m chunks: terrain, roads, pavements, buildings |
 | `src/car.js` | arcade driving |
+| `src/player.js` | on foot: walking, jumping, collisions, the pistol, the wireframe figure |
 | `src/zombies.js` | horde AI, drawn in one batch |
 | `src/fx.js` | pickups, tracers, target marker |
 | `src/buildings.js` | tower styles, rooftops, walls, street furniture |

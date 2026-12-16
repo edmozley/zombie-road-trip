@@ -1,6 +1,6 @@
 # Roadmap and status
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-16_
 
 ## Done (in build order)
 1. A prototype that tested performance: chunk streaming, the car, zombies, shooting, pickups, petrol stations, HUD and minimap
@@ -17,6 +17,7 @@ _Last updated: 2026-12-15_
 12. Industrial sites: airport, spaceport, fortified military base, power station, solar farm, wind farm
 13. The NEARBY points-of-interest panel with waypoint navigation and a beacon
 14. The cockpit camera with working dials, steering wheel and sat-nav; the drone camera
+15. On foot: E to get out and back in, walking/running/jumping, a pistol, an over-the-shoulder camera, the aim setting (mouse / assisted / auto), game over with a score and resurrection at your car
 
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
@@ -31,6 +32,9 @@ _Last updated: 2026-12-15_
 - **The sat-nav arrow** in the cockpit is drawn in the car's local frame. It's correct, but check it feels right while turning.
 
 ## Ideas: next steps (agreed or likely)
+- **Other vehicles, all stealable (agreed 16 Dec):** `Car` becomes a `Vehicle` with a spec (size, model, engine, grip, weight, armour, weapon). Placed by rules: motorbikes in towns, vans and trucks at petrol stations and car parks, buggies in the desert, armoured vehicles or a tank at military bases. "Your vehicle" is whichever you last got out of.
+- **More weapons on foot:** shotgun (spread, knockback), rifle; separate ammo per weapon.
+- **On foot loose ends:** bullets go through buildings (no wall check on the shot); you can't enter buildings (they're solid).
 - **Sound:** engine pitch from speed, gunfire, zombie groans, splashes, radio static.
 - **Gamepad support:** the Gamepad API is easy to add to `readInput`.
 - **Curvy country roads** between towns, generated as a road graph instead of the grid; with bridges and junctions as now.

@@ -23,7 +23,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 
 | File | What it does |
 |---|---|
-| `main.js` | Game loop, input, cameras (0 chase, 1 far, 2 close, 3 drone, 4 cockpit), shooting, refuelling, URL test options |
+| `main.js` | Game loop, input, cameras (0 chase, 1 far, 2 close, 3 drone, 4 cockpit, plus the shoulder camera on foot), shooting (turret and pistol, with the three aim modes), getting in/out (E), game over + resurrection, refuelling, URL test options |
 | `world.js` | World rules, pure maths, no rendering: noise terrain, biomes, settlements and urban density, rivers, industrial site planning, and the 3 height layers |
 | `chunks.js` | Builds a chunk: terrain mesh and grid, water, roads, junctions, bridges, blocks and lots, countryside props. Also `ChunkManager` (streaming and colliders) |
 | `buildings.js` | Town architecture: 6 skyscraper styles, offices and flats, shops, houses, facades (windows and doors rules), rooftops, street furniture |
@@ -31,6 +31,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `geo.js` | `GeoBuilder` (faces, decals, lines, surface weights) and 2D footprint helpers |
 | `ground.js` | One ShaderMaterial for all faces: grass, sand, rock, snow, pavements, concrete, water, lit windows |
 | `car.js` | Arcade physics, collisions, the car model, and the cockpit interior with moving needles and steering wheel |
+| `player.js` | On foot: walking, jumping, collisions, the pistol (`PISTOL` stats) and the cyan figure, drawn into the FX buffer (no extra draw calls) |
 | `zombies.js` | Spawning, AI and the batched rendering |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |
@@ -103,6 +104,7 @@ Select-String -Path "$out\err.txt" -Pattern "\[zrt\]|Uncaught|Error"
   - `demo=N`: auto-start (drive for N seconds)
   - `horde=N`: drop N zombies ahead
   - `nav=N`: preselect the Nth nearby place
+  - `foot=1`: start on foot; `aim=mouse|assist|auto`: the aim setting
 - **Limits of headless testing:** it renders only a few frames, and SwiftShader FPS means nothing. Use it for errors and visuals, not performance or long simulations.
 - **`[zrt]` console log:** reports how many chunks were built at spawn and how long they took. Watch the per-chunk time.
 - **Testing pure logic:** put a temporary HTML page in `tools/` with an import map (`{"three":"../vendor/three.module.js"}`), import `../src/world.js` etc, write results into the DOM and read them with `--dump-dom`. Delete `tools/` afterwards.

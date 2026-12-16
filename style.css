@@ -66,3 +66,30 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #start .controls b { color: #ffe23c; }
 #start .go { margin-top: 30px; color: #ff8a00; animation: pulse 1.4s infinite; letter-spacing: 3px; }
 @keyframes pulse { 50% { opacity: 0.3; } }
+
+/* ---- on foot ---- */
+#crosshair { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+#crosshair::before, #crosshair::after { content: ''; position: absolute; background: #3ce8ff; box-shadow: 0 0 4px #3ce8ff; }
+#crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+#crosshair::after { top: 10px; left: 0; width: 22px; height: 2px; }
+#hurt { position: absolute; inset: 0; opacity: 0; transition: opacity 0.15s;
+  background: radial-gradient(ellipse at center, rgba(255, 0, 0, 0) 45%, rgba(255, 20, 20, 0.85) 100%); }
+
+#aim-pick { margin-top: 26px; font-size: 12px; letter-spacing: 3px; color: #00e5ff; cursor: default; }
+#aim-pick button, #gameover button { font: inherit; letter-spacing: 1px; margin-left: 8px; padding: 5px 12px; cursor: pointer;
+  background: rgba(0, 0, 0, 0.6); color: #ccc; border: 1px solid #555; }
+#aim-pick button:hover, #gameover button:hover { border-color: #00e5ff; color: #fff; }
+#aim-pick button.on { border-color: #3ce8ff; color: #3ce8ff; box-shadow: 0 0 8px rgba(60, 232, 255, 0.5); }
+
+#gameover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(40, 0, 0, 0.55), rgba(0, 0, 0, 0.92)); text-align: center; }
+#gameover h1 { font-size: 72px; margin: 0; color: #ff2a2a; letter-spacing: 10px; text-shadow: 0 0 18px rgba(255, 42, 42, 0.7); }
+#gameover .sub { color: #00e5ff; letter-spacing: 4px; text-transform: uppercase; font-size: 12px; margin: 10px 0 26px; }
+#gameover .score span { display: block; font-size: 64px; color: #ffe23c; text-shadow: 0 0 14px rgba(255, 226, 60, 0.5); }
+#gameover .score small { letter-spacing: 6px; opacity: 0.8; }
+#gameover .stats { display: flex; gap: 34px; margin: 22px 0; font-size: 12px; opacity: 0.85; }
+#gameover .stats b { display: block; font-size: 22px; color: #fff; }
+#gameover #go-line { max-width: 560px; font-size: 16px; line-height: 1.5; color: #ff8a00; margin: 8px 0 20px; }
+#gameover button { font-size: 16px; padding: 8px 22px; margin: 0 6px; }
+#gameover #go-resurrect { border-color: #ff8a00; color: #ff8a00; }
+#gameover .small { font-size: 11px; opacity: 0.5; margin-top: 18px; }

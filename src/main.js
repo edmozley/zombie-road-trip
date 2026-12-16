@@ -2,7 +2,8 @@
 // input, and runs the game loop (update everything -> stream chunks -> render).
 // Also owns: quality presets, cameras (chase/far/close/drone/cockpit),
 // shooting + auto-aim, refuelling at petrol stations, pickups, respawning,
-// and the ?testing URL options (see README).
+// getting in and out of the car (E), the pistol on foot with its three aim
+// settings, game over + resurrection, and the ?testing URL options (see README).
 import * as THREE from 'three';
 import { World, CHUNK, HIGHWAY } from './world.js';
 import { ChunkManager } from './chunks.js';
@@ -12,6 +13,7 @@ import { FX } from './fx.js';
 import { HUD, relative } from './hud.js';
 import { DRIVER } from './car.js';
 import { Sky, SKIES } from './sky.js';
+import { Player, PISTOL } from './player.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -20,6 +22,16 @@ const QUALITY = {
   high: { radius: 7, zombies: 400, pixelRatio: 1.5 },
 };
 const params = new URLSearchParams(location.search);
+
+// Aiming on foot is a setting, because people genuinely differ on it:
+//   mouse  - the shot goes exactly where the crosshair is
+//   assist - mouse aim, but a shot that just misses snaps to the zombie
+//            nearest the crosshair (within ~5 degrees)
+//   auto   - like the car's turret: the pistol picks the best target ahead
+const AIM_MODES = ['mouse', 'assist', 'auto'];
+const AIM_NAMES = { mouse: 'Mouse', assist: 'Assisted', auto: 'Auto' };
+let aimMode = params.get('aim') || localStorage.getItem('zrt-aim') || 'assist';
+if (!AIM_MODES.includes(aimMode)) aimMode = 'assist';
 const seed = parseInt(params.get('seed') || '1337', 10);
 let qualityName = params.get('q') || localStorage.getItem('zrt-quality') || 'medium';
 if (!QUALITY[qualityName]) qualityName = 'medium';
@@ -73,6 +85,8 @@ chunks.onLoad = (ch) => fx.addChunk(ch);
 chunks.onUnload = (ch) => fx.removeChunk(ch);
 const car = new Car(world, chunks, chunks.faceMat, chunks.lineMat);
 scene.add(car.root);
+const player = new Player(world, chunks);
+let onFoot = false;
 zombies = new Zombies(world, chunks, scene, Q.zombies);
 const hud = new HUD(world);
 applyQuality();
@@ -99,9 +113,11 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'Enter' && !started) start();
-  if (e.code === 'KeyR') respawn();
-  if (e.code === 'KeyC') { camMode = (camMode + 1) % CAMS.length; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
-  if (e.code === 'KeyV') { camMode = camMode === COCKPIT ? 0 : COCKPIT; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
+  if (e.code === 'KeyR' && !gameOver) respawn();
+  if (e.code === 'KeyE' && started && !gameOver) toggleVehicle();
+  if (e.code === 'KeyO') setAim(AIM_MODES[(AIM_MODES.indexOf(aimMode) + 1) % AIM_MODES.length], true);
+  if (e.code === 'KeyC' && !onFoot) { camMode = (camMode + 1) % CAMS.length; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
+  if (e.code === 'KeyV' && !onFoot) { camMode = camMode === COCKPIT ? 0 : COCKPIT; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
   if (e.code === 'KeyK') { cycleSky(); hud.message('Sky: ' + skyName.toUpperCase()); }
   if (e.code === 'KeyG') {
     const u = chunks.faceMat.uniforms.texOn;
@@ -117,12 +133,47 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); mouseFire = false; });
-renderer.domElement.addEventListener('mousedown', (e) => { if (e.button === 0) mouseFire = true; });
+renderer.domElement.addEventListener('mousedown', (e) => {
+  // on foot, the first click captures the mouse for aiming (and doesn't fire)
+  if (onFoot && !gameOver && document.pointerLockElement !== renderer.domElement) { lockMouse(); return; }
+  if (e.button === 0) mouseFire = true;
+});
+// Mouse look on foot: x turns, y looks up and down.
+// TRAP: heading grows to the LEFT (forward = (sin h, cos h) and local +x is
+// the left side), so moving the mouse right must DECREASE it.
+const MOUSE_SENS = 0.0024;
+addEventListener('mousemove', (e) => {
+  if (!onFoot || document.pointerLockElement !== renderer.domElement || player.health <= 0) return;
+  player.heading -= e.movementX * MOUSE_SENS;
+  player.pitch = Math.max(-0.9, Math.min(0.75, player.pitch - e.movementY * MOUSE_SENS));
+});
+function lockMouse() {
+  const p = renderer.domElement.requestPointerLock();
+  if (p && p.catch) p.catch(() => {});   // refused (no user gesture yet): the next click tries again
+}
+function unlockMouse() { if (document.pointerLockElement) document.exitPointerLock(); }
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseFire = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
+const footInput = { moveF: 0, moveR: 0, sprint: false, jump: false };
+const parked = { throttle: 0, steer: 0, handbrake: true, fire: false };
 function readInput() {
   const k = (c) => keys.has(c);
+  if (onFoot) {
+    footInput.moveF = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0);
+    footInput.moveR = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+    footInput.sprint = k('ShiftLeft') || k('ShiftRight');
+    footInput.jump = k('Space');
+    input.fire = mouseFire || k('KeyF') || k('KeyJ') || !!DEMO;
+    // arrow keys look around too, for anyone without a mouse
+    const turn = (k('ArrowLeft') ? 1 : 0) - (k('ArrowRight') ? 1 : 0);
+    const look = (k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0);
+    if (player.health > 0) {
+      player.heading += turn * 2.2 * lastDt;
+      player.pitch = Math.max(-0.9, Math.min(0.75, player.pitch + look * 1.2 * lastDt));
+    }
+    return;
+  }
   input.throttle = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
   input.steer = (k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0);
   input.handbrake = k('Space');
@@ -150,6 +201,7 @@ function start() {
 document.getElementById('start').addEventListener('click', start);
 
 function respawn() {
+  if (onFoot) { onFoot = false; player.active = false; car.engineOn = true; unlockMouse(); }
   // drop back onto the nearest highway
   const x = car.pos.x, z = car.pos.z;
   const X0 = Math.round(x / HIGHWAY) * HIGHWAY, Z0 = Math.round(z / HIGHWAY) * HIGHWAY;
@@ -161,10 +213,148 @@ function respawn() {
   hud.message('Back on the road', 2);
 }
 
+// ---------------------------------------------------------------- on foot
+// E gets out (only when nearly stopped) on the driver's side - the right,
+// it's a UK car - or the other side, behind, or in front if that's blocked.
+// E near the car gets back in.
+function toggleVehicle() {
+  if (onFoot) {
+    if (player.health <= 0) return;
+    if (player.pos.distanceTo(car.pos) < 4) {
+      onFoot = false;
+      player.active = false;
+      car.engineOn = true;
+      unlockMouse();
+      hud.message('Back in the car', 1.2);
+    } else {
+      hud.message(`Your car is ${Math.round(player.pos.distanceTo(car.pos))} m away`, 1.5);
+    }
+    return;
+  }
+  if (car.speed > 4) { hud.message('Slow down to get out', 1.2); return; }
+  const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+  const rx = -fz, rz = fx;                    // the car's right (driver's side)
+  const spots = [[rx * 2.4, rz * 2.4], [-rx * 2.4, -rz * 2.4], [-fx * 3.8, -fz * 3.8], [fx * 3.8, fz * 3.8]];
+  for (const [dx, dz] of spots) {
+    if (player.place(car.pos.x + dx, car.pos.z + dz, car.heading)) {
+      onFoot = true;
+      player.active = true;
+      car.engineOn = false;
+      if (camMode === COCKPIT) camMode = 0;
+      wasCockpit = null;
+      hud.message(aimMode === 'auto' ? 'On foot - E to get back in' : 'On foot - click to aim, E to get back in', 2.5);
+      lockMouse();
+      return;
+    }
+  }
+  hud.message('No room to get out', 1.2);
+}
+
+function setAim(mode, announce) {
+  aimMode = mode;
+  localStorage.setItem('zrt-aim', mode);
+  for (const b of document.querySelectorAll('#aim-pick button')) b.classList.toggle('on', b.dataset.aim === mode);
+  if (announce) hud.message('Aim: ' + AIM_NAMES[mode].toUpperCase(), 1.2);
+}
+// clicks on the setting mustn't fall through to the start screen behind it
+document.getElementById('aim-pick').addEventListener('click', (e) => e.stopPropagation());
+for (const b of document.querySelectorAll('#aim-pick button')) {
+  b.addEventListener('click', (e) => { e.stopPropagation(); setAim(b.dataset.aim, false); });
+}
+
+// The run's score: kills, distance and time since the start (or the last resurrection)
+const run = { t: 0, dist: 0, lastX: 0, lastZ: 0 };
+function resetRun() { run.t = 0; run.dist = 0; run.lastX = NaN; zombies.kills = 0; }
+const score = () => zombies.kills * 10 + Math.floor(run.dist / 100);
+
+// Dying on foot is game over. The jokes are the resurrection offer.
+const RESURRECT_LINES = [
+  'Good news: death is mostly a mindset. Your car is right where you left it, keys in the ignition.',
+  'The zombies have lodged a complaint. Apparently you were very chewy. Back to the car?',
+  'Technically you are one of them now. But we know a guy. Wake up in the driver\'s seat?',
+  'Your insurance covers one resurrection per apocalypse. Terms and conditions apply. Claim it?',
+  'Walking was a bold choice. The car has doors and a gun. Shall we try that again?',
+  'You have been recycled. Please collect your body from the car.',
+];
+let gameOver = false, deathT = 0;
+function showGameOver() {
+  gameOver = true;
+  hud.el.msg.style.opacity = 0;     // no stale message behind the title
+  unlockMouse();
+  mouseFire = false;
+  const best = Math.max(score(), parseInt(localStorage.getItem('zrt-best') || '0', 10));
+  localStorage.setItem('zrt-best', best);
+  const mins = Math.floor(run.t / 60), secs = Math.floor(run.t % 60);
+  document.getElementById('go-score').textContent = score();
+  document.getElementById('go-best').textContent = best;
+  document.getElementById('go-kills').textContent = zombies.kills;
+  document.getElementById('go-dist').textContent = (run.dist / 1000).toFixed(1) + ' km';
+  document.getElementById('go-time').textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+  document.getElementById('go-line').textContent = RESURRECT_LINES[Math.floor(Math.random() * RESURRECT_LINES.length)];
+  document.getElementById('gameover').classList.remove('hidden');
+}
+function resurrect() {
+  document.getElementById('gameover').classList.add('hidden');
+  gameOver = false;
+  onFoot = false;
+  player.active = false;
+  player.health = 100;
+  player.ammo = Math.max(player.ammo, PISTOL.start);
+  car.engineOn = true;
+  car.health = Math.max(car.health, 50);
+  car.fuel = Math.max(car.fuel, 25);
+  // clear the crowd round the car so you don't die again on the spot
+  zombies.list = zombies.list.filter((z) => Math.hypot(z.x - car.pos.x, z.z - car.pos.z) > 40);
+  resetRun();
+  deadShown = false;
+  hud.message('Resurrected. Maybe stay in the car.', 3);
+}
+document.getElementById('go-resurrect').addEventListener('click', resurrect);
+document.getElementById('go-restart').addEventListener('click', () => location.reload());
+
 const _fwd = new THREE.Vector3(), _muzzle = new THREE.Vector3(), _end = new THREE.Vector3();
 const _desired = new THREE.Vector3(), _look = new THREE.Vector3();
 
+// ---- the pistol on foot ----
+const _o = new THREE.Vector3(), _d = new THREE.Vector3();
+function footShoot(dt) {
+  // where the crosshair points: from the camera through the screen centre
+  camera.getWorldPosition(_o);
+  camera.getWorldDirection(_d);
+  if (aimMode === 'auto') target = zombies.findTarget(player, 60, 0.7);
+  else if (aimMode === 'assist') target = zombies.nearestToRay(_o, _d, PISTOL.range);
+  else target = null;
+  fireCooldown -= dt;
+  ammoMsgT -= dt;
+  if (!input.fire || player.health <= 0 || fireCooldown > 0) return;
+  if (player.ammo <= 0) {
+    if (ammoMsgT <= 0) { hud.message('Pistol empty - find a yellow crate', 1.5); ammoMsgT = 1.5; }
+    return;
+  }
+  fireCooldown = PISTOL.cooldown;
+  player.ammo--;
+  player.recoil = 1;
+  zombies.noise = 4;
+  shake = Math.max(shake, 0.03);
+  player.muzzle(_muzzle);
+  let hit = aimMode === 'auto' ? null : zombies.rayHit(_o, _d, PISTOL.range);
+  if (!hit && target) {
+    // auto, or an assisted near-miss: the shot goes to the target's chest
+    const head = aimMode === 'auto' && Math.random() < 0.15;
+    hit = { z: target, head, x: target.x, y: target.y + (head ? 1.7 : 1.2), z2: target.z };
+  }
+  if (hit) {
+    const dmg = hit.head ? PISTOL.headDamage : PISTOL.damage;
+    zombies.hit(hit.z, dmg, _d.x * 6, 2 + Math.random() * 2, _d.z * 6);
+    _end.set(hit.x, hit.y, hit.z2);
+  } else {
+    _end.copy(_o).addScaledVector(_d, PISTOL.range);
+  }
+  fx.tracer(_muzzle, _end);
+}
+
 function shoot(dt) {
+  if (onFoot) return footShoot(dt);
   target = zombies.findTarget(car);
   // swing the turret towards the target
   let want = 0;
@@ -202,7 +392,42 @@ function shoot(dt) {
 const _eye = new THREE.Vector3(), _up = new THREE.Vector3();
 let wasCockpit = null;
 
+// Over-the-shoulder camera on foot: behind and to the right of your head,
+// looking where you aim. It's pulled in if a wall is in the way, so it never
+// ends up inside a building (which would fill the screen with black faces).
+const _head = new THREE.Vector3(), _aim = new THREE.Vector3(), _cam = new THREE.Vector3();
+function footCamera(dt) {
+  if (wasCockpit !== 'foot') {
+    wasCockpit = 'foot';
+    car.setCockpit(false);
+    camera.fov = 70; camera.near = 0.1; camera.up.set(0, 1, 0);
+    camera.updateProjectionMatrix();
+  }
+  const h = player.heading, p = player.pitch;
+  const dead = player.health <= 0;
+  _aim.set(Math.sin(h) * Math.cos(p), Math.sin(p), Math.cos(h) * Math.cos(p));
+  const rx = -Math.cos(h), rz = Math.sin(h);
+  // shoulder offset: you stand left of the crosshair, so you never hide what you're aiming at
+  _head.set(player.pos.x + rx * 1.05, player.pos.y + 2.05, player.pos.z + rz * 1.05);
+  const back = dead ? 7 : 3.1;
+  let reach = back;
+  for (let t = 0.5; t <= back; t += 0.5) {
+    const x = _head.x - _aim.x * t, y = _head.y - _aim.y * t + (dead ? t * 0.6 : 0), z = _head.z - _aim.z * t;
+    if (chunks.collidersNear(x, z, 0.3, _camCols).some((c) => y < c.top && x > c.x0 - 0.3 && x < c.x1 + 0.3 && z > c.z0 - 0.3 && z < c.z1 + 0.3)) { reach = t - 0.5; break; }
+  }
+  _cam.set(_head.x - _aim.x * reach, _head.y - _aim.y * reach + (dead ? reach * 0.6 : 0), _head.z - _aim.z * reach);
+  const g = world.height(_cam.x, _cam.z) + 0.4;
+  if (_cam.y < g) _cam.y = g;
+  camera.position.lerp(_cam, 1 - Math.exp(-dt * 25));
+  shake = Math.max(0, shake - dt * 0.3);
+  if (shake > 0.002) camera.position.y += (Math.random() - 0.5) * shake;
+  _look.copy(_head).addScaledVector(_aim, 40);
+  camera.lookAt(_look);
+}
+const _camCols = [];
+
 function updateCamera(dt) {
+  if (onFoot) return footCamera(dt);
   const cockpit = camMode === COCKPIT;
   if (cockpit !== wasCockpit) {
     wasCockpit = cockpit;
@@ -253,22 +478,32 @@ const clock = new THREE.Clock();
 let time = 0;
 let splashMsg = false;
 let NAV_TEST = parseInt(params.get('nav') || '0', 10);
+let lastDt = 0;
 camera.position.set(car.pos.x, car.pos.y + 5, car.pos.z - 12);
 
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (!paused) {
+  lastDt = dt;
+  if (!paused && !gameOver) {
     time += dt;
     readInput();
     if (!started) { input.throttle = 0; input.steer = 0; input.fire = false; }
-    car.update(dt, input);
+    car.update(dt, onFoot ? parked : input);
+    if (onFoot) player.update(dt, footInput);
+    const who = onFoot ? player : car;
+    if (started) {
+      run.t += dt;
+      const step = Math.hypot(who.pos.x - run.lastX, who.pos.z - run.lastZ);
+      if (step < 50) run.dist += step;          // not a respawn or resurrection jump
+      run.lastX = who.pos.x; run.lastZ = who.pos.z;
+    }
     if (car.inWater && car.splashed && !splashMsg) { hud.message('SPLASH! You’re in the river', 1.5); }
     splashMsg = car.inWater;
 
     // petrol station: stop under the canopy to refuel + patch up
     refuelMsgT -= dt;
-    if (chunks.stationNear(car.pos.x, car.pos.z) && car.speed < 2.5 && car.health > 0) {
+    if (!onFoot && chunks.stationNear(car.pos.x, car.pos.z) && car.speed < 2.5 && car.health > 0) {
       if (car.fuel < 100 || car.health < 100) {
         car.fuel = Math.min(100, car.fuel + 14 * dt);
         car.health = Math.min(100, car.health + 5 * dt);
@@ -276,22 +511,36 @@ function frame() {
       }
     }
 
-    for (const p of fx.collect(car)) {
+    // on foot: ammo crates fill the pistol, repair kits patch you up, and
+    // jerry cans stay where they are (too heavy to carry)
+    if (onFoot) {
+      for (const p of fx.collect(player, (q) => q.type !== 'fuel')) {
+        if (p.type === 'ammo') { player.ammo += PISTOL.crate; hud.message(`+${PISTOL.crate} PISTOL ROUNDS`); }
+        if (p.type === 'repair') { player.health = Math.min(100, player.health + 40); hud.message('+40 HEALTH'); }
+      }
+    } else for (const p of fx.collect(car)) {
       if (p.type === 'ammo') { car.ammo += 60; hud.message('+60 AMMO'); }
       if (p.type === 'fuel') { car.fuel = Math.min(100, car.fuel + 35); hud.message('+35 PETROL'); }
       if (p.type === 'repair') { car.health = Math.min(100, car.health + 40); hud.message('+40 REPAIR'); }
     }
 
     if (started) shoot(dt);
-    zombies.update(dt, car, viewDist(), time);
+    zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
     fx.waypoint = hud.selected;
-    fx.update(dt, time, car, target, viewDist());
+    fx.update(dt, time, who, target, viewDist(), (f) => player.draw(f));
     updateCamera(dt);
 
-    if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R', 9999); }
-    else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R', 9999); }
+    if (onFoot) {
+      // a moment to see yourself fall before the score comes up
+      if (player.health <= 0) { deathT += dt; if (deathT > 1.6) showGameOver(); }
+      else deathT = 0;
+    } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
+    else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  const pending = chunks.update(car.pos.x, car.pos.z, 5);
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || gameOver || player.health <= 0);
+  document.getElementById('hurt').style.opacity = onFoot ? Math.min(0.7, (100 - player.health) / 140 + (zombies.attackers ? 0.25 : 0)) : 0;
+  const focus = onFoot ? player : car;
+  const pending = chunks.update(focus.pos.x, focus.pos.z, 5);
   sky.update(dt, camera);
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
@@ -302,14 +551,17 @@ function frame() {
     water.push(ch.water);
   }
   hud.update(dt, {
-    car, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
+    car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
     calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
 }
+setAim(aimMode, false);
 if (DEMO) start();
+// ?foot=1 : start on foot (testing)
+if (params.has('foot')) { started = true; document.getElementById('start').classList.add('hidden'); toggleVehicle(); }
 // ?horde=N : drop N zombies on the road just ahead (testing)
 if (params.has('horde')) {
   const n = parseInt(params.get('horde') || '20', 10);
@@ -329,4 +581,4 @@ addEventListener('resize', () => {
 });
 
 // handy for debugging from the console
-window.zrt = { world, chunks, car, zombies, scene, camera, renderer };
+window.zrt = { world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect };

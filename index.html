@@ -27,19 +27,23 @@
     <div id="dash">
       <div class="speed"><span id="speed">0</span><small>MPH</small></div>
       <div class="bars">
-        <label>PETROL</label><div class="bar"><div id="fuel-bar"></div></div>
-        <label>ARMOUR</label><div class="bar"><div id="health-bar"></div></div>
+        <label id="bar1-label">PETROL</label><div class="bar"><div id="fuel-bar"></div></div>
+        <label id="bar2-label">ARMOUR</label><div class="bar"><div id="health-bar"></div></div>
       </div>
       <div class="counts">
-        <div><label>AMMO</label><span id="ammo">0</span></div>
+        <div><label id="ammo-label">AMMO</label><span id="ammo">0</span></div>
         <div><label>KILLS</label><span id="kills">0</span></div>
       </div>
     </div>
     <div id="msg"></div>
+    <div id="crosshair" class="hidden"></div>
+    <div id="hurt"></div>
     <div id="help" class="hidden">
       <b>W / S</b> accelerate / brake &amp; reverse<br>
       <b>A / D</b> steer &nbsp; <b>Space</b> handbrake<br>
       <b>Mouse / F</b> fire (auto-aims ahead)<br>
+      <b>E</b> get out / get in &nbsp; on foot: <b>W A S D</b> walk, <b>Shift</b> run, <b>Space</b> jump, <b>mouse</b> aim<br>
+      <b>O</b> aim setting: mouse / assisted / auto<br>
       <b>C</b> camera &nbsp; <b>V</b> cockpit &nbsp; <b>K</b> sky &nbsp; <b>R</b> respawn &nbsp; <b>P</b> pause<br>
       <b>Tab</b> pick a destination (or click one in NEARBY)<br>
       <b>1 / 2 / 3</b> quality low / medium / high<br>
@@ -53,9 +57,25 @@
     <p class="sub">a wireframe apocalypse</p>
     <div class="controls">
       <b>W A S D</b> drive &nbsp;·&nbsp; <b>SPACE</b> handbrake &nbsp;·&nbsp; <b>MOUSE / F</b> fire<br>
+      <b>E</b> get out &amp; walk &nbsp;·&nbsp; <b>SHIFT</b> run &nbsp;·&nbsp; <b>MOUSE</b> aim on foot<br>
       <b>C</b> camera &nbsp;·&nbsp; <b>V</b> cockpit &nbsp;·&nbsp; <b>TAB</b> navigate &nbsp;·&nbsp; <b>K</b> sky &nbsp;·&nbsp; <b>R</b> respawn &nbsp;·&nbsp; <b>1 2 3</b> quality &nbsp;·&nbsp; <b>H</b> help
     </div>
+    <div id="aim-pick">AIM ON FOOT
+      <button data-aim="mouse">Mouse</button><button data-aim="assist">Assisted</button><button data-aim="auto">Auto</button>
+    </div>
     <p class="go">click or press ENTER to start</p>
+  </div>
+
+  <div id="gameover" class="hidden">
+    <h1>YOU DIED</h1>
+    <p class="sub">on foot, in the apocalypse, like an amateur</p>
+    <div class="score"><span id="go-score">0</span><small>SCORE</small></div>
+    <div class="stats">
+      <div><b id="go-kills">0</b>kills</div><div><b id="go-dist">0</b>travelled</div><div><b id="go-time">0</b>survived</div><div><b id="go-best">0</b>best</div>
+    </div>
+    <p id="go-line"></p>
+    <div class="buttons"><button id="go-resurrect">Resurrect</button><button id="go-restart">Restart</button></div>
+    <p class="small">score: 10 per kill + 1 per 100 m travelled</p>
   </div>
 
   <script type="module" src="src/main.js"></script>
