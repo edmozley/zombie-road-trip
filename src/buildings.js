@@ -35,8 +35,18 @@ export function shrink(ax, az, bx, bz, cover, rng) {
 }
 
 // A slice of tower: prism + horizontal floor bands
+// Close-up detail (detail.js): each building records what it is - footprint,
+// floors, colour, where its windows go - and the detail layer is built from
+// these records only for chunks near you. REC is the chunk's out.detail
+// while that chunk is being built.
+let REC = null;
+const record = (o) => { if (REC) REC.push(o); };
+// chunks.js points this at the chunk being built, and clears it afterwards
+export function detailTarget(list) { REC = list; }
+
 function section(b, poly, yb, yt, col, bandBase, bandStep, sub) {
   b.prism(poly, yb, yt, col, true, sub);
+  record({ t: 'sec', poly, yb, yt, col, base: bandBase });
   const first = bandBase + Math.ceil((yb + 1 - bandBase) / bandStep) * bandStep;
   for (let y = first; y < yt - 1; y += bandStep) b.polyRing(poly, y, col);
 }
@@ -174,6 +184,7 @@ export function skyscraper(world, b, out, ax, az, bx, bz, floors, rng, front = '
 // Rooftop clutter: helipads, water tanks, antennas, billboards, plant
 // =====================================================================
 export function roofDetails(b, poly, y, col, rng) {
+  record({ t: 'roof', poly, y, col });
   const bb = polyBounds(poly);
   const bw = bb.x1 - bb.x0, bd = bb.z1 - bb.z0, size = Math.min(bw, bd);
   const cx = (bb.x0 + bb.x1) / 2, cz = (bb.z0 + bb.z1) / 2;
@@ -379,6 +390,7 @@ export function office(world, b, out, ax, az, bx, bz, floors, rng, front = 'n') 
   for (let f = 1; f < floors; f++) b.rect(x0, base + f * FLOOR, z0, x1, z1, col);
   const faces = boxFaces(x0, z0, x1, z1);
   const F = faces[front];
+  record({ t: 'office', x0, z0, x1, z1, base, floors, col, front, apt });
 
   if (apt) {
     // balconies on the two long walls, a balcony door behind each one
@@ -469,6 +481,7 @@ export function shop(world, b, out, ax, az, bx, bz, floors, rng, front = 'n', gu
   for (let f = 1; f < floors; f++) b.rect(x0, base + f * FLOOR, z0, x1, z1, col);
   const faces = boxFaces(x0, z0, x1, z1);
   const F = faces[front];
+  record({ t: 'shop', x0, z0, x1, z1, base, floors, col, front, gun: !!gun });
 
   // shop front: big display windows either side of a door in the middle bay
   const sg = bays(F.len, 4, 0.6, true);
@@ -524,10 +537,13 @@ export function house(world, b, out, ax, az, bx, bz, floors, rng, garden, fenceC
   const rise = 2.2 + rng() * 1.4;
   b.box(x0, g.lo, z0, x1, top, z1, col);
   b.gable(x0, top, z0, x1, z1, rise, col);
+  let chim = null;
   if (rng() < 0.7) {
     const chx = x0 + w * (rng() < 0.5 ? 0.2 : 0.75), chz = z0 + d * 0.3;
     b.box(chx - 0.4, top, chz - 0.4, chx + 0.4, top + rise + 0.8, chz + 0.4, K.chimney);
+    chim = [chx, chz, top + rise + 0.8];
   }
+  record({ t: 'house', x0, z0, x1, z1, base, floors, rise, col, front, chim });
   const faces = boxFaces(x0, z0, x1, z1);
   const F = faces[front];
   const opts = { bay: 2.8, ww: 0.5, wh: 0.42, col: wcol, panes: true, margin: 0.7 };

@@ -85,6 +85,23 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Close-up detail on town and city buildings
+
+Drive into town and the buildings grow finer as you get near:
+
+- **Towers:** a mullion every 1.6 m, a line at every floor and lit offices.
+- **Office blocks:** finer glazing, spandrels and lit desks.
+- **Flats:** balconies with glass balusters, pot plants and air-conditioning units.
+- **Shops:** striped awnings with a scalloped edge, sills and lintels, blade signs and iron fire escapes.
+- **Houses:** sills, lintels, shutters, a door lamp, roof tiles, gutters and downpipes, chimney pots and TV aerials.
+- **Roofs:** plant and window-cleaning rails.
+
+**No popping:** the detail is only ever added on top of the building you already saw (nothing changes shape). It's worked out from the same window grid and seed, so it always lines up and is the same every visit. It fades in gradually with distance: surfaces dissolve in through a fine dither, and lines fade smoothly. It's built for streets well before they start to fade in. On Medium it's built within 240 m and fades in between 170 and 110 m; on High between 230 and 150 m; on Low it's off. A simulated supercar run (75 m/s) through Dunbridge with a hard corner never reached a building before its detail was ready. `?detail=0` turns it off for comparison.
+
+![Without and with close-up detail](docs/images/detail-off.png)
+![Close-up detail on](docs/images/detail-on.png)
+![Fading in as you approach](docs/images/detail-fade.png)
+
 ## Coastal forts and naval bases
 
 The big countries guard their coasts:

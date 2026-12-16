@@ -7,7 +7,8 @@ import {
   CHUNK, BLOCK, HIGHWAY, HIGHWAY_HALF, STREET_HALF, PAVEMENT, ZONE, SEA,
   clamp, lerp, smoothstep,
 } from './world.js';
-import { createGroundMaterial } from './ground.js';
+import { createGroundMaterial, createDetailLineMaterial } from './ground.js';
+import { buildDetail } from './detail.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { buildCompound, buildDepot } from './compounds.js';
 import { buildRail, railClearance } from './rail.js';
@@ -17,7 +18,7 @@ import { buildSiteChunk, siteItems } from './sites.js';
 import { coastalFor, coastalClaim, buildFort, buildDock } from './navy.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
-  PAL, groundRange, skyscraper, office, shop, house, lamp, trafficLight, wreck,
+  PAL, groundRange, skyscraper, office, shop, house, lamp, trafficLight, wreck, detailTarget,
 } from './buildings.js';
 
 const CELL = 5;                 // terrain sample spacing (m)
@@ -47,10 +48,11 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [], animals: [], coastal: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [], animals: [], coastal: [], detail: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
+  detailTarget(out.detail);              // buildings record themselves for the close-up layer
   buildTerrain(world, b, out, x0, z0, site);
   buildRoads(world, b, out, x0, z0);
   buildRail(world, b, out, x0, z0);      // the viaduct over the highway, where a line runs
@@ -73,6 +75,7 @@ export function buildChunk(world, cx, cz) {
   // the forts and naval dockyards that reach into this chunk
   const navy = coastalFor(world, cx, cz);
   if (navy) for (const [kind, X] of navy) (kind === 'fort' ? buildFort : buildDock)(world, b, out, X, x0, z0);
+  detailTarget(null);
   out.geo = b.build();
   return out;
 }
@@ -978,6 +981,10 @@ export class ChunkManager {
     this.faceMat = createGroundMaterial();
     this.decalMat = createGroundMaterial({ decal: true, shareUniforms: this.faceMat.uniforms });
     this.lineMat = new THREE.LineBasicMaterial({ vertexColors: true });
+    // the close-up detail layer: its own materials, fading in with distance
+    this.detailFaceMat = createGroundMaterial({ fade: true, shareUniforms: this.faceMat.uniforms });
+    this.detailLineMat = createDetailLineMaterial(this.faceMat.uniforms);
+    this.setDetail('medium');
     this.onLoad = null;    // callback(chunkData)
     this.onUnload = null;
     this.extra = [];       // colliders that aren't part of any chunk (vehicles you left: Fleet)
@@ -988,11 +995,62 @@ export class ChunkManager {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), k = this.key(cx, cz);
     const ch = this.chunks.get(k);
     if (!ch) return;
+    const had = !!ch.detailObjs;
     this.unload(k, ch);
     this.load(cx, cz);
+    // TRAP: rebuild its detail at once, or it vanishes for a frame (a pop)
+    if (had) this.addDetail(this.chunks.get(k));
   }
 
   key(cx, cz) { return cx + ',' + cz; }
+
+  // Detail distances per quality (metres from the camera): fully drawn
+  // inside `near`, gone beyond `far`, built for chunks within `build` of
+  // you - well before they start to fade in, so there's always time
+  setDetail(level) {
+    const D = { off: null, low: null, medium: { near: 110, far: 170, build: 240 }, high: { near: 150, far: 230, build: 310 } }[level] ?? null;
+    this.detail = D;
+    if (D) { this.faceMat.uniforms.fadeNear.value = D.near; this.faceMat.uniforms.fadeFar.value = D.far; }
+    else for (const ch of this.chunks.values()) this.dropDetail(ch);
+  }
+
+  // Build detail for chunks coming near (nearest first, within a time
+  // budget - but always the nearest one if it's about to fade in), and
+  // free it for chunks left well behind
+  updateDetail(px, pz, budgetMs = 3) {
+    if (!this.detail) return;
+    const { build, far } = this.detail, want = [];
+    for (const ch of this.chunks.values()) {
+      if (!ch.detail || !ch.detail.length) continue;
+      // distance to the nearest point of the chunk
+      const x0 = ch.cx * CHUNK, z0 = ch.cz * CHUNK;
+      const dx = Math.max(x0 - px, 0, px - x0 - CHUNK), dz = Math.max(z0 - pz, 0, pz - z0 - CHUNK), d = Math.hypot(dx, dz);
+      if (d < build && !ch.detailObjs) want.push([d, ch]);
+      else if (d > build + 80 && ch.detailObjs) this.dropDetail(ch);
+    }
+    want.sort((a, b) => a[0] - b[0]);
+    const t0 = performance.now();
+    for (const [d, ch] of want) {
+      if (performance.now() - t0 > budgetMs && d > far - 20) break;
+      this.addDetail(ch);
+    }
+  }
+
+  addDetail(ch) {
+    const b = new GeoBuilder(ch.cx * CHUNK, 0, ch.cz * CHUNK);
+    buildDetail(b, ch.detail);
+    const geo = b.build();
+    ch.detailObjs = [];
+    if (geo.faces) ch.detailObjs.push(new THREE.Mesh(geo.faces, this.detailFaceMat));
+    if (geo.lines) ch.detailObjs.push(new THREE.LineSegments(geo.lines, this.detailLineMat));
+    for (const o of ch.detailObjs) ch.group.add(o);
+  }
+
+  dropDetail(ch) {
+    if (!ch.detailObjs) return;
+    for (const o of ch.detailObjs) { ch.group.remove(o); o.geometry.dispose(); }
+    ch.detailObjs = null;
+  }
 
   // Load missing chunks nearest-first within a time budget; unload far ones.
   update(px, pz, budgetMs = 6) {

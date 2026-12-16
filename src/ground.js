@@ -11,9 +11,12 @@ import * as THREE from 'three';
 // decal: true -> no polygon offset, so runways/pads drawn 10cm above the
 // ground always win against the (pushed-back) ground faces underneath.
 // Pass `shareUniforms` to keep time/texOn in sync with the main material.
-export function createGroundMaterial({ decal = false, shareUniforms = null } = {}) {
+// fade: the close-up detail layer (detail.js). Its faces dissolve in with
+// distance (fadeFar: none, fadeNear: all) through an ordered dither - no
+// transparency, so nothing to sort and nothing pops.
+export function createGroundMaterial({ decal = false, shareUniforms = null, fade = false } = {}) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: shareUniforms || THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { texOn: { value: 1 }, time: { value: 0 } }]),
+    uniforms: shareUniforms || THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { texOn: { value: 1 }, time: { value: 0 }, fadeNear: { value: 110 }, fadeFar: { value: 170 } }]),
     fog: true,
     side: THREE.DoubleSide,
     polygonOffset: !decal, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
@@ -36,6 +39,11 @@ export function createGroundMaterial({ decal = false, shareUniforms = null } = {
     fragmentShader: /* glsl */`
       uniform float texOn;
       uniform float time;
+      uniform float fadeNear;
+      uniform float fadeFar;
+      // 4x4 ordered dither threshold, 0..1
+      float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+      float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
       varying vec4 vSurf;
       varying float vSurf2;
       varying vec3 vWorld;
@@ -206,10 +214,46 @@ export function createGroundMaterial({ decal = false, shareUniforms = null } = {
         if (vSurf2 > 0.001 && vSurf.x > -0.5 && texOn > 0.5) {
           col = mix(col, concrete(mod(vWorld.xz, 4096.0), length(vWorld - cameraPosition), aa), vSurf2);
         }
+        ${fade ? 'if (1.0 - smoothstep(fadeNear, fadeFar, length(vWorld - cameraPosition)) <= bayer4(gl_FragCoord.xy) + 0.001) discard;' : ''}
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
   });
   return mat;
+}
+
+// The detail layer's lines: vertex colours like every other line, faded by
+// distance per pixel (so a tall tower's mullion fades along its length),
+// sharing the fade distances with the detail faces.
+export function createDetailLineMaterial(shared) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), fadeNear: shared.fadeNear, fadeFar: shared.fadeFar },
+    fog: true, vertexColors: true, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`
+      #include <color_pars_vertex>
+      #include <fog_pars_vertex>
+      varying vec3 vWorld;
+      void main() {
+        #include <color_vertex>
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float fadeNear;
+      uniform float fadeFar;
+      #include <color_pars_fragment>
+      #include <fog_pars_fragment>
+      varying vec3 vWorld;
+      void main() {
+        float a = 1.0 - smoothstep(fadeNear, fadeFar, length(vWorld - cameraPosition));
+        if (a <= 0.004) discard;
+        gl_FragColor = vec4(vColor, a);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  });
 }

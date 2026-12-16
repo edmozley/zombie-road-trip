@@ -82,7 +82,7 @@ function applyQuality() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  if (chunks) chunks.setRadius(Q.radius);
+  if (chunks) { chunks.setRadius(Q.radius); chunks.setDetail(params.get('detail') === '0' ? 'off' : qualityName); }
   if (zombies) zombies.setMax(Q.zombies, scene);
 }
 
@@ -1021,7 +1021,11 @@ function frame() {
   }
   document.getElementById('hurt').style.opacity = onFoot ? Math.min(0.7, (100 - player.health) / 140 + (zombies.attackers ? 0.25 : 0)) : 0;
   const focus = onFoot ? player : car;
+  const tLoad = performance.now();
   const pending = chunks.update(focus.pos.x, focus.pos.z, 5);
+  // close-up building detail gets what loading left of ~7 ms (but anything
+  // about to fade in is always built - see updateDetail)
+  chunks.updateDetail(focus.pos.x, focus.pos.z, Math.max(0.5, 7 - (performance.now() - tLoad)));
   sky.update(dt, camera);
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);

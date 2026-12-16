@@ -34,6 +34,8 @@ _Last updated: 2026-12-16_
 
 27. Chunky cranes (16 Dec, Ed: "legs that look like they could support the weight"): `GeoBuilder.beam()` (a solid, optionally tapered tube between any two points); the naval base's ship-to-shore cranes (`stsCrane` in `navy.js`) and the harbours' portal jib cranes rebuilt from it
 
+28. Close-up detail / LOD (16 Dec, Ed: "more geometry up close, but no popping"): `detail.js`. Buildings record themselves during the chunk build; detail is built only near you, ADDED on top (never swaps), worked out from the same bay grids and seeds, faded by camera distance (dithered faces, alpha lines; Medium 170-110 m, High 230-150 m, Low off), built well ahead (240 / 310 m). Pop test: 75 m/s round a corner - no chunk ever inside the fade distance without detail. About 3x the lines near you downtown
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.
