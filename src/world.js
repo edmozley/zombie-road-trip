@@ -56,6 +56,8 @@ const PREFIX = ['Ash', 'Black', 'Brad', 'Cold', 'Crow', 'Dun', 'East', 'Fen', 'G
   'Bleak', 'Gallow', 'Wither', 'Dread', 'Mourn', 'Ember'];
 const SUFFIX = ['ford', 'ham', 'ton', 'bury', 'field', 'wick', 'by', 'stead', 'worth', 'mouth', 'bridge',
   'well', 'gate', 'dale', 'moor', 'port', 'chester', 'ley'];
+// a billionaire's estate is "<Town> Hall", "<Town> Park"...
+const ESTATE_NAMES = ['Hall', 'Park', 'Manor', 'Court', 'House', 'Towers', 'Abbey', 'Grange'];
 
 export class World {
   constructor(seed = 1337) {
@@ -198,9 +200,19 @@ export class World {
 
   planSite(i, j) {
     const rnd = mulberry32(hash32(i, j, this.seed * 17 + 3));
-    if (rnd() > 0.45) return null;
+    const first = rnd();
+    // Rule: billionaire ESTATES only take cells that no industry wanted (the
+    // next 15% of the roll), so adding them moved no airport or power station
+    if (first > 0.6) return null;
     const H = HIGHWAY, cx0 = i * H, cz0 = j * H;
     const corners = [this.settlementAt(i, j), this.settlementAt(i + 1, j), this.settlementAt(i, j + 1), this.settlementAt(i + 1, j + 1)];
+    if (first > 0.45) {
+      // out in the countryside: no town or city at any corner, not in the
+      // desert, not up in the mountains
+      const bb = this.biome(cx0 + H / 2, cz0 + H / 2);
+      if (corners.some((c) => c && c.kind !== 'village') || bb.desert > 0.45 || bb.mountain > 0.35) return null;
+      return this.placeSite(i, j, 'estate', rnd);
+    }
     // airports sit a few km outside the town they serve: any town or city
     // within one cell in any direction counts
     let nearTown = false;
@@ -227,9 +239,15 @@ export class World {
     for (const [, w] of opts) total += w;
     let roll = rnd() * total, type = opts[0][0];
     for (const [t, w] of opts) { if ((roll -= w) < 0) { type = t; break; } }
+    return this.placeSite(i, j, type, rnd);
+  }
 
+  // Find room for a site of this type in cell (i, j): try each side for the
+  // gate, keep the first footprint that is clear, flat and dry
+  placeSite(i, j, type, rnd) {
+    const H = HIGHWAY, cx0 = i * H, cz0 = j * H;
     // footprint: L along the gate side, D deep
-    const DIMS = { airport: [580, 320], spaceport: [520, 500], military: [420, 360], power: [360, 320], solar: [380, 340], wind: [600, 600] };
+    const DIMS = { airport: [580, 320], spaceport: [520, 500], military: [420, 360], power: [360, 320], solar: [380, 340], wind: [600, 600], estate: [260, 220] };
     const [L, D] = DIMS[type];
     const flat = type !== 'wind';
     const sides = ['n', 'e', 's', 'w'];
@@ -247,14 +265,17 @@ export class World {
         z0 = cz0 + 70 + rnd() * slack; z1 = z0 + L;
         if (g === 'w') { x0 = cx0 + near; x1 = x0 + D; } else { x1 = cx0 + H - near; x0 = x1 - D; }
       }
-      const site = { i, j, type, g, x0, z0, x1, z1, L, D, flat, paved: flat && type !== 'solar' };
+      const site = { i, j, type, g, x0, z0, x1, z1, L, D, flat, paved: flat && type !== 'solar' && type !== 'estate' };
       if (!this.siteOk(site)) continue;
 
       // access road: perpendicular to the gate side, on a 50m grid line
       const vertical = g === 'n' || g === 's';
       const lo = vertical ? x0 : z0, hi = vertical ? x1 : z1;
       let c = Math.round((lo + hi) / 2 / BLOCK) * BLOCK;
-      c = clamp(c, Math.ceil((lo + 40) / BLOCK) * BLOCK, Math.floor((hi - 40) / BLOCK) * BLOCK);
+      // an estate's drive runs straight up to the front door, so its gate
+      // keeps 95m from each corner (room for the wings and the grounds)
+      const m = type === 'estate' ? 95 : 40;
+      c = clamp(c, Math.ceil((lo + m) / BLOCK) * BLOCK, Math.floor((hi - m) / BLOCK) * BLOCK);
       let a, bnd, dir;
       if (g === 'n') { a = cz0; bnd = z0; dir = 1; } else if (g === 's') { a = z1; bnd = cz0 + H; dir = -1; }
       else if (g === 'w') { a = cx0; bnd = x0; dir = 1; } else { a = x1; bnd = cx0 + H; dir = -1; }
@@ -323,6 +344,7 @@ export class World {
       airport: `${town} International Airport`, spaceport: `${P} Point Spaceport`,
       military: `Fort ${town}`, power: `${town} ${s.thermal ? 'Power Station' : 'Gas Plant'}`,
       solar: `${town} Solar Farm`, wind: `${town} Wind Farm`,
+      estate: `${town} ${ESTATE_NAMES[Math.floor(rnd() * ESTATE_NAMES.length)]}`,
     }[s.type];
     s.cx = (s.x0 + s.x1) / 2; s.cz = (s.z0 + s.z1) / 2;
     s.items = null;   // detailed layout is built lazily by sites.js
@@ -670,9 +692,10 @@ export class World {
     const { d, s } = this.densityInfo(x, z);
     const zone = this.zoneName(d);
     if (zone && s) return `${s.name} — ${zone}`;
-    if (c < 250) return this.cliffiness(x, z) > 0.5 ? 'The Cliffs' : 'The Beach';
+    // inside a site its name beats the scenery (an estate can sit on a clifftop)
     const site = this.siteAt(x, z);
     if (site && this.siteOutside(site, x, z) < 20) return site.name;
+    if (c < 250) return this.cliffiness(x, z) > 0.5 ? 'The Cliffs' : 'The Beach';
     const r = this.river(x, z);
     if (r && r.dist < r.half + 15) return 'The River';
     const b = this.biome(x, z);

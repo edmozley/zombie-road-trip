@@ -44,6 +44,13 @@ export const SPECS = {
     burn: 0.9, gun: null, ammo: 0, cam: 1, size: [-1.05, -2.3, 1.05, 2.3], height: 1.6,
     wheels: [[-1.05, 1.45, 0.42, 0.28, 1], [1.05, 1.45, 0.42, 0.28, 1], [-1.05, -1.45, 0.42, 0.28, 0], [1.05, -1.45, 0.42, 0.28, 0]],
   },
+  // a billionaire's toy: the fastest thing on wheels, low and twitchy, and
+  // it won't take much of a beating
+  supercar: {
+    name: 'Supercar', cargo: 1, seats: 2, col: 0xff2a2a, radius: 1.9, wheelbase: 2.6, accel: 30, top: 75, grip: 8.5, steer: 0.55, armour: 0.7,
+    burn: 1.4, gun: null, ammo: 0, cam: 0.9, size: [-1.1, -2.3, 1.1, 2.35], height: 1.15,
+    wheels: [[-1.05, 1.45, 0.36, 0.3, 1], [1.05, 1.45, 0.36, 0.3, 1], [-1.08, -1.4, 0.38, 0.36, 0], [1.08, -1.4, 0.38, 0.36, 0]],
+  },
   bike: {
     name: 'Motorbike', cargo: 0, seats: 1, col: 0xff2a2a, radius: 0.9, wheelbase: 1.45, accel: 26, top: 60, grip: 9, steer: 0.6, armour: 0.5,
     burn: 0.5, gun: null, ammo: 0, cam: 0.8, size: [-0.4, -1.1, 0.4, 1.1], height: 1.1, rider: true, lean: true,
@@ -185,6 +192,22 @@ function carModel(w, col, mine) {
   }
   w.ring([[-0.9, 0.85, 2.2], [-0.5, 0.85, 2.2], [-0.5, 0.85, 2.21], [-0.9, 0.85, 2.21]], LIGHT);
   w.ring([[0.5, 0.85, 2.2], [0.9, 0.85, 2.2], [0.9, 0.85, 2.21], [0.5, 0.85, 2.21]], LIGHT);
+}
+
+// Supercar: a low wedge - nose almost on the road, glass canopy set back,
+// air intakes in the flanks and a wing at the tail
+function supercarModel(w, col) {
+  w.hull([[-1.05, 0.3, -2.3], [1.05, 0.3, -2.3], [1.05, 0.3, 2.35], [-1.05, 0.3, 2.35]],
+    [[-1.0, 0.85, -2.2], [1.0, 0.85, -2.2], [0.95, 0.55, 2.3], [-0.95, 0.55, 2.3]], col);
+  w.hull([[-0.85, 0.82, -1.2], [0.85, 0.82, -1.2], [0.85, 0.7, 0.9], [-0.85, 0.7, 0.9]],
+    [[-0.6, 1.15, -0.9], [0.6, 1.15, -0.9], [0.6, 1.12, -0.1], [-0.6, 1.12, -0.1]], GLASS);
+  for (const x of [-1.06, 1.06]) w.ring([[x, 0.45, -1.0], [x, 0.45, 0.0], [x, 0.75, -0.3], [x, 0.75, -0.9]], col);
+  // the rear wing on two struts
+  w.line([-0.6, 0.85, -2.1], [-0.6, 1.2, -2.2], col); w.line([0.6, 0.85, -2.1], [0.6, 1.2, -2.2], col);
+  w.hull([[-1.0, 1.2, -2.4], [1.0, 1.2, -2.4], [1.0, 1.2, -1.95], [-1.0, 1.2, -1.95]],
+    [[-1.0, 1.28, -2.4], [1.0, 1.28, -2.4], [1.0, 1.25, -1.95], [-1.0, 1.25, -1.95]], col);
+  w.ring([[-0.95, 0.5, 2.31], [-0.45, 0.5, 2.31], [-0.45, 0.55, 2.31], [-0.95, 0.55, 2.31]], LIGHT);
+  w.ring([[0.45, 0.5, 2.31], [0.95, 0.5, 2.31], [0.95, 0.55, 2.31], [0.45, 0.55, 2.31]], LIGHT);
 }
 
 function bikeModel(w, col) {
@@ -379,6 +402,7 @@ export function turretModel(w, gun, col) {
 export function drawVehicle(w, type, colHex, parked) {
   const s = SPECS[type], col = rgb(colHex ?? s.col);
   if (type === 'car' || type === 'hatch') carModel(w, col, type === 'car');
+  else if (type === 'supercar') supercarModel(w, col);
   else if (type === 'bike') bikeModel(w, col);
   else if (type === 'van') vanModel(w, col);
   else if (type === 'buggy') buggyModel(w, col);

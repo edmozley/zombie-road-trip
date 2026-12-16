@@ -31,7 +31,7 @@ const C = {
   hwEdge: rgb(0xe8e8f0), hwCentre: rgb(0xffcc00), stEdge: rgb(0xa8a8bc), stCentre: rgb(0x55556a),
   pavement: rgb(0x5e5e72), parking: rgb(0x8888a0),
   tree: rgb(0x2fbf4f), trunk: rgb(0x8a5a2a), cactus: rgb(0x8fd13f),
-  barn: rgb(0xc8782a), silo: rgb(0xd0d0e0), fence: rgb(0x7a6040),
+  barn: rgb(0xc8782a), silo: rgb(0xd0d0e0), fence: rgb(0x7a6040), wheat: rgb(0xffd23c),
   mast: rgb(0xc0c0d8), red: rgb(0xff2a2a),
   canopy: rgb(0x33ff66), pump: rgb(0xffee33), kiosk: rgb(0xf0f0ff),
   sandstone: rgb(0xd89a5a), granite: rgb(0x9a9ab8),
@@ -46,7 +46,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [], animals: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -546,8 +546,10 @@ function buildBlock(world, b, out, bx, bz, site) {
       petrolStation(world, b, out, lx0, lz0, lx1, lz1, rng, pickupId);
       return;
     }
-    if (roll > 0.97 && bio.desert < 0.5 && !blockWet) { farm(world, b, out, lx0, lz0, lx1, lz1, rng); return; }
+    if (roll > 0.97 && bio.desert < 0.5 && !blockWet) { farm(world, b, out, lx0, lz0, lx1, lz1, rng, bx, bz); return; }
     if (roll > 0.955 && roll <= 0.97 && !blockWet) { mast(world, b, out, mx, mz, rng); return; }
+    // the farm's fields: every block round a farmhouse is fenced pasture or crops
+    if (!blockWet && bio.desert < 0.5 && farmNear(world, bx, bz, site)) { field(world, b, out, lx0, lz0, lx1, lz1, bx, bz, bio); return; }
     // Rule: in the deep desert, dune buggies are left at the side of the
     // highway (about one block in ten along it), parked along the road
     let buggy = null;
@@ -786,7 +788,73 @@ function scatterBoulders(world, b, out, lx0, lz0, lx1, lz1, rng, col, amount) {
   }
 }
 
-function farm(world, b, out, ax, az, bx, bz, rng) {
+// Is block (bx, bz) a farmyard? The same tests buildBlock makes, cheapest
+// first (it must agree with buildBlock exactly, or fields would ring a farm
+// that isn't there)
+function farmAt(world, bx, bz, site) {
+  if (mulberry32(hash32(bx, bz, world.seed * 31 + 5))() <= 0.97) return false;
+  const X0 = bx * BLOCK, Z0 = bz * BLOCK, mx = X0 + BLOCK / 2, mz = Z0 + BLOCK / 2;
+  if (world.density(mx, mz) >= ZONE.SUBURB || world.biome(mx, mz).desert >= 0.5 || world.wet(mx, mz, 30)) return false;
+  // TRAP: the neighbour can be in the next highway cell - ask for ITS site
+  const s = site && Math.floor(X0 / HIGHWAY) === site.i && Math.floor(Z0 / HIGHWAY) === site.j ? site : world.siteAt(mx, mz);
+  if (s && (s.type === 'wind' || (X0 + BLOCK > s.x0 - 15 && X0 < s.x1 + 15 && Z0 + BLOCK > s.z0 - 15 && Z0 < s.z1 + 15))) return false;
+  return true;
+}
+function farmNear(world, bx, bz, site) {
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((i || j) && farmAt(world, bx + i, bz + j, site)) return true;
+  return false;
+}
+
+// a post-and-rail fence round a rectangle, posts every ~6m on the ground
+function fenceRect(world, b, ax, az, bx, bz) {
+  const pts = [];
+  const edge = (xa, za, xb, zb) => {
+    const len = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.round(len / 6));
+    for (let i = 0; i < n; i++) { const t = i / n; pts.push([lerp(xa, xb, t), lerp(za, zb, t)]); }
+  };
+  edge(ax, az, bx, az); edge(bx, az, bx, bz); edge(bx, bz, ax, bz); edge(ax, bz, ax, az);
+  const fp = pts.map(([x, z]) => { const y = world.height(x, z); return [[x, y, z], [x, y + 1.2, z]]; });
+  for (let i = 0; i < fp.length; i++) {
+    const [p0, p1] = fp[i], [q0, q1] = fp[(i + 1) % fp.length];
+    b.line(p0, p1, C.fence);
+    b.line(p1, q1, C.fence);
+    b.line([p0[0], p0[1] + 0.6, p0[2]], [q0[0], q0[1] + 0.6, q0[2]], C.fence);
+  }
+}
+
+// A field next to a farm. Rules: up on the hills it's sheep; in the
+// lowlands cows, sheep or a crop (wheat or something green), by a hash of
+// the block. Pastures get a water trough; the animals come from animals.js.
+function field(world, b, out, ax, az, bx, bz, ibx, ibz, bio) {
+  if (bx - ax < 12 || bz - az < 12) return;
+  const r = rand2(ibx, ibz, world.seed, 91);
+  const kind = bio.mountain > 0.35 ? 'sheep' : r < 0.42 ? 'cow' : r < 0.62 ? 'sheep' : 'crop';
+  fenceRect(world, b, ax, az, bx, bz);
+  if (kind === 'crop') {
+    const col = r < 0.82 ? C.wheat : C.tree;
+    const alongX = rand2(ibx, ibz, world.seed, 92) < 0.5;
+    const [p0, p1, q0, q1] = alongX ? [az + 2, bz - 2, ax + 2, bx - 2] : [ax + 2, bx - 2, az + 2, bz - 2];
+    for (let p = p0; p <= p1; p += 2.5) {
+      let prev = null;
+      for (let k = 0; k <= 5; k++) {
+        const q = lerp(q0, q1, k / 5), x = alongX ? q : p, z = alongX ? p : q;
+        const pt = [x, world.height(x, z) + 0.5, z];
+        if (prev) b.line(prev, pt, col);
+        prev = pt;
+      }
+    }
+    return;
+  }
+  // the trough by the fence
+  const tx = ax + 3, tz = (az + bz) / 2, ty = world.height(tx, tz);
+  b.box(tx - 0.5, ty - 0.2, tz - 1.5, tx + 0.5, ty + 0.7, tz + 1.5, C.silo);
+  out.colliders.push({ x0: tx - 0.5, z0: tz - 1.5, x1: tx + 0.5, z1: tz + 1.5, top: ty + 0.7 });
+  const area = (bx - ax) * (bz - az);
+  const n = Math.max(2, Math.round(area / (kind === 'cow' ? 380 : 170) * (0.7 + rand2(ibx, ibz, world.seed, 93) * 0.6)));
+  out.animals.push({ id: `f${ibx},${ibz}`, kind, x0: ax, z0: az, x1: bx, z1: bz, n });
+}
+
+function farm(world, b, out, ax, az, bx, bz, rng, ibx, ibz) {
   // farmhouse
   const hx = ax + 4, hz = az + 4;
   const gh = groundRange(world, hx, hz, hx + 9, hz + 8);
@@ -810,18 +878,27 @@ function farm(world, b, out, ax, az, bx, bz, rng) {
   b.cone(sx, sy + 12, sz, 2, 2.5, 8, C.silo);
   out.colliders.push({ x0: sx - 2, z0: sz - 2, x1: sx + 2, z1: sz + 2, top: sy + 14 });
   // fence round the whole plot, posts every ~6m following terrain
-  const fencePts = [];
-  const step = 6;
-  const edge = (xa, za, xb, zb) => {
-    const len = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.round(len / step));
-    for (let i = 0; i < n; i++) { const t = i / n; fencePts.push([lerp(xa, xb, t), lerp(za, zb, t)]); }
-  };
-  edge(ax, az, bx, az); edge(bx, az, bx, bz); edge(bx, bz, ax, bz); edge(ax, bz, ax, az);
-  const fp = fencePts.map(([x, z]) => { const y = world.height(x, z); return [[x, y, z], [x, y + 1.2, z]]; });
-  for (let i = 0; i < fp.length; i++) {
-    const [p0, p1] = fp[i], [, q1] = fp[(i + 1) % fp.length];
-    b.line(p0, p1, C.fence);
-    b.line(p1, q1, C.fence);
+  fenceRect(world, b, ax, az, bx, bz);
+  // the pig pen in the corner by the house, with a tin shelter - if the
+  // silo leaves room for it
+  if (sx - 2 > ax + 12 && bz - az > 26) {
+    const px0 = ax + 3, px1 = ax + 11, pz0 = bz - 10, pz1 = bz - 3;
+    fenceRect(world, b, px0, pz0, px1, pz1);
+    const y = world.height(px0 + 1.5, pz1 - 1.5);
+    b.box(px0 + 0.3, y - 0.2, pz1 - 2.6, px0 + 2.8, y + 1.3, pz1 - 0.3, C.silo);
+    out.colliders.push({ x0: px0 + 0.3, z0: pz1 - 2.6, x1: px0 + 2.8, z1: pz1 - 0.3, top: y + 1.3 });
+    out.animals.push({ id: `p${ibx},${ibz}`, kind: 'pig', x0: px0 + 2.8, z0: pz0, x1: px1, z1: pz1, n: 2 + Math.floor(rng() * 3) });
+  }
+  // the chicken run on the other side of the yard, the coop in its corner
+  if (bx - 14 > ax + 15) {
+    const cx0 = bx - 14, cx1 = bx - 3, cz0 = az + 3, cz1 = az + 12;
+    fenceRect(world, b, cx0, cz0, cx1, cz1);
+    const y = world.height(cx1 - 2, cz0 + 2);
+    b.box(cx1 - 3.5, y - 0.2, cz0 + 0.3, cx1 - 0.3, y + 1.4, cz0 + 2.6, C.barn);
+    b.gable(cx1 - 3.5, y + 1.4, cz0 + 0.3, cx1 - 0.3, cz0 + 2.6, 0.8, C.barn);
+    b.line([cx1 - 2.5, y + 0.6, cz0 + 2.6], [cx1 - 2.5, y, cz0 + 4], C.barn);       // the ramp
+    out.colliders.push({ x0: cx1 - 3.5, z0: cz0 + 0.3, x1: cx1 - 0.3, z1: cz0 + 2.6, top: y + 2.2 });
+    out.animals.push({ id: `h${ibx},${ibz}`, kind: 'chicken', x0: cx0, z0: cz0 + 2.6, x1: cx1, z1: cz1, n: 5 + Math.floor(rng() * 5) });
   }
 }
 

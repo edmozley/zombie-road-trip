@@ -24,7 +24,11 @@ const C = {
   army: rgb(0x9acd32), armyDark: rgb(0x6f9a2a), radar: rgb(0xc0c0d8),
   cooling: rgb(0xd0d4e0), hall: rgb(0x5ce1ff), boiler: rgb(0xb04dff), chimney: rgb(0xff4a2a), coal: rgb(0x606070),
   panel: rgb(0x3d6bff), frame: rgb(0x9090b0), turbine: rgb(0xf0f0ff), steel: rgb(0xb0b0c8),
+  stone: rgb(0xe8dcc0), slate: rgb(0x8a8ab8), gold: rgb(0xffd23c), glass: rgb(0xffe0b0), hedge: rgb(0x2fbf4f),
+  leaf: rgb(0x3cdf6a), trunk: rgb(0x8a5a2a), gravel: rgb(0xc8b890), court: rgb(0x3d8bff), crops: rgb(0x8fd13f),
+  bunker: rgb(0x9a9ab8), mound: rgb(0x2f8f45),
 };
+const SUPERCAR_COLS = [0xff2a2a, 0xffd23c, 0x8fff3c, 0xf0f0f4, 0xff8a00, 0x00e5ff];
 
 const HELI_COLS = [0xffd23c, 0xff4a2a, 0xe8f0ff, 0x5ce1ff];
 
@@ -208,7 +212,7 @@ function sphere(b, x, y, z, r, col) {
 function perimeter(T, s, kind) {
   const { L, D, gateU } = s;
   const sides = [[0, 0, L, 0], [L, 0, L, D], [L, D, 0, D], [0, D, 0, 0]];
-  const gap = kind === 'wall' ? 11 : 9;
+  const gap = kind === 'wall' ? 11 : kind === 'estate' ? 5 : 9;
   for (const [ua, va, ub, vb] of sides) {
     let ranges = [[0, 1]];
     if (va === 0 && vb === 0) ranges = [[0, (gateU - gap) / L], [(gateU + gap) / L, 1]];   // gate gap
@@ -218,12 +222,14 @@ function perimeter(T, s, kind) {
         const p0 = lerp(t0, t1, i / n), p1 = lerp(t0, t1, (i + 1) / n);
         const u0 = lerp(ua, ub, p0), v0 = lerp(va, vb, p0), u1 = lerp(ua, ub, p1), v1 = lerp(va, vb, p1);
         if (kind === 'wall') wallPiece(T, u0, v0, u1, v1);
+        else if (kind === 'estate') estateWall(T, u0, v0, u1, v1);
         else fencePiece(T, u0, v0, u1, v1);
       }
     }
   }
   // the gate
   if (kind === 'wall') fortifiedGate(T, s);
+  else if (kind === 'estate') estateGate(T, s);
   else {
     const y = T.y0;
     T.at(gateU + 14, 4, (b) => {
@@ -392,7 +398,7 @@ function layoutSite(world, s) {
   const T = toolkit(world, s, list);
   const rnd = mulberry32(hash32(s.i, s.j, world.seed * 13 + 77));
   const out = { list, turbines: [] };
-  ({ airport, spaceport, military, power, solar, wind })[s.type](T, s, rnd, out, world);
+  ({ airport, spaceport, military, power, solar, wind, estate })[s.type](T, s, rnd, out, world);
   return out;
 }
 
@@ -935,4 +941,319 @@ function turbine(T, world, x, z) {
     cols: [{ x0: x - 2.4, z0: z - 2.4, x1: x + 2.4, z1: z + 2.4, top: 999 }],
     spinner: { kind: 'rotor', x: x - 2.8, y: 0, z, r: 32, speed: 0.9 + Math.abs(x % 7) * 0.05 },
   });
+}
+
+// ---------------------------------------------------------------- ESTATE
+// A billionaire's country estate. Front to back (v): the lodge and gates, an
+// avenue of trees up the drive, a formal garden round a fountain, the house
+// (a portico at the front, a wing either side), then the terrace and the
+// pool behind it. Rules:
+//  - the drive runs straight from the gate to the front door (world.js keeps
+//    the gate 95m from each corner, so the house always fits round it)
+//  - the FAR side of the drive (the side with more room) has the toys: the
+//    tennis court, the garages with the supercars, the helipad
+//  - the NEAR side has the staff: the servants' cottages, the kitchen
+//    garden, and the lodge by the gate
+//  - the bunker hides in the back corner on the near side, behind the pool,
+//    with the family's cash stash (£1,000, once) waiting at its blast door
+function estate(T, s, rnd) {
+  const { L, gateU: mu } = s, y = T.y0;
+  const sd = mu <= L / 2 ? 1 : -1;                 // which way is "far"
+  const F = (a) => mu + sd * a, N = (a) => mu - sd * a;
+  // a rectangle given as two along-u offsets on one side and a v range
+  const span = (fn, a0, a1) => [Math.min(fn(a0), fn(a1)), Math.max(fn(a0), fn(a1))];
+  perimeter(T, s, 'estate');
+
+  // the drive, the forecourt round the fountain and the sweep to the garages
+  T.decal(mu - 3.5, 1, mu + 3.5, 108);
+  T.line(mu - 3.6, 1, mu - 3.6, 106, 0.12, C.gravel); T.line(mu + 3.6, 1, mu + 3.6, 106, 0.12, C.gravel);
+  T.disc(mu, 118, 16, SURF.NONE, 20);
+  const [g0, g1] = span(F, -16, 82);
+  T.decal(g0, 124, g1, 134);
+  const [s0, s1] = span(F, 50, 82);
+  T.decal(s0, 134, s1, 142);
+  for (let v = 18; v <= 100; v += 14) for (const k of [-1, 1]) formalTree(T, mu + k * 7.5, v);
+  // parkland: a belt of trees inside the side and back walls, 6m in
+  for (let v = 24; v <= 214; v += 14) { formalTree(T, 6, v); formalTree(T, L - 6, v); }
+  for (let u = 20; u <= L - 20; u += 14) formalTree(T, u, 214);
+  fountain(T, mu, 118);
+  // the formal garden: low box hedges in squares either side of the avenue
+  for (const k of [-1, 1]) {
+    const [a, b2] = [mu + k * 14, mu + k * 38];
+    const u0 = Math.min(a, b2), u1 = Math.max(a, b2);
+    hedge(T, u0, 72, u1, 73); hedge(T, u0, 99, u1, 100);
+    hedge(T, u0, 73, u0 + 1, 99); hedge(T, u1 - 1, 73, u1, 99);
+    hedge(T, (u0 + u1) / 2 - 3, 84, (u0 + u1) / 2 + 3, 88);
+  }
+
+  // the house: three floors and a slate roof, a lower wing either side
+  mansion(T, mu, y);
+
+  // behind the house: a terrace, the pool, sun loungers and a pool house
+  T.decal(mu - 30, 177, mu + 30, 182, SURF.CONCRETE);
+  pool(T, mu - 13, 184, mu + 13, 196);
+  for (let k = 0; k < 4; k++) lounger(T, mu - 10 + k * 6.5, 200);
+  const [p0, p1] = span(F, 18, 30);
+  T.building(p0, 182, p1, 192, 4, C.stone, (b, r, yy) => {
+    windowRows(b, r, yy, 1, 4, C.glass, 2.5);
+    b.box(r.x0 - 0.4, yy + 4, r.z0 - 0.4, r.x1 + 0.4, yy + 4.4, r.z1 + 0.4, C.slate);
+  });
+  T.pickup(F(24), 198, 'repair');
+
+  // FAR side: tennis court, garages + supercars, helipad and helicopter
+  tennis(T, ...span(F, 55, 91), 28, 48);
+  const [ga, gb] = span(F, 52, 80);
+  T.building(ga, 142, gb, 154, 4.5, C.stone, (b, r, yy) => {
+    b.box(r.x0 - 0.3, yy + 4.5, r.z0 - 0.3, r.x1 + 0.3, yy + 5, r.z1 + 0.3, C.slate);
+    for (let k = 0; k < 4; k++) {
+      const u = ga + 1 + k * 7;
+      b.ring([T.P(u, yy, 141.95), T.P(u + 5, yy, 141.95), T.P(u + 5, yy + 3.2, 141.95), T.P(u, yy + 3.2, 141.95)], C.gold);
+    }
+  });
+  for (let k = 0; k < 3; k++) {
+    const u = ga + 3.5 + k * 7;
+    T.vehicle('supercar', u, 137, -1, SUPERCAR_COLS[Math.floor(rnd() * SUPERCAR_COLS.length)]);
+  }
+  helipad(T, F(80), 192, 9, C.white);
+  T.vehicle('heli', F(80), 192, -1, HELI_COLS[Math.floor(rnd() * HELI_COLS.length)]);
+
+  // NEAR side: the servants' cottages (a terrace of four), their kitchen
+  // garden in front, and the lodge by the gate (see estateGate)
+  const [c0] = span(N, 30, 66);
+  for (let k = 0; k < 4; k++) {
+    const u0 = c0 + k * 9;
+    T.building(u0, 48, u0 + 9, 57, 5.5, C.stone, (b, r, yy) => {
+      b.gable(r.x0, yy + 5.5, r.z0, r.x1, r.z1, 2.6, C.slate);
+      windowRows(b, r, yy, 2, 2.7, C.glass, 3);
+      b.box((r.x0 + r.x1) / 2 - 0.3, yy + 6.5, (r.z0 + r.z1) / 2 - 0.3, (r.x0 + r.x1) / 2 + 0.3, yy + 9, (r.z0 + r.z1) / 2 + 0.3, C.stone);   // chimney
+    });
+  }
+  for (let v = 30; v <= 42; v += 2) T.line(c0 + 2, v, c0 + 34, v, 0.3, C.crops);
+
+  // the bunker: a grassy mound with a concrete portal facing the house, the
+  // blast door open, air vents on top - and the stash just inside the door
+  bunker(T, ...span(N, 40, 66), 188, 210);
+  T.pickup(N(60), 183, 'ammo');
+  const [bx, bz] = T.W(N(53), 183.5);
+  T.add({ a: [bx, bz], pickup: { id: `site${s.i},${s.j}:stash`, x: bx, z: bz, type: 'cash', amount: 1000 } });
+}
+
+// a stone estate wall with a coping, piers every few metres
+function estateWall(T, u0, v0, u1, v1) {
+  const y = T.y0, h = 2.4, t = 0.4;
+  const horiz = v0 === v1;
+  const a = horiz ? [Math.min(u0, u1), v0 - t, Math.max(u0, u1), v0 + t] : [u0 - t, Math.min(v0, v1), u0 + t, Math.max(v0, v1)];
+  T.at((u0 + u1) / 2, (v0 + v1) / 2, (b) => {
+    const r = T.aabb(...a);
+    b.box(r.x0, y - 0.5, r.z0, r.x1, y + h, r.z1, C.stone);
+    b.box(r.x0 - 0.15, y + h, r.z0 - 0.15, r.x1 + 0.15, y + h + 0.25, r.z1 + 0.15, C.stone);
+  }, [T.col(...a, y + h + 0.25)]);
+}
+
+// gate piers with stone balls on top, the iron gates swung open, a lodge
+function estateGate(T, s) {
+  const { gateU, L } = s, y = T.y0;
+  const sd = gateU <= L / 2 ? 1 : -1;
+  for (const k of [-1, 1]) {
+    const u = gateU + k * 5.6;
+    T.at(u, 0, (b) => {
+      const r = T.aabb(u - 0.7, -0.7, u + 0.7, 0.7);
+      b.box(r.x0, y - 0.5, r.z0, r.x1, y + 3.4, r.z1, C.stone);
+      const [x, z] = T.W(u, 0);
+      sphere(b, x, y + 4, z, 0.6, C.gold);
+      // the gate leaf, swung in against the drive's edge
+      const g = [T.P(u - k * 0.6, y, 0.6), T.P(u - k * 1.2, y, 4.6), T.P(u - k * 1.2, y + 2.6, 4.6), T.P(u - k * 0.6, y + 2.6, 0.6)];
+      b.ring(g, C.gold);
+      for (let i = 1; i < 6; i++) b.line(T.P(u - k * (0.6 + 0.6 * i / 6), y, 0.6 + 4 * i / 6), T.P(u - k * (0.6 + 0.6 * i / 6), y + 2.6, 0.6 + 4 * i / 6), C.gold);
+    }, [T.col(u - 0.7, -0.7, u + 0.7, 0.7, y + 3.4)]);
+  }
+  const [l0, l1] = [gateU - sd * 10, gateU - sd * 19];
+  T.building(Math.min(l0, l1), 4, Math.max(l0, l1), 12, 4, C.stone, (b, r, yy) => {
+    b.gable(r.x0, yy + 4, r.z0, r.x1, r.z1, 2.4, C.slate);
+    windowRows(b, r, yy, 1, 4, C.glass, 2.6);
+  });
+  T.pickup(gateU - sd * 14.5, 15, 'ammo');
+}
+
+// windows round a box, floor by floor (the rectangle is world space)
+function windowRows(b, r, y, floors, fh, col, every = 3.5) {
+  const sides = [[r.x0, r.z0, r.x1, r.z0], [r.x1, r.z0, r.x1, r.z1], [r.x1, r.z1, r.x0, r.z1], [r.x0, r.z1, r.x0, r.z0]];
+  for (let f = 0; f < floors; f++) {
+    const y0 = y + f * fh + fh * 0.3, y1 = y + f * fh + fh * 0.78;
+    for (const [ax, az, bx, bz] of sides) {
+      const len = Math.hypot(bx - ax, bz - az), n = Math.floor(len / every);
+      const dx = (bx - ax) / len * 0.55, dz = (bz - az) / len * 0.55;
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n, cx = lerp(ax, bx, t), cz = lerp(az, bz, t);
+        b.ring([[cx - dx, y0, cz - dz], [cx + dx, y0, cz + dz], [cx + dx, y1, cz + dz], [cx - dx, y1, cz - dz]], col);
+      }
+    }
+  }
+}
+
+function formalTree(T, u, v) {
+  const y = T.y0;
+  T.at(u, v, (b) => {
+    const [x, z] = T.W(u, v);
+    b.line([x, y, z], [x, y + 2.4, z], C.trunk);
+    b.cone(x, y + 2, z, 2.4, 3.5, 7, C.leaf);
+    b.cone(x, y + 4.2, z, 1.7, 3.2, 7, C.leaf);
+  }, [T.col(u - 0.4, v - 0.4, u + 0.4, v + 0.4, y + 7)]);
+}
+
+function hedge(T, u0, v0, u1, v1) {
+  const y = T.y0;
+  T.at((u0 + u1) / 2, (v0 + v1) / 2, (b) => {
+    const r = T.aabb(u0, v0, u1, v1);
+    b.box(r.x0, y - 0.2, r.z0, r.x1, y + 1.1, r.z1, C.hedge);
+  }, [T.col(u0, v0, u1, v1, y + 1.1)]);
+}
+
+// three tiers of bowls on a pedestal in a round basin; the jets are an FX spinner
+function fountain(T, u, v) {
+  const y = T.y0, [x, z] = T.W(u, v);
+  T.at(u, v, (b) => {
+    const basin = circlePoly(x, z, 5, 12);
+    b.prism(basin, y - 0.2, y + 0.6, C.stone);
+    b.decals(true); b.mat = SURF.WATER;
+    for (let i = 0; i < 12; i++) b.tri([x, y + 0.45, z], [basin[i][0] * 0.95 + x * 0.05, y + 0.45, basin[i][1] * 0.95 + z * 0.05],
+      [basin[(i + 1) % 12][0] * 0.95 + x * 0.05, y + 0.45, basin[(i + 1) % 12][1] * 0.95 + z * 0.05]);
+    b.mat = SURF.NONE; b.decals(false);
+    b.prism(circlePoly(x, z, 0.5, 6), y, y + 2.4, C.stone);
+    b.prism(circlePoly(x, z, 2, 10), y + 2.4, y + 2.8, C.stone);
+    b.prism(circlePoly(x, z, 0.3, 6), y + 2.8, y + 3.6, C.stone);
+    b.prism(circlePoly(x, z, 1, 8), y + 3.6, y + 3.9, C.stone);
+  }, [T.col(u - 5, v - 5, u + 5, v + 5, y + 0.6)], { spinner: { kind: 'fountain', x, y: y + 4, z, r: 4.2 } });
+}
+
+// The big house. Main block 50 x 22 m, three floors; wings 18 m wide reach
+// back 40 m; a portico of four columns under a pediment over the front door.
+function mansion(T, mu, y) {
+  const main = [mu - 25, 140, mu + 25, 162], H = 13;
+  T.at(mu, 151, (b) => {
+    const r = T.aabb(...main);
+    b.box(r.x0, y - 0.5, r.z0, r.x1, y + H, r.z1, C.stone);
+    windowRows(b, r, y, 3, 4.2, C.glass, 3.5);
+    b.box(r.x0 - 0.4, y + H, r.z0 - 0.4, r.x1 + 0.4, y + H + 0.6, r.z1 + 0.4, C.stone);    // cornice
+    b.gable(r.x0, y + H + 0.6, r.z0, r.x1, r.z1, 4.5, C.slate);
+    for (const k of [-15, 15]) {
+      const [cx, cz] = T.W(mu + k, 151);
+      b.box(cx - 0.8, y + H + 2, cz - 0.8, cx + 0.8, y + H + 6.5, cz + 0.8, C.stone);      // chimneys
+    }
+  }, [T.col(...main, y + H + 5)]);
+  for (const k of [-1, 1]) {
+    const w = [Math.min(mu + k * 25, mu + k * 43), 136, Math.max(mu + k * 25, mu + k * 43), 176];
+    T.at((w[0] + w[2]) / 2, 156, (b) => {
+      const r = T.aabb(...w);
+      b.box(r.x0, y - 0.5, r.z0, r.x1, y + 9, r.z1, C.stone);
+      windowRows(b, r, y, 2, 4.2, C.glass, 3.5);
+      b.gable(r.x0, y + 9, r.z0, r.x1, r.z1, 4, C.slate);
+    }, [T.col(...w, y + 13)]);
+  }
+  // the portico: steps, four columns, an entablature and the pediment
+  T.at(mu, 134, (b) => {
+    const st = T.aabb(mu - 10, 128, mu + 10, 140);
+    b.box(st.x0, y - 0.3, st.z0, st.x1, y + 0.4, st.z1, C.stone);
+    for (const du of [-7.5, -2.5, 2.5, 7.5]) {
+      const [cx, cz] = T.W(mu + du, 131);
+      b.prism(circlePoly(cx, cz, 0.55, 8), y + 0.4, y + 10, C.stone);
+    }
+    const e = T.aabb(mu - 9.5, 130, mu + 9.5, 140);
+    b.box(e.x0, y + 10, e.z0, e.x1, y + 11, e.z1, C.stone);
+    const A = T.P(mu - 9.5, y + 11, 130), B = T.P(mu + 9.5, y + 11, 130), Top = T.P(mu, y + 14, 130);
+    const A2 = T.P(mu - 9.5, y + 11, 140), B2 = T.P(mu + 9.5, y + 11, 140), Top2 = T.P(mu, y + 14, 140);
+    b.ring([A, B, Top], C.stone); b.tri(A, B, Top);
+    b.line(Top, Top2, C.slate); b.quad(A, Top, Top2, A2); b.quad(B, B2, Top2, Top);
+    b.ring([T.P(mu - 1.6, y + 0.4, 139.95), T.P(mu + 1.6, y + 0.4, 139.95), T.P(mu + 1.6, y + 4.4, 139.95), T.P(mu - 1.6, y + 4.4, 139.95)], C.gold);   // front door
+  }, [T.col(mu - 10, 128, mu + 10, 140, y + 0.4), ...[-7.5, -2.5, 2.5, 7.5].map((du) => T.col(mu + du - 0.55, 130.45, mu + du + 0.55, 131.55, y + 10))]);
+}
+
+function pool(T, u0, v0, u1, v1) {
+  const y = T.y0;
+  T.at((u0 + u1) / 2, (v0 + v1) / 2, (b) => {
+    b.decals(true); b.mat = SURF.WATER;
+    b.quad(T.P(u0, y + 0.08, v0), T.P(u1, y + 0.08, v0), T.P(u1, y + 0.08, v1), T.P(u0, y + 0.08, v1));
+    b.mat = SURF.NONE; b.decals(false);
+    b.ring([T.P(u0, y + 0.15, v0), T.P(u1, y + 0.15, v0), T.P(u1, y + 0.15, v1), T.P(u0, y + 0.15, v1)], C.white);
+    b.ring([T.P(u0 - 1, y + 0.15, v0 - 1), T.P(u1 + 1, y + 0.15, v0 - 1), T.P(u1 + 1, y + 0.15, v1 + 1), T.P(u0 - 1, y + 0.15, v1 + 1)], C.white);
+    // lane ropes and a diving board at the deep end
+    for (let v = v0 + 3; v < v1 - 1; v += 3) b.line(T.P(u0, y + 0.18, v), T.P(u1, y + 0.18, v), C.court);
+    const r = T.aabb(u1 - 0.5, (v0 + v1) / 2 - 0.4, u1 + 2.5, (v0 + v1) / 2 + 0.4);
+    b.box(r.x0, y + 0.6, r.z0, r.x1, y + 0.75, r.z1, C.white);
+  });
+}
+
+function lounger(T, u, v) {
+  const y = T.y0;
+  T.at(u, v, (b) => {
+    const p = (du, h, dv) => T.P(u + du, y + h, v + dv);
+    b.ring([p(-0.4, 0.4, -1), p(0.4, 0.4, -1), p(0.4, 0.4, 0.5), p(-0.4, 0.4, 0.5)], C.white);
+    b.ring([p(-0.4, 0.4, 0.5), p(0.4, 0.4, 0.5), p(0.4, 1.0, 1.1), p(-0.4, 1.0, 1.1)], C.white);
+    b.line(p(0, 0, -0.3), p(0, 2.2, -0.3), C.steel);                  // parasol
+    const c = circlePoly(0, 0, 1.3, 8).map(([a, d]) => p(a, 2, -0.3 + d));
+    b.ring(c, C.gold);
+    for (const q of c) b.line(q, p(0, 2.4, -0.3), C.gold);
+  });
+}
+
+// a hard court with its lines, a net, and a tall wire fence round it
+// (gap in the fence on the side facing the gate)
+function tennis(T, u0, u1, v0, v1) {
+  const y = T.y0, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  T.decal(u0, v0, u1, v1);
+  T.at(cu, cv, (b) => {
+    const L2 = 23.77 / 2, W2 = 10.97 / 2, S2 = 8.23 / 2, SV = 6.4, h = y + 0.14;
+    const p = (du, dv) => T.P(cu + du, h, cv + dv);
+    b.ring([p(-L2, -W2), p(L2, -W2), p(L2, W2), p(-L2, W2)], C.white);
+    b.line(p(-L2, -S2), p(L2, -S2), C.white); b.line(p(-L2, S2), p(L2, S2), C.white);
+    b.line(p(-SV, -S2), p(-SV, S2), C.white); b.line(p(SV, -S2), p(SV, S2), C.white);
+    b.line(p(-SV, 0), p(SV, 0), C.white);
+    // the net: posts just outside the doubles lines, the tape sags in the middle
+    const n0 = T.P(cu, y + 1.07, cv - W2 - 0.9), n1 = T.P(cu, y + 1.07, cv + W2 + 0.9), mid = T.P(cu, y + 0.91, cv);
+    b.line(T.P(cu, y, cv - W2 - 0.9), n0, C.steel); b.line(T.P(cu, y, cv + W2 + 0.9), n1, C.steel);
+    b.line(n0, mid, C.white); b.line(mid, n1, C.white);
+    for (let k = -6; k <= 6; k++) b.line(T.P(cu, y + 0.1, cv + k * (W2 + 0.9) / 6), T.P(cu, y + 1.07 - 0.16 * (1 - Math.abs(k) / 6), cv + k * (W2 + 0.9) / 6), C.court);
+    // fence: posts every 4m, top rail, a mid rail
+    const ring = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    for (let i = 0; i < 4; i++) {
+      const [ua, va] = ring[i], [ub, vb] = ring[(i + 1) % 4];
+      const len = Math.hypot(ub - ua, vb - va);
+      for (let d = 0; d <= len; d += 4) {
+        const uu = lerp(ua, ub, d / len), vv = lerp(va, vb, d / len);
+        b.line(T.P(uu, y, vv), T.P(uu, y + 3.5, vv), C.steel);
+      }
+      b.line(T.P(ua, y + 3.5, va), T.P(ub, y + 3.5, vb), C.steel);
+      b.line(T.P(ua, y + 1.8, va), T.P(ub, y + 1.8, vb), C.steel);
+    }
+  }, [
+    T.col(u0, v0 - 0.1, cu - 1.5, v0 + 0.1, y + 3.5), T.col(cu + 1.5, v0 - 0.1, u1, v0 + 0.1, y + 3.5),
+    T.col(u0, v1 - 0.1, u1, v1 + 0.1, y + 3.5), T.col(u0 - 0.1, v0, u0 + 0.1, v1, y + 3.5), T.col(u1 - 0.1, v0, u1 + 0.1, v1, y + 3.5),
+  ]);
+}
+
+// the bunker: a turfed mound (sloped sides) with a concrete portal on the
+// side facing the house, its blast door swung open, and two air vents
+function bunker(T, u0, u1, v0, v1) {
+  const y = T.y0, h = 3.2, k = 3;
+  T.at((u0 + u1) / 2, (v0 + v1) / 2, (b) => {
+    const lo = [T.P(u0, y - 0.3, v0), T.P(u1, y - 0.3, v0), T.P(u1, y - 0.3, v1), T.P(u0, y - 0.3, v1)];
+    const hi = [T.P(u0 + k, y + h, v0 + k), T.P(u1 - k, y + h, v0 + k), T.P(u1 - k, y + h, v1 - k), T.P(u0 + k, y + h, v1 - k)];
+    b.ring(lo, C.mound); b.ring(hi, C.mound);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; b.line(lo[i], hi[i], C.mound); b.quad(lo[i], lo[j], hi[j], hi[i]); }
+    b.quad(hi[0], hi[1], hi[2], hi[3]);
+    // the portal: a concrete frame sticking out of the mound's front slope
+    const cu = (u0 + u1) / 2, pr = T.aabb(cu - 4, v0 - 2.5, cu + 4, v0 + 4);
+    b.box(pr.x0, y - 0.3, pr.z0, pr.x1, y + 3.6, pr.z1, C.bunker);
+    const d = [T.P(cu - 2, y, v0 - 2.55), T.P(cu + 2, y, v0 - 2.55), T.P(cu + 2, y + 2.8, v0 - 2.55), T.P(cu - 2, y + 2.8, v0 - 2.55)];
+    b.ring(d, C.yellow);
+    // the blast door, open against the portal's face, in hazard stripes
+    const door = [T.P(cu + 2, y, v0 - 2.6), T.P(cu + 5.4, y, v0 - 3.4), T.P(cu + 5.4, y + 2.8, v0 - 3.4), T.P(cu + 2, y + 2.8, v0 - 2.6)];
+    b.ring(door, C.yellow); b.quad(...door);
+    for (let i = 1; i < 6; i++) b.line(T.P(cu + 2 + 3.4 * i / 6, y, v0 - 2.6 - 0.8 * i / 6), T.P(cu + 2 + 3.4 * Math.min(1, (i + 1.5) / 6), y + 2.8, v0 - 2.6 - 0.8 * Math.min(1, (i + 1.5) / 6)), C.yellow);
+    for (const du of [-4, 5]) {
+      const [x, z] = T.W(cu + du, (v0 + v1) / 2 + 2);
+      b.prism(circlePoly(x, z, 0.35, 6), y + h - 0.2, y + h + 1.6, C.bunker);
+      b.cone(x, y + h + 1.6, z, 0.7, 0.4, 6, C.bunker);
+    }
+  }, [T.col(u0, v0 + 1, u1, v1, y + h), T.col((u0 + u1) / 2 - 4, v0 - 2.5, (u0 + u1) / 2 + 4, v0 + 4, y + 3.6)]);
 }

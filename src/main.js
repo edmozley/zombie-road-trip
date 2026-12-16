@@ -24,6 +24,7 @@ import { Dragon, DRAGON } from './dragon.js';
 import { Turrets } from './compounds.js';
 import { Missions } from './missions.js';
 import { linesNear, trainAt, nextAt, drawTrain, railPos, trackPos, railY, stationDoor, RAIL } from './rail.js';
+import { Animals } from './animals.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -91,8 +92,9 @@ let chunks = null, zombies = null;
 chunks = new ChunkManager(world, scene, Q.radius);
 chunks.faceMat.uniforms.texOn.value = localStorage.getItem('zrt-ground') === '0' ? 0 : 1;
 const fx = new FX(scene, world);
-chunks.onLoad = (ch) => fx.addChunk(ch);
-chunks.onUnload = (ch) => fx.removeChunk(ch);
+const animals = new Animals(world);
+chunks.onLoad = (ch) => { fx.addChunk(ch); animals.addChunk(ch); };
+chunks.onUnload = (ch) => { fx.removeChunk(ch); animals.removeChunk(ch); };
 const car = new Car(world, chunks, chunks.faceMat, chunks.lineMat);
 scene.add(car.root);
 // the vehicles you've swapped for another one stay where you left them
@@ -901,11 +903,13 @@ function frame() {
           player.inv.ammo[t] += n; hud.message(`+${n} ${AMMO[t].name.toUpperCase()}`);
         }
         if (p.type === 'repair') { player.health = Math.min(100, player.health + 40); hud.message('+40 HEALTH'); }
+        if (p.type === 'cash') { player.inv.cash += p.amount; hud.message(`THE BUNKER STASH! +£${p.amount}`, 3); }
       }
     } else for (const p of fx.collect(car, (q) => q.type !== 'ammo' || !!GUNS[car.spec.gun])) {
       if (p.type === 'ammo') { const g = GUNS[car.spec.gun]; car.ammo += g.crate; hud.message(`+${g.crate} ${g.label}`); }
       if (p.type === 'fuel') { car.fuel = Math.min(100, car.fuel + 35); hud.message('+35 PETROL'); }
       if (p.type === 'repair') { car.health = Math.min(100, car.health + 40); hud.message('+40 REPAIR'); }
+      if (p.type === 'cash') { player.inv.cash += p.amount; hud.message(`THE BUNKER STASH! +£${p.amount}`, 3); }
     }
 
     if (started && !riding) shoot(dt);
@@ -955,6 +959,9 @@ function frame() {
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
       player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f);
+      // the farm animals near you: they wander, graze, and run from you
+      animals.update(dt, onFoot ? { x: player.pos.x, z: player.pos.z, vehicle: false, speed: 0 }
+        : { x: car.pos.x, z: car.pos.z, vehicle: !riding && !(car.spec.fly && car.pos.y - world.height(car.pos.x, car.pos.z) > 15), speed: Math.abs(car.speed) }, f);
       // a boat's wake: a V spreading from the stern, longer the faster it goes
       if (car.spec.boat && car.speed > 2 && !onFoot) {
         const h = car.heading, fx2 = Math.sin(h), fz2 = Math.cos(h), y = car.pos.y + 0.05, k = Math.min(1, car.speed / 25);
@@ -1076,7 +1083,7 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
+window.zrt = { animals, saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
   fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard,
   rail: { lines: () => railLines, refresh: () => { railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }, platformNearby, boardTrain, stationSpot, stationKey, leaveTrain, riding: () => riding, time: () => time, setTime: (t) => { time = t; } }, setFoot: (v) => { onFoot = v; player.active = v; },
   // testing: settle the camera at once (headless Chrome draws very few frames)

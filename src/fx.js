@@ -11,16 +11,17 @@ import * as THREE from 'three';
 import { rgb } from './geo.js';
 
 const COL = {
-  ammo: rgb(0xffe23c), fuel: rgb(0xff7a1a), repair: rgb(0x3cff7a),
+  ammo: rgb(0xffe23c), fuel: rgb(0xff7a1a), repair: rgb(0x3cff7a), cash: rgb(0xffd23c), spray: rgb(0x9ad8ff),
   tracer: rgb(0xfff2a0), flash: rgb(0xffffff), target: rgb(0xff3b3b),
   blade: rgb(0xf0f0ff), radar: rgb(0xc0c0d8), steam: rgb(0xe8eeff), beam: rgb(0xfff2a0),
 };
-const MAXV = 20000;
-const MAXF = 12000;      // face vertices (triangles x 3)
+const MAXV = 32000;      // line vertices (only the used part is uploaded each frame)
+const MAXF = 18000;      // face vertices (triangles x 3): trains and farm animals
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
   spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
   compound: '3cff7a', depot: 'ffcc00', mission: 'ffffff', rail: '9ab8ff', boats: '00e5ff', harbour: 'ffcc00', view: 'f0f0ff',
+  estate: 'ffd23c',
 };
 const RESPAWN_MS = 120000;
 
@@ -53,7 +54,9 @@ export class FX {
   addChunk(ch) {
     for (const p of ch.pickups) {
       const t = this.collected.get(p.id);
-      if (t && performance.now() - t < RESPAWN_MS) continue;
+      // Rule: crates come back after two minutes; a billionaire's cash stash
+      // is gone for good once you've had it (until you reload the game)
+      if (t && (p.type === 'cash' || performance.now() - t < RESPAWN_MS)) continue;
       this.pickups.set(p.id, { ...p, y: this.world.height(p.x, p.z) });
     }
     if (ch.spinners && ch.spinners.length) this.spinners.set(ch, ch.spinners);
@@ -107,6 +110,19 @@ export class FX {
           }
           this.seg(sp.x - 1.2, sp.y, sp.z, sp.x + 1.2, sp.y, sp.z, COL.flash);
           this.seg(sp.x, sp.y - 1, sp.z, sp.x, sp.y + 1, sp.z, COL.flash);
+        } else if (sp.kind === 'fountain') {
+          // jets arcing out from the top bowl, droplets running along them
+          for (let k = 0; k < 8; k++) {
+            const a = k / 8 * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+            let prev = [sp.x, sp.y, sp.z];
+            for (let i = 1; i <= 6; i++) {
+              const t = i / 6, r = t * sp.r, h = sp.y + 2.2 * t - 3.0 * t * t;
+              const p = [sp.x + dx * r, h, sp.z + dz * r];
+              if ((i + Math.floor(time * 8)) % 3 !== 0) this.seg(...prev, ...p, COL.spray);
+              prev = p;
+            }
+          }
+          this.seg(sp.x, sp.y, sp.z, sp.x, sp.y + 1.2 + Math.sin(time * 5) * 0.2, sp.z, COL.spray);
         } else if (sp.kind === 'steam') {
           // puffs rise, spread and drift downwind (+x), fading as they go
           for (let k = 0; k < 6; k++) {
