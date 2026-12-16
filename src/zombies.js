@@ -43,7 +43,7 @@ export class Zombies {
       const site = this.world.siteAt(x, z);
       const atSite = site && site.type !== 'wind' && this.world.siteOutside(site, x, z) === 0;
       if (Math.random() > 0.15 + d * 1.6 + (atSite ? 0.5 : 0)) continue;
-      if (this.chunks.blocked(x, z) || this.world.wet(x, z, 2)) continue;
+      if (this.chunks.blocked(x, z, true) || this.world.wet(x, z, 2)) continue;
       this.add(x, z, Math.random() * 6.28);
       return;
     }
@@ -63,7 +63,9 @@ export class Zombies {
   }
 
   // kill: knock back with a velocity (from bullet or car)
-  hit(z, dmg, kx, ky, kz) {
+  // `yours` = false for kills that aren't yours (a compound's turrets): no
+  // cash, and they don't count towards your score
+  hit(z, dmg, kx, ky, kz, yours = true) {
     if (z.state === 'dead') return false;
     z.hp -= dmg;
     z.flash = 0.12;
@@ -72,8 +74,10 @@ export class Zombies {
       z.vx = kx; z.vy = ky; z.vz = kz;
       z.spin = (Math.random() * 6 + 4) * (Math.random() < 0.5 ? -1 : 1);
       z.deadT = 0;
-      this.kills++;
-      if (this.onKill) this.onKill(z);     // cash for the kill (main.js)
+      if (yours) {
+        this.kills++;
+        if (this.onKill) this.onKill(z);     // cash for the kill (main.js)
+      }
       return true;
     }
     z.x += kx * 0.05; z.z += kz * 0.05;
@@ -143,9 +147,9 @@ export class Zombies {
       }
       tx = z.x + Math.sin(z.yaw) * spd * dt;
       tz = z.z + Math.cos(z.yaw) * spd * dt;
-      if (!this.chunks.blocked(tx, tz)) { z.x = tx; z.z = tz; }
-      else if (!this.chunks.blocked(tx, z.z)) z.x = tx;
-      else if (!this.chunks.blocked(z.x, tz)) z.z = tz;
+      if (!this.chunks.blocked(tx, tz, true)) { z.x = tx; z.z = tz; }
+      else if (!this.chunks.blocked(tx, z.z, true)) z.x = tx;
+      else if (!this.chunks.blocked(z.x, tz, true)) z.z = tz;
       else z.yaw += 1.5;
       z.phase += dt * spd * 2.2;
       // height lookups are the expensive bit: far zombies update less often

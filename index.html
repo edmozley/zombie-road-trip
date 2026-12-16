@@ -18,6 +18,7 @@
       <div id="debug"></div>
     </div>
     <div id="place"></div>
+    <div id="mission" class="hidden"></div>
     <canvas id="minimap" width="180" height="180"></canvas>
     <div id="waypoint" class="hidden"></div>
     <div id="poi">
@@ -46,6 +47,7 @@
       <b>Mouse / F</b> fire (auto-aims ahead)<br>
       <b>E</b> get out / get in &nbsp; on foot: <b>W A S D</b> walk, <b>Shift</b> run, <b>Space</b> jump, <b>mouse</b> aim<br>
       <b>E</b> next to any parked vehicle takes it: motorbikes, vans, buggies, tanks, helicopters<br>
+      <b>M</b> in a walled <span style="color:#3cff7a">compound</span>: the job board (food runs, passengers)<br>
       Helicopter: <b>W / S</b> fly forward / back, <b>A / D</b> turn, <b>Space</b> climb, <b>Shift</b> descend; <b>E</b> in the air = parachute<br>
       <b>O</b> aim setting: mouse / assisted / auto<br>
       On foot: <b>Q</b> / wheel / <b>1-5</b> switch weapon &nbsp; <b>E</b> at a red <span style="color:#ff2a2a">GUNS</span> door: shop<br>
@@ -87,6 +89,17 @@
         <div id="shop-detail"></div>
       </div>
       <footer>↑ ↓ choose · ← → buy / sell · Enter to deal · drag the model to spin it · E or Esc to leave</footer>
+    </div>
+  </div>
+
+  <div id="board" class="hidden">
+    <div class="shop-glass board-glass">
+      <header>
+        <div class="shop-brand"><small>SURVIVORS' COMPOUND · JOB BOARD</small><h1 id="board-name">Compound</h1></div>
+        <button id="board-close" data-act="close">Leave</button>
+      </header>
+      <div id="board-list"></div>
+      <footer>1-3 take a job · stop in the right place, in a vehicle, for each step · M or Esc to leave</footer>
     </div>
   </div>
 

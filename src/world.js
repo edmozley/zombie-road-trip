@@ -21,6 +21,7 @@ export const ZONE = {
   DOWNTOWN: 0.7,   // skyscrapers
 };
 
+const COMPOUND_NAMES = ['Haven', 'Refuge', 'Sanctuary', 'Keep', 'Stockade', 'Hold'];
 const PREFIX = ['Ash', 'Black', 'Brad', 'Cold', 'Crow', 'Dun', 'East', 'Fen', 'Grey', 'Hal', 'Kings', 'Lang',
   'Marsh', 'Mill', 'North', 'Oak', 'Red', 'Rook', 'Stan', 'Thorn', 'West', 'Wych', 'Hollow', 'Ravens',
   'Bleak', 'Gallow', 'Wither', 'Dread', 'Mourn', 'Ember'];
@@ -41,6 +42,7 @@ export class World {
     this.nRiverMask = createNoise2D(seed + 9);
     this.nRiverWidth = createNoise2D(seed + 10);
     this.settlements = new Map();
+    this.places = new Map();     // compounds and depots, per block (placeForBlock)
     this.sites = new Map();
   }
 
@@ -432,6 +434,64 @@ export class World {
     if (d >= ZONE.TOWN) return 'Town centre';
     if (d >= ZONE.SUBURB) return 'Suburbs';
     return null;
+  }
+
+  // ---- Compounds and food depots -----------------------------------------
+  // Survivors wall themselves into a whole town block; their food comes from
+  // depots on the edge of town. Pure rules (no chunk needed), so missions can
+  // find places kilometres away. Rules:
+  //  - compounds: town density up to the edge of downtown (towers leave no
+  //    room for a yard), about one block in 60 (a little more in cities):
+  //    a town gets one or two, a city a few
+  //  - depots: the suburbs of any settlement (where lorries could reach a
+  //    warehouse), about one block in 50
+  //  - never a block on a highway (petrol stations and through traffic), never
+  //    by the river, never inside an industrial site's grounds
+  placeForBlock(bx, bz) {
+    const key = bx + ',' + bz;
+    let p = this.places.get(key);
+    if (p !== undefined) return p;
+    p = null;
+    const X0 = bx * BLOCK, Z0 = bz * BLOCK, mx = X0 + BLOCK / 2, mz = Z0 + BLOCK / 2;
+    const md = (a) => ((a % HIGHWAY) + HIGHWAY) % HIGHWAY;
+    const onHighway = md(X0) === 0 || md(X0 + BLOCK) === 0 || md(Z0) === 0 || md(Z0 + BLOCK) === 0;
+    const { d, s } = this.densityInfo(mx, mz);
+    const r = rand2(bx, bz, this.seed, 71);
+    let type = null;
+    if (d >= ZONE.TOWN && d < ZONE.DOWNTOWN && r < (d >= ZONE.CITY ? 0.02 : 0.016)) type = 'compound';
+    else if (d >= ZONE.SUBURB && d < ZONE.TOWN && r < 0.02) type = 'depot';
+    if (type && s && !onHighway && !this.wet(mx, mz, 30)) {
+      const site = this.siteForCell(Math.floor(X0 / HIGHWAY), Math.floor(Z0 / HIGHWAY));
+      const inSite = site && site.type !== 'wind' && X0 + BLOCK > site.x0 - 15 && X0 < site.x1 + 15 && Z0 + BLOCK > site.z0 - 15 && Z0 < site.z1 + 15;
+      if (!inSite) {
+        const k = rand2(bx, bz, this.seed, 72);
+        // named after their part of town, so two in one city don't clash (south is +z, east +x)
+        const ang = Math.atan2(mx - s.x, mz - s.z), far = Math.hypot(mx - s.x, mz - s.z) > s.radius * 0.3;
+        const part = !far ? 'Central' : ['South', 'East', 'North', 'West'][Math.round(((ang / (Math.PI / 2)) % 4 + 4) % 4) % 4];
+        const name = type === 'compound' ? `${part} ${s.name} ${COMPOUND_NAMES[Math.floor(k * COMPOUND_NAMES.length)]}` : `${part} ${s.name} Food Depot`;
+        p = { id: (type === 'compound' ? 'c' : 'd') + key, type, bx, bz, x: mx, z: mz, name, town: s.name };
+      }
+    }
+    this.places.set(key, p);
+    return p;
+  }
+
+  // every compound and depot within `range` of (x, z), nearest first
+  placesNear(x, z, range) {
+    const out = [];
+    const i0 = Math.floor((x - range) / HIGHWAY), i1 = Math.ceil((x + range) / HIGHWAY);
+    const j0 = Math.floor((z - range) / HIGHWAY), j1 = Math.ceil((z + range) / HIGHWAY);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const s = this.settlementAt(i, j);
+      if (!s) continue;
+      const R = s.radius * 1.3;
+      for (let bx = Math.floor((s.x - R) / BLOCK); bx <= Math.floor((s.x + R) / BLOCK); bx++)
+        for (let bz = Math.floor((s.z - R) / BLOCK); bz <= Math.floor((s.z + R) / BLOCK); bz++) {
+          const p = this.placeForBlock(bx, bz);
+          if (p && !out.includes(p) && Math.hypot(p.x - x, p.z - z) < range) out.push(p);
+        }
+    }
+    return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   }
 
   // Human readable description of a location for the HUD

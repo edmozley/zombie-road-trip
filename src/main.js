@@ -21,6 +21,8 @@ import { WEAPONS, WEAPON_ORDER, AMMO, KILL_CASH, Grenades, owns, inventoryToSave
 import { Shop } from './shop.js';
 import { SPECS, GUNS, TAKEN, Fleet } from './vehicles.js';
 import { Dragon, DRAGON } from './dragon.js';
+import { Turrets } from './compounds.js';
+import { Missions } from './missions.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -127,6 +129,22 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveG
 zombies = new Zombies(world, chunks, scene, Q.zombies);
 // every kill pays, in the car or on foot (a runner is worth more)
 zombies.onKill = (z) => { player.inv.cash += z.runner ? KILL_CASH.runner : KILL_CASH.walker; };
+// compounds' turrets, and the jobs on their boards
+const turrets = new Turrets(chunks, zombies, fx);
+const missions = new Missions(world);
+// the compound whose walls (x, z) is inside, if its chunk is loaded
+function compoundAt(x, z) {
+  for (const ch of chunks.chunks.values()) for (const c of ch.compounds) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return c;
+  return null;
+}
+// are you (in your vehicle) in this place's yard, or its loading bay?
+function atPlace(p) {
+  const x = car.pos.x, z = car.pos.z;
+  for (const ch of chunks.chunks.values()) for (const c of (p.type === 'compound' ? ch.compounds : ch.depots)) {
+    if (c.id === p.id && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
+  }
+  return false;
+}
 const hud = new HUD(world);
 applyQuality();
 
@@ -158,6 +176,7 @@ const input = { throttle: 0, steer: 0, handbrake: false, fire: false, lift: 0 };
 addEventListener('keydown', (e) => {
   // the shop page has the keyboard while it's open
   if (shop.open) { e.preventDefault(); if (!e.repeat) shop.key(e.code); return; }
+  if (missions.open) { e.preventDefault(); if (!e.repeat) missions.key(e.code); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) hud.cyclePOI(e.shiftKey ? -1 : 1); return; }
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -166,6 +185,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !gameOver) respawn();
   if (e.code === 'KeyE' && started && !gameOver) { if (onFoot && nearShop) openShop(); else toggleVehicle(); }
   if (e.code === 'KeyQ' && onFoot) cycleWeapon(1);
+  if (e.code === 'KeyM' && started && !gameOver) openBoard();
   if (e.code === 'KeyO') setAim(AIM_MODES[(AIM_MODES.indexOf(aimMode) + 1) % AIM_MODES.length], true);
   if (e.code === 'KeyC' && !onFoot) { camMode = (camMode + 1) % CAMS.length; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
   if (e.code === 'KeyV' && !onFoot) {
@@ -306,6 +326,11 @@ function getIn(text) {
 }
 // swap the vehicle you were in for this one (the old one stays where it is)
 function takeVehicle({ rec, from }) {
+  if (!missions.canCarry(SPECS[rec.type])) {
+    const j = missions.job;
+    hud.message(j.type === 'food' ? `Your ${j.load} crates won't fit in the ${name(rec.type)}` : `Your ${j.load} passengers won't fit in the ${name(rec.type)}`, 2);
+    return;
+  }
   fleet.leave(car);
   if (from === 'parked') { TAKEN.add(rec.id); chunks.rebuildAt(rec.x, rec.z); }
   else fleet.take(rec);
@@ -383,6 +408,19 @@ function cycleWeapon(dir) {
   if (have.length < 2) return;
   const i = have.indexOf(player.inv.current);
   selectWeapon(have[(i + dir + have.length) % have.length]);
+}
+// M inside a compound: its job board. Elsewhere: what you're meant to be doing.
+function openBoard() {
+  const who = onFoot ? player : car;
+  const c = compoundAt(who.pos.x, who.pos.z);
+  if (!c) {
+    hud.message(missions.job ? `Job: ${missions.stepText()}` : 'Job boards are in the walled compounds (green on the map)', 2.5);
+    return;
+  }
+  unlockMouse();
+  mouseFire = false;
+  keys.clear();
+  missions.show(c, car);
 }
 // Gun shops come from the loaded chunks (like petrol stations). You go in by
 // walking up to the glowing door.
@@ -731,11 +769,13 @@ let NAV_TEST = parseInt(params.get('nav') || '0', 10);
 let lastDt = 0;
 camera.position.set(car.pos.x, car.pos.y + 5, car.pos.z - 12);
 
+const focusPos = () => (onFoot ? player.pos : car.pos);
+let placesT = 0, places = [];
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
   lastDt = dt;
-  if (!paused && !gameOver && !shop.open) {
+  if (!paused && !gameOver && !shop.open && !missions.open) {
     time += dt;
     readInput();
     if (!started) { input.throttle = 0; input.steer = 0; input.fire = false; }
@@ -791,6 +831,14 @@ function frame() {
       hud.message(onFoot ? 'Well. It was nice while it lasted.' : 'CRASHED — press R, or E to get out', onFoot ? 2.5 : 9999);
       deadShown = !onFoot;
     }
+    // compounds' turrets, and the job you're on
+    turrets.update(dt, who.pos.x, who.pos.z);
+    const earned = missions.update(dt, car, !onFoot, atPlace);
+    if (earned) player.inv.cash += earned;
+    if (missions.msg) { hud.message(...missions.msg); missions.msg = null; }
+    const mt = missions.target();
+    if (mt && (!hud.selected || hud.selected.id !== 'mission' || hud.selected.name !== mt.name)) hud.selected = mt;
+    else if (!mt && hud.selected && hud.selected.id === 'mission') hud.selected = null;
     // the dragon: it counts how long you've been up, chases, burns, leaves
     const aloft = started && (onFoot ? !player.onGround && player.pos.y - player.floor() > 4 : !!car.spec.fly && car.altitude > 4);
     const burned = dragon.update(dt, onFoot ? player : car, aloft);
@@ -817,7 +865,7 @@ function frame() {
       if (dc < R) car.damage(45 * (1 - dc / R));
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
-    fx.update(dt, time, who, target, viewDist(), (f) => { player.draw(f); grenades.draw(f); dragon.draw(f); });
+    fx.update(dt, time, who, target, viewDist(), (f) => { player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); });
     updateCamera(dt);
 
     if (onFoot) {
@@ -827,13 +875,23 @@ function frame() {
     } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
     else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || gameOver || shop.open || player.health <= 0);
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || gameOver || shop.open || missions.open || player.health <= 0);
   findShop();
   const promptEl = document.getElementById('prompt');
   const nearCar = onFoot && player.onGround && !nearShop && player.health > 0 && !gameOver ? vehicleNearby() : null;
-  promptEl.classList.toggle('hidden', (!nearShop && !nearCar) || shop.open);
+  const here = started && !gameOver ? compoundAt(focusPos().x, focusPos().z) : null;
+  promptEl.classList.toggle('hidden', (!nearShop && !nearCar && !here) || shop.open || missions.open);
   if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
   else if (nearCar) promptEl.innerHTML = nearCar.from === 'parked' ? `<b>E</b> take the ${name(nearCar.rec.type)}` : `<b>E</b> get in`;
+  else if (here) promptEl.innerHTML = `<b>M</b> ${here.name} job board`;
+  // the job you're on, under the place name
+  const missionEl = document.getElementById('mission');
+  missionEl.classList.toggle('hidden', !missions.job);
+  if (missions.job) {
+    const t = missions.target(), d = Math.hypot(t.x - focusPos().x, t.z - focusPos().z);
+    const text = `<b>${missions.job.title.toUpperCase()}</b>${missions.stepText()} · ${d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km'}`;
+    if (missionEl.innerHTML !== text) missionEl.innerHTML = text;
+  }
   document.getElementById('hurt').style.opacity = onFoot ? Math.min(0.7, (100 - player.health) / 140 + (zombies.attackers ? 0.25 : 0)) : 0;
   const focus = onFoot ? player : car;
   const pending = chunks.update(focus.pos.x, focus.pos.z, 5);
@@ -841,6 +899,8 @@ function frame() {
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
 
+  placesT -= dt;
+  if (placesT <= 0) { placesT = 2; places = world.placesNear(focusPos().x, focusPos().z, 3000); }
   const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left];
   for (const ch of chunks.chunks.values()) {
     for (const s of ch.stations) stations.push(s);
@@ -851,7 +911,7 @@ function frame() {
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, dragon: dragon.active ? dragon.pos : null,
+    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, places, dragon: dragon.active ? dragon.pos : null,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
@@ -882,7 +942,7 @@ addEventListener('resize', () => {
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
 window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
-  fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, setFoot: (v) => { onFoot = v; player.active = v; },
+  fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard, setFoot: (v) => { onFoot = v; player.active = v; },
   // testing: settle the camera at once (headless Chrome draws very few frames)
   settle: () => { car.pose(0); for (let i = 0; i < 4; i++) updateCamera(1); },
   // testing: one shot of the vehicle's gun now

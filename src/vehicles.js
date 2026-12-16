@@ -30,56 +30,59 @@ const R_BODY = rgb(0x3ce8ff), R_HEAD = rgb(0xb8f6ff), R_LEGS = rgb(0x3d6bff);
 // [x0, z0, x1, z1] for the parked collider; height = its top.
 //   wheels: [x, z, radius, width, steers]
 //   gun: a GUNS key, at turret [x, y, z]; cam: chase-camera distance scale
+//   cargo: crates of supplies it carries; seats: passengers (missions.js).
+//   Rules: the back of a van is for cargo (2 seats); a lorry takes the most
+//   of both; a motorbike carries one person and no cargo; a tank, nothing.
 export const SPECS = {
   car: {
-    name: 'Car', col: 0xff8a00, radius: 1.9, wheelbase: 2.7, accel: 16, top: 48, grip: 7, steer: 0.55, armour: 1,
+    name: 'Car', cargo: 2, seats: 3, col: 0xff8a00, radius: 1.9, wheelbase: 2.7, accel: 16, top: 48, grip: 7, steer: 0.55, armour: 1,
     burn: 1, gun: 'mg', ammo: 120, turret: [0, 1.6, -0.4], cam: 1, size: [-1.05, -2.3, 1.05, 2.4], height: 1.6, cockpit: true,
     wheels: [[-1.05, 1.45, 0.42, 0.28, 1], [1.05, 1.45, 0.42, 0.28, 1], [-1.05, -1.45, 0.42, 0.28, 0], [1.05, -1.45, 0.42, 0.28, 0]],
   },
   hatch: {
-    name: 'Hatchback', col: 0xff3b3b, radius: 1.9, wheelbase: 2.7, accel: 17, top: 46, grip: 7, steer: 0.55, armour: 0.9,
+    name: 'Hatchback', cargo: 3, seats: 4, col: 0xff3b3b, radius: 1.9, wheelbase: 2.7, accel: 17, top: 46, grip: 7, steer: 0.55, armour: 0.9,
     burn: 0.9, gun: null, ammo: 0, cam: 1, size: [-1.05, -2.3, 1.05, 2.3], height: 1.6,
     wheels: [[-1.05, 1.45, 0.42, 0.28, 1], [1.05, 1.45, 0.42, 0.28, 1], [-1.05, -1.45, 0.42, 0.28, 0], [1.05, -1.45, 0.42, 0.28, 0]],
   },
   bike: {
-    name: 'Motorbike', col: 0xff2a2a, radius: 0.9, wheelbase: 1.45, accel: 26, top: 60, grip: 9, steer: 0.6, armour: 0.5,
+    name: 'Motorbike', cargo: 0, seats: 1, col: 0xff2a2a, radius: 0.9, wheelbase: 1.45, accel: 26, top: 60, grip: 9, steer: 0.6, armour: 0.5,
     burn: 0.5, gun: null, ammo: 0, cam: 0.8, size: [-0.4, -1.1, 0.4, 1.1], height: 1.1, rider: true, lean: true,
     wheels: [[0, 0.72, 0.34, 0.12, 1], [0, -0.72, 0.34, 0.14, 0]],
   },
   van: {
-    name: 'Van', col: 0xf0f0f4, radius: 2.2, wheelbase: 3.4, accel: 11, top: 38, grip: 6, steer: 0.5, armour: 1.4,
+    name: 'Van', cargo: 8, seats: 2, col: 0xf0f0f4, radius: 2.2, wheelbase: 3.4, accel: 11, top: 38, grip: 6, steer: 0.5, armour: 1.4,
     burn: 1.2, gun: null, ammo: 0, cam: 1.15, size: [-1.05, -2.65, 1.05, 2.55], height: 2.4,
     wheels: [[-1.0, 1.7, 0.45, 0.3, 1], [1.0, 1.7, 0.45, 0.3, 1], [-1.0, -1.7, 0.45, 0.3, 0], [1.0, -1.7, 0.45, 0.3, 0]],
   },
   buggy: {
-    name: 'Dune buggy', col: 0xff8a00, radius: 1.7, wheelbase: 2.3, accel: 21, top: 52, grip: 5, steer: 0.6, armour: 0.8,
+    name: 'Dune buggy', cargo: 1, seats: 1, col: 0xff8a00, radius: 1.7, wheelbase: 2.3, accel: 21, top: 52, grip: 5, steer: 0.6, armour: 0.8,
     burn: 0.8, gun: 'mg', ammo: 160, turret: [0, 1.78, -0.35], cam: 1, size: [-1.3, -1.8, 1.3, 1.6], height: 1.8, rider: true,
     wheels: [[-0.95, 1.2, 0.45, 0.25, 1], [0.95, 1.2, 0.45, 0.25, 1], [-1.05, -1.1, 0.55, 0.4, 0], [1.05, -1.1, 0.55, 0.4, 0]],
   },
   truck: {
-    name: 'Army lorry', col: 0x9acd32, radius: 2.6, wheelbase: 4.4, accel: 9, top: 34, grip: 6, steer: 0.45, armour: 2,
+    name: 'Army lorry', cargo: 12, seats: 12, col: 0x9acd32, radius: 2.6, wheelbase: 4.4, accel: 9, top: 34, grip: 6, steer: 0.45, armour: 2,
     burn: 1.4, gun: null, ammo: 0, cam: 1.35, size: [-1.3, -4.1, 1.3, 4.0], height: 3.1,
     wheels: [[-1.15, 2.6, 0.55, 0.35, 1], [1.15, 2.6, 0.55, 0.35, 1], [-1.15, -1.6, 0.55, 0.35, 0], [1.15, -1.6, 0.55, 0.35, 0],
       [-1.15, -3.0, 0.55, 0.35, 0], [1.15, -3.0, 0.55, 0.35, 0]],
   },
   armoured: {
-    name: 'Armoured car', col: 0x9acd32, radius: 2.3, wheelbase: 3.5, accel: 12, top: 42, grip: 7, steer: 0.5, armour: 3,
+    name: 'Armoured car', cargo: 3, seats: 6, col: 0x9acd32, radius: 2.3, wheelbase: 3.5, accel: 12, top: 42, grip: 7, steer: 0.5, armour: 3,
     burn: 1.5, gun: 'heavy', ammo: 300, turret: [0, 2.3, -0.3], cam: 1.25, size: [-1.4, -3.1, 1.4, 3.1], height: 2.9,
     wheels: [[-1.3, 2.1, 0.55, 0.35, 1], [1.3, 2.1, 0.55, 0.35, 1], [-1.3, 0.7, 0.55, 0.35, 1], [1.3, 0.7, 0.55, 0.35, 1],
       [-1.3, -0.7, 0.55, 0.35, 0], [1.3, -0.7, 0.55, 0.35, 0], [-1.3, -2.1, 0.55, 0.35, 0], [1.3, -2.1, 0.55, 0.35, 0]],
   },
   // tanks turn on the spot (tracks), crawl, and shrug off almost anything
   tank: {
-    name: 'Tank', col: 0x9acd32, radius: 2.4, wheelbase: 4, accel: 7, top: 18, grip: 12, steer: 0, armour: 6, tracks: true,
+    name: 'Tank', cargo: 0, seats: 0, col: 0x9acd32, radius: 2.4, wheelbase: 4, accel: 7, top: 18, grip: 12, steer: 0, armour: 6, tracks: true,
     burn: 2, gun: 'cannon', ammo: 20, turret: [0, 1.7, -0.2], cam: 1.3, size: [-2.0, -3.9, 2.0, 3.9], height: 2.7,
     wheels: [-2.6, -1.3, 0, 1.3, 2.6].flatMap((z) => [[-1.7, z, 0.38, 0.3, 0], [1.7, z, 0.38, 0.3, 0]]),
   },
   heli: {
-    name: 'Helicopter', col: 0xffd23c, radius: 2.2, armour: 1, fly: true, burn: 1, gun: null, ammo: 0, cam: 2.3,
+    name: 'Helicopter', cargo: 4, seats: 4, col: 0xffd23c, radius: 2.2, armour: 1, fly: true, burn: 1, gun: null, ammo: 0, cam: 2.3,
     size: [-1.4, -9.7, 1.4, 3.4], height: 4, rotor: [0, 3.6, 0], wheels: [],
   },
   gunship: {
-    name: 'Army helicopter', col: 0x9acd32, radius: 2.2, armour: 2, fly: true, burn: 1.2, gun: 'chain', ammo: 400,
+    name: 'Army helicopter', cargo: 2, seats: 2, col: 0x9acd32, radius: 2.2, armour: 2, fly: true, burn: 1.2, gun: 'chain', ammo: 400,
     turret: [0, 0.75, 2.7], cam: 2.3, size: [-2.9, -9.7, 2.9, 3.4], height: 4, rotor: [0, 3.6, 0], wheels: [], military: true,
   },
 };

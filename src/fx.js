@@ -15,6 +15,7 @@ const MAXV = 20000;
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
   spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
+  compound: '3cff7a', depot: 'ffcc00', mission: 'ffffff',
 };
 const RESPAWN_MS = 120000;
 

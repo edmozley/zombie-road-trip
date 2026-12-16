@@ -10,12 +10,12 @@ const $ = (id) => document.getElementById(id);
 export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
-  car: '#ff8a00', guns: '#ff2a2a',
+  car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
-  car: 'parked', guns: 'guns',
+  car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job',
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
@@ -140,14 +140,16 @@ export class HUD {
     // on foot, your car is the most important place in the world
     if (s.onFoot) all.push({ id: 'car', name: 'Your ' + s.vehicle.spec.name.toLowerCase(), kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
     for (const g of s.gunShops) all.push({ id: g.id, name: g.name, kind: 'guns', x: g.x, z: g.z, arrive: 3 });
+    for (const p of s.places || []) all.push({ id: p.id, name: p.name, kind: p.type, x: p.x, z: p.z, arrive: 20 });
     for (const p of s.stations) all.push({ id: `p${Math.round(p.x)},${Math.round(p.z)}`, name: 'Petrol station', kind: 'petrol', x: p.x, z: p.z, arrive: 15 });
     for (const p of all) p.dist = Math.hypot(p.x - cx, p.z - cz);
     all.sort((a, b) => a.dist - b.dist);
     // a mix: at most the 2 nearest petrol stations, then the closest towns
     // and sites out to ~6km
     let fuel = 0;
-    let guns = 0;
-    const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)).slice(0, 8);
+    let guns = 0, havens = 0, depots = 0;
+    const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)
+      && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1)).slice(0, 8);
     // keep a selected car's position live (it can roll), and drop it once you're back in
     if (this.selected && this.selected.kind === 'car') {
       if (!s.onFoot) this.selected = null;
@@ -331,6 +333,13 @@ export class HUD {
       if (z.state === 'dead') continue;
       const [x, y] = toMap(z.x, z.z);
       ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    // compounds (green, walled) and food depots (yellow)
+    for (const p of s.places || []) {
+      const [x, y] = toMap(p.x, p.z), r = 40 * scale / 2 + 1;
+      ctx.strokeStyle = p.type === 'compound' ? '#3cff7a' : '#ffcc00'; ctx.lineWidth = 2;
+      ctx.fillStyle = p.type === 'compound' ? 'rgba(60,255,122,0.35)' : 'rgba(255,204,0,0.35)';
+      ctx.beginPath(); ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
     }
     // parked vehicles you could take: small squares in their own colour,
     // helicopters and tanks bigger (they're worth a detour)

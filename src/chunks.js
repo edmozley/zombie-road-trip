@@ -9,6 +9,7 @@ import {
 } from './world.js';
 import { createGroundMaterial } from './ground.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
+import { buildCompound, buildDepot } from './compounds.js';
 import { buildSiteChunk, siteItems } from './sites.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
@@ -42,7 +43,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -523,6 +524,18 @@ function buildBlock(world, b, out, bx, bz, site) {
   }
 
   // ---- Urban ----
+  // A compound or a food depot takes the whole block (world.placeForBlock has
+  // the rules). Checked before anything draws from rng, so no other block
+  // changes. The gate faces a street, as front doors do.
+  const place = world.placeForBlock(bx, bz);
+  if (place) {
+    const sides = [['n', cn], ['s', cs], ['w', cw], ['e', ce]].filter(([, c]) => c > 2);
+    const streets = sides.filter(([, c]) => c < 9);
+    const pick = (streets.length ? streets : sides.length ? sides : [['n', 0]]);
+    const front = pick[Math.floor(rand2(bx, bz, world.seed, 73) * pick.length)][0];
+    (place.type === 'compound' ? buildCompound : buildDepot)(world, b, out, place, lx0, lz0, lx1, lz1, front);
+    return;
+  }
   if (onHighway && d < ZONE.CITY && rng() < 0.2 && !world.wet(mx, mz, 25)) {
     petrolStation(world, b, out, lx0, lz0, lx1, lz1, rng, pickupId);
     return;
@@ -966,12 +979,15 @@ export class ChunkManager {
     return best;
   }
 
-  // Is a point inside any building? (used by zombies)
-  blocked(x, z) {
+  // Is a point inside any building? (zombies, grenades, shells.) For zombies
+  // (`forZombies`) a compound's whole area counts too: they can't get in,
+  // not even through the open gate.
+  blocked(x, z, forZombies = false) {
     const ch = this.chunks.get(this.key(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
     if (!ch) return false;
     for (const c of ch.colliders) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
     for (const c of this.extra) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
+    if (forZombies) for (const c of ch.compounds) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
     return false;
   }
 
