@@ -113,6 +113,28 @@ export class GeoBuilder {
     this.ring([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], col);
   }
 
+  // A solid beam (square tube) from point a to point c, w0 thick at a and w1
+  // at c (tapered legs, girders, struts). Works at any angle: the tube's
+  // sides are found from its direction, and a vertical beam faces x and z.
+  beam(a, c, w0, col, w1 = w0, faces = true) {
+    const dx = c[0] - a[0], dy = c[1] - a[1], dz = c[2] - a[2], L = Math.hypot(dx, dy, dz) || 1;
+    const d = [dx / L, dy / L, dz / L];
+    // side = d x up (or x if the beam is vertical), up2 = side x d
+    let sx = -d[2], sy = 0, sz = d[0];
+    let sl = Math.hypot(sx, sz);
+    if (sl < 1e-3) { sx = 1; sz = 0; sl = 1; }
+    sx /= sl; sz /= sl;
+    const ux = sy * d[2] - sz * d[1], uy = sz * d[0] - sx * d[2], uz = sx * d[1] - sy * d[0];
+    const ring = (p, w) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [p[0] + (sx * i + ux * j) * w / 2, p[1] + (sy * i + uy * j) * w / 2, p[2] + (sz * i + uz * j) * w / 2]);
+    const r0 = ring(a, w0), r1 = ring(c, w1);
+    this.ring(r0, col); this.ring(r1, col);
+    for (let i = 0; i < 4; i++) {
+      this.line(r0[i], r1[i], col);
+      if (faces) this.quad(r0[i], r0[(i + 1) % 4], r1[(i + 1) % 4], r1[i]);
+    }
+    if (faces) { this.quad(r0[3], r0[2], r0[1], r0[0]); this.quad(r1[0], r1[1], r1[2], r1[3]); }
+  }
+
   // Pitched (gable) roof on top of box footprint, ridge along longer axis
   gable(x0, y, z0, x1, z1, rise, col) {
     const alongX = (x1 - x0) >= (z1 - z0);

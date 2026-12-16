@@ -32,6 +32,8 @@ _Last updated: 2026-12-16_
 
 26. Coastal forts and naval bases (16 Dec, Ed's idea): `navy.js`. Star forts on mainland coasts (fit first, then a hash contest within 1.3 km: 10 in a 28 km square), level rampart (a floor) with steps, cannons, keep, magazine, flag. Naval bases (fit, then a contest within 5 km): quay square to the compass on a reclaimed 3 m platform, a 300 m carrier (deck = floor, gangway, two takeable gunships), submarine pen, pier with submarines, cranes, HQ, barracks, warehouses, fuel tanks, radar, helipads. Pickups carry their own height (`p.y`) and parked vehicles a `deck` height
 
+27. Chunky cranes (16 Dec, Ed: "legs that look like they could support the weight"): `GeoBuilder.beam()` (a solid, optionally tapered tube between any two points); the naval base's ship-to-shore cranes (`stsCrane` in `navy.js`) and the harbours' portal jib cranes rebuilt from it
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.

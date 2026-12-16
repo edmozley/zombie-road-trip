@@ -476,17 +476,7 @@ function dockItems(world, D) {
   }
 
   // ---- gantry cranes on the quay, booms out over the water
-  for (const u of [150, 178]) {
-    add(u, -8, (b) => {
-      for (const du of [-5, 5]) for (const dv of [-14, -2]) b.line(P(u + du, dv, 3), P(u + du, dv, 36), C.crane);
-      for (const dv of [-14, -2]) b.line(P(u - 5, dv, 36), P(u + 5, dv, 36), C.crane);
-      for (const du of [-5, 5]) { b.line(P(u + du, -24, 36), P(u + du, 55, 36), C.crane); b.line(P(u + du, -24, 39), P(u + du, 30, 39), C.crane); }
-      for (let v = -24; v <= 55; v += 6) { b.line(P(u - 5, v, 36), P(u + 5, v, 36), C.crane); if (v <= 30) b.line(P(u - 5, v, 36), P(u - 5, v + 6, 39), C.crane); }
-      b.box(...[R(u - 3, 10, u + 3, 14, 0)].map((r) => [r.x0, 33, r.z0, r.x1, 36, r.z1])[0], C.crane);
-      b.line(P(u, 12, 33), P(u, 12, 12), C.fence);                                           // the hoist
-      b.box(...[R(u - 2, 10.5, u + 2, 13.5, 0)].map((r) => [r.x0, 9, r.z0, r.x1, 12, r.z1])[0], C.red);   // a container on the hook
-    }, [R(u - 5.5, -14.5, u - 4.5, -1.5, 36), R(u + 4.5, -14.5, u + 5.5, -1.5, 36)]);
-  }
+  for (const u of [150, 178]) stsCrane(add, P, R, u);
 
   // ---- behind the fence
   fence(items, P, L, R, G);
@@ -569,6 +559,95 @@ function dockItems(world, D) {
   pickup(-40, -95, 'ammo'); pickup(110, -40, 'repair'); pickup(20, -5, 'ammo');
   D.items = items;
   return items;
+}
+
+// A ship-to-shore container crane, built to look like it holds its load.
+// Rules (a real one's shape):
+//  - two rails along the quay (v -14 landside, v -2 waterside); on each rail
+//    two legs 16 m apart joined at the foot by a sill beam on wheeled bogies,
+//    so lorries drive along the quay between the rails, under the portal
+//  - legs are box sections, 2 m square at the foot tapering to 1.4 m, with
+//    stiffening bands, X-braced in the plane of their rail
+//  - heavy box girders across the tops of the legs; an A-frame above, with
+//    stays down to the boom; the boom is a trussed girder reaching 58 m out
+//    over the water and 32 m back (the back reach carries the machinery house)
+//  - the trolley runs under the boom with the driver's cab (lit) below it,
+//    hoist ropes down to the spreader and a container on it
+function stsCrane(add, P, R, u) {
+  const Y = 3, top = 31, gy = top + 1.3;                  // quay, tops of the legs, portal girders
+  const legs = [[-8, -14], [8, -14], [-8, -2], [8, -2]];
+  add(u, -8, (b) => {
+    const K = C.crane, D = C.dark;
+    for (const [du, dv] of legs) {
+      b.beam(P(u + du, dv, Y + 1.5), P(u + du, dv, top), 2.0, K, 1.4);
+      for (let y = Y + 5; y < top - 1; y += 5) {
+        const w = 2.0 - (y - Y - 1.5) / (top - Y - 1.5) * 0.6 + 0.25;
+        b.beam(P(u + du, dv, y), P(u + du, dv, y + 0.35), w, K);                      // stiffening bands
+      }
+      // the bogie under the leg: a frame and four wheels on the rail
+      b.beam(P(u + du - 2.2, dv, Y + 0.75), P(u + du + 2.2, dv, Y + 0.75), 1.0, D);
+      for (let k = 0; k < 4; k++) {
+        const wu = u + du - 1.65 + k * 1.1;
+        for (const side of [-0.55, 0.55]) b.ring(circlePoly(0, 0, 0.42, 8).map(([p, q]) => P(wu + p, dv + side, Y + 0.42 + q)), D);
+      }
+    }
+    for (const dv of [-14, -2]) {
+      b.line(P(u - 16, dv, Y + 0.05), P(u + 16, dv, Y + 0.05), C.fence);                // the rail
+      b.beam(P(u - 9, dv, Y + 1.25), P(u + 9, dv, Y + 1.25), 1.2, K);                  // sill beam
+      // X-bracing between the two legs on this rail, and a mid-height tie
+      b.beam(P(u - 7.2, dv, Y + 3), P(u + 7.2, dv, top - 3), 0.6, K);
+      b.beam(P(u + 7.2, dv, Y + 3), P(u - 7.2, dv, top - 3), 0.6, K);
+      b.beam(P(u - 7.4, dv, 17), P(u + 7.4, dv, 17), 0.9, K);
+      b.beam(P(u - 9.2, dv, gy), P(u + 9.2, dv, gy), 2.4, K);                          // portal girder
+    }
+    for (const du of [-8, 8]) b.beam(P(u + du, -15.5, gy), P(u + du, -0.5, gy), 2.6, K);   // girders landside to waterside
+    // posts up to the boom
+    for (const du of [-3, 3]) for (const dv of [-14, -2]) b.beam(P(u + du, dv, gy + 1.2), P(u + du, dv, 35), 0.8, K);
+    // the boom: two box chords below, lighter chords above, trussed between
+    const v0 = -32, v1 = 58;
+    for (const du of [-3, 3]) {
+      b.beam(P(u + du, v0, 35.5), P(u + du, v1, 35.5), 1.1, K);
+      b.beam(P(u + du, v0, 39.5), P(u + du, v1 - 6, 39.5), 0.6, K);
+      for (let v = v0; v < v1 - 6; v += 5) {
+        b.line(P(u + du, v, 35.5), P(u + du, v, 39.5), K);
+        b.line(P(u + du, v, 35.5), P(u + du, v + 5, 39.5), K);
+      }
+      b.line(P(u + du, v1 - 6, 39.5), P(u + du, v1, 35.5), K);
+    }
+    for (let v = v0; v <= v1; v += 10) { b.line(P(u - 3, v, 35.5), P(u + 3, v, 35.5), K); b.line(P(u - 3, v, 39.5), P(u + 3, v, 39.5), K); }
+    // the A-frame, and the stays from its head to the boom
+    const head = (du) => P(u + du, -8, 58);
+    for (const du of [-1.2, 1.2]) {
+      b.beam(P(u + Math.sign(du) * 8, -14, gy + 1.2), head(du), 1.2, K, 0.9);
+      b.beam(P(u + Math.sign(du) * 8, -2, gy + 1.2), head(du), 1.2, K, 0.9);
+      for (const [v, h] of [[22, 39.5], [46, 39.5], [-30, 39.5]]) {
+        b.line(head(du), P(u + Math.sign(du) * 3, v, h), C.fence);
+        b.line(head(du * 0.8), P(u + Math.sign(du) * 2.8, v, h), C.fence);
+      }
+    }
+    b.beam(head(-1.6), head(1.6), 1.1, K);
+    b.line(P(u, -8, 58.6), P(u, -8, 60), C.red);                                         // warning light
+    // the machinery house on the back reach
+    {
+      const r = R(u - 4.2, -32, u + 4.2, -21, 0);
+      b.box(r.x0, 40.1, r.z0, r.x1, 45, r.z1, C.white);
+      for (let v = -30; v < -22; v += 2) b.line(P(u + 4.25, v, 41.5), P(u + 4.25, v, 43.5), C.fence);
+    }
+    // the trolley, the driver's cab under it, ropes, spreader and a container
+    {
+      const tr = R(u - 3.6, 10, u + 3.6, 14.5, 0);
+      b.box(tr.x0, 33.6, tr.z0, tr.x1, 35, tr.z1, K);
+      const cab = R(u - 1.2, 10.5, u + 1.6, 13, 0);
+      b.mat = SURF.LIT; b.box(cab.x0, 31, cab.z0, cab.x1, 33.6, cab.z1, C.glass); b.mat = SURF.NONE;
+      for (const du of [-2, 2]) for (const dv of [10.8, 13.7]) b.line(P(u + du, dv, 33.6), P(u + du, dv, 12.6), C.fence);
+      const sp = R(u - 3.1, 10.5, u + 3.1, 14, 0);
+      b.box(sp.x0, 12, sp.z0, sp.x1, 12.6, sp.z1, K, false);
+      const ct = R(u - 3, 10.6, u + 3, 13.9, 0);
+      b.box(ct.x0, 9.4, ct.z0, ct.x1, 12, ct.z1, C.red);
+      for (let k = 1; k < 10; k++) { const uu = u - 3 + k * 0.6; b.line(P(uu, 10.55, 9.5), P(uu, 10.55, 11.9), C.red); }
+    }
+  }, [...legs.map(([du, dv]) => R(u + du - 1, dv - 1, u + du + 1, dv + 1, gy + 1.2)),
+    R(u - 9, -14.6, u + 9, -13.4, Y + 1.85), R(u - 9, -2.6, u + 9, -1.4, Y + 1.85)]);
 }
 
 // the perimeter fence (3.2 m, posts every 4 m on the ground), with a gap

@@ -187,16 +187,48 @@ function harbourItems(world, H) {
       b.cone(x, 21.5, z, 2.2, 1.6, 8, C.red);
     }, cols: [{ x0: x - 2.4, z0: z - 2.4, x1: x + 2.4, z1: z + 2.4, top: 21.5 }], spinner: { kind: 'lighthouse', x, y: 20.3, z, r: 70 } });
   }
-  // a crane on the quay, its jib out over the water
+  // a crane on the quay, its jib out over the water. A portal jib crane:
+  // four splayed box-section legs, braced on every side, a turntable, the
+  // cab with a counterweight behind it, and a lattice jib with its hook
   {
-    const [x, z] = L(-45, -3), g = world.height(x, z);
-    const tip = P(-45, 12, g + 12);
+    const cu = -45, cv = -3, [x, z] = L(cu, cv), g = world.height(x, z), T = g + 8;
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     items.push({ a: [x, z], draw: (b) => {
-      for (const [du, dv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = P(-45 + du, -3 + dv, g); b.line(p, [p[0], g + 13, p[2]], C.crane); }
-      b.line([x, g + 13, z], tip, C.crane); b.line(P(-45, -9, g + 13), [x, g + 13, z], C.crane);
-      b.line(tip, [tip[0], g + 3, tip[2]], C.rail);
-      for (let y = g + 3; y < g + 13; y += 2.5) b.rect(x - 1, y, z - 1, x + 1, z + 1, C.crane);
-    }, cols: [{ x0: x - 1.2, z0: z - 1.2, x1: x + 1.2, z1: z + 1.2, top: g + 13 }] });
+      for (const [i, j] of corners) {
+        b.beam(P(cu + i * 2.6, cv + j * 2.6, g - 0.2), P(cu + i * 1.3, cv + j * 1.3, T), 0.8, C.crane, 0.55);
+        b.box(...[P(cu + i * 2.6, cv + j * 2.6, 0)].map((p) => [p[0] - 0.7, g - 0.2, p[2] - 0.7, p[0] + 0.7, g + 0.3, p[2] + 0.7])[0], C.stone);   // footing
+      }
+      // X-bracing and a ring of ties on all four sides
+      for (let k = 0; k < 4; k++) {
+        const [i0, j0] = corners[k], [i1, j1] = corners[(k + 1) % 4];
+        const at = (i, j, t) => P(cu + i * (2.6 - 1.3 * t), cv + j * (2.6 - 1.3 * t), g + t * 8);
+        b.beam(at(i0, j0, 0.1), at(i1, j1, 0.85), 0.3, C.crane);
+        b.beam(at(i1, j1, 0.1), at(i0, j0, 0.85), 0.3, C.crane);
+        b.beam(at(i0, j0, 0.5), at(i1, j1, 0.5), 0.35, C.crane);
+      }
+      // the turntable, the cab and its counterweight
+      b.prism(circlePoly(x, z, 2.2, 12), T, T + 0.8, C.crane);
+      const cab = [P(cu - 1.6, cv - 3, 0), P(cu + 1.6, cv + 1.5, 0)];
+      b.box(Math.min(cab[0][0], cab[1][0]), T + 0.8, Math.min(cab[0][2], cab[1][2]), Math.max(cab[0][0], cab[1][0]), T + 3.8, Math.max(cab[0][2], cab[1][2]), C.crane);
+      b.mat = SURF.LIT;
+      b.quad(P(cu - 1.2, cv + 1.55, T + 2), P(cu + 1.2, cv + 1.55, T + 2), P(cu + 1.2, cv + 1.55, T + 3.4), P(cu - 1.2, cv + 1.55, T + 3.4));
+      b.mat = SURF.NONE;
+      const cw = [P(cu - 1.4, cv - 5, 0), P(cu + 1.4, cv - 3, 0)];
+      b.box(Math.min(cw[0][0], cw[1][0]), T + 0.9, Math.min(cw[0][2], cw[1][2]), Math.max(cw[0][0], cw[1][0]), T + 3, Math.max(cw[0][2], cw[1][2]), C.stone);
+      // the jib: two chords from the cab to the tip over the water, zigzag between
+      const tip = (i) => P(cu + i * 0.4, 14, T + 9), foot = (i) => P(cu + i * 1.1, cv + 1.2, T + 1.5);
+      for (const i of [-1, 1]) b.beam(foot(i), tip(i), 0.45, C.crane, 0.25);
+      for (let k = 0; k < 8; k++) {
+        const t0 = k / 8, t1 = (k + 1) / 8, p = (i, t) => { const f = foot(i), q = tip(i); return [f[0] + (q[0] - f[0]) * t, f[1] + (q[1] - f[1]) * t, f[2] + (q[2] - f[2]) * t]; };
+        b.line(p(-1, t0), p(1, t1), C.crane); b.line(p(-1, t0), p(1, t0), C.crane);
+      }
+      // a mast over the cab with the jib's stay, the hook on its rope
+      b.beam(P(cu, cv - 1, T + 3.8), P(cu, cv - 1.5, T + 8), 0.4, C.crane);
+      b.line(P(cu, cv - 1.5, T + 8), tip(0), C.rail); b.line(P(cu, cv - 1.5, T + 8), P(cu, cv - 5, T + 3), C.rail);
+      const h = tip(0);
+      b.line(h, [h[0], g + 4, h[2]], C.rail);
+      b.ring(circlePoly(h[0], h[2], 0.3, 6).map(([p, q]) => [p, g + 4, q]), C.crane);
+    }, cols: corners.map(([i, j]) => { const [px, , pz] = P(cu + i * 2.2, cv + j * 2.2, 0); return { x0: px - 0.6, z0: pz - 0.6, x1: px + 0.6, z1: pz + 0.6, top: T }; }) });
   }
   // the harbourmaster's office, crates, and a fuel pump at the root of a pier
   {
