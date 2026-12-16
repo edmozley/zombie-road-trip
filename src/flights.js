@@ -13,7 +13,7 @@
 //    district and the national arena are)
 //  - a country's capital airport is the airport nearest its capital city
 //  - fares: £40 plus £2 a km, to the nearest £5
-//  - RUNWAYS: used the way that suits the trip - take off pointing towards
+//  - RUNWAYS: landing over clear ground first (approachBlock); otherwise used the way that suits the trip - take off pointing towards
 //    where you're going, land carrying on the way you came (the wind is light
 //    round here; taking off into a westerly turned a 26 km hop into 46 km)
 //  - the ROUTE: straight out along the runway for 3 km while climbing, one
@@ -24,6 +24,7 @@
 //    4 km out), then 7% - four degrees, steep but it's a short runway - and
 //    never closer to the ground than a few metres a hundred metres out,
 //    rising to 30 m (the land round an airport isn't levelled)
+//  - TAXIING at a real airliner's 10 m/s (22 mph), pushback at 2.5
 //  - SPEEDS: 70 m/s to lift off, 250 m/s (560 mph) cruise - faster on long
 //    trips so none takes much over 5 minutes gate to gate - 90 m/s on the
 //    final approach, and hard braking on the 540 m runway. Within 8 km of an
@@ -38,8 +39,8 @@ import { rgb } from './geo.js';
 import { mulberry32, hash32, clamp, lerp } from './noise.js';
 
 export const FLIGHT = {
-  push: 5,           // m/s on the pushback (a brisk tug)
-  taxi: 20,          // m/s on the taxiways (45 mph: quicker than real, or it's half the trip)
+  push: 2.5,         // m/s on the pushback
+  taxi: 10,          // m/s on the taxiways (22 mph: a real airliner's taxi speed - Ed: people won't mind)
   turnG: 3,          // m/s/s sideways on the taxiway bends
   lift: 70,          // m/s: the wheels leave the runway
   rollAcc: 7,        // m/s/s down the runway (it's only 540 m long, so a light load)
@@ -115,7 +116,7 @@ export function airlinerModel(b, Q, scale, livery, gear = true) {
 
 // ---------------------------------------------------------------- destinations
 // the airport nearest (x, z), searching outwards ring by ring up to `cells`
-function nearestAirport(world, x, z, cells) {
+export function nearestAirport(world, x, z, cells) {
   const i0 = Math.floor(x / HIGHWAY), j0 = Math.floor(z / HIGHWAY);
   let best = null, bd = Infinity;
   for (let r = 0; r <= cells; r++) {
@@ -189,6 +190,23 @@ function frameOf(world, s) {
 // Rule: the way along the runway that points along the trip (dx, dz).
 // Returns +1 / -1 along the site's u.
 function runwayDir(f, dx, dz) { return f.ux * dx + f.uz * dz >= 0 ? 1 : -1; }
+// Rule: land over clear ground. How far the land in the last 2 km before
+// touchdown pokes up through the glide path, landing along direction ld; the
+// way that suits the trip is kept unless it's blocked and the other is less so
+// (the land round an airport isn't levelled, and a hill past one end would
+// mean a dive onto the runway)
+function approachBlock(world, f, ld) {
+  const N = AIRPORT, ut = ld > 0 ? N.ends + 6 : f.L - N.ends - 6, [tx, tz] = f.W(ut + ld * 50, N.runway);
+  let worst = -Infinity;
+  for (let d = 150; d <= 2000; d += 50) worst = Math.max(worst, world.ground(tx - f.ux * ld * d, tz - f.uz * ld * d) - (f.h + FLIGHT.glide * d - 10));
+  return worst;
+}
+function landingDir(world, f, dx, dz) {
+  const want = runwayDir(f, dx, dz), a = approachBlock(world, f, want);
+  if (a <= 0) return want;
+  return approachBlock(world, f, -want) < a ? -want : want;
+}
+
 // a polyline with its corners rounded (a quadratic curve from r before each
 // corner to r after it), as a dense list of points
 function rounded(pts, r) {
@@ -227,7 +245,7 @@ function resample(pts, step) {
 export function planFlight(world, A, B) {
   const a = frameOf(world, A), b = frameOf(world, B), N = AIRPORT;
   const dx = B.cx - A.cx, dz = B.cz - A.cz;
-  const td = runwayDir(a, dx, dz), ld = runwayDir(b, dx, dz);
+  const td = runwayDir(a, dx, dz), ld = landingDir(world, b, dx, dz);
   const pts = [];                                    // { x, z, kind, rev, h }
   const add = (list, kind, f, rev = false) => {
     for (const [x, z] of list) {
@@ -266,23 +284,7 @@ export function planFlight(world, A, B) {
   add(toW(b, arr.filter(onRunway)), 'land', b);
   add(toW(b, arr.filter((p) => !onRunway(p))), 'in', b);
 
-  // distances and headings. A pushback runs backwards (the nose points the
-  // other way) and takes its heading from the way it came, so the sample where
-  // it stops - the cusp - still faces the right way
-  let s = 0;
-  const last = pts.length - 1;
-  pts.forEach((p, i) => {
-    if (i) s += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
-    p.s = s;
-    const back = (p.rev && i > 0) || i === last, o = back ? pts[i - 1] : p, q = back ? p : pts[i + 1];
-    p.hd = Math.atan2(q.x - o.x, q.z - o.z) + (p.rev ? Math.PI : 0);
-  });
-  for (let i = 1; i < pts.length; i++) {             // unwrapped, so headings can be blended
-    let d = pts[i].hd - pts[i - 1].hd;
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
-    pts[i].hd = pts[i - 1].hd + d;
-  }
+  measure(pts);
   const plan = { world, pts, A, B, a, b, td, ld, cruiseY: Math.max(a.h, b.h) + FLIGHT.high };
   plan.deckY = plan.cruiseY - FLIGHT.deck;
   plan.tdIndex = pts.findIndex((p) => p.kind === 'land');
@@ -302,18 +304,116 @@ export function planFlight(world, A, B) {
   return plan;
 }
 
+// Distances and headings. A pushback runs backwards (the nose points the
+// other way) and takes its heading from the way it came, so the sample where
+// it stops - the cusp - still faces the right way
+function measure(pts) {
+  let s = 0;
+  const last = pts.length - 1;
+  pts.forEach((p, i) => {
+    if (i) s += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+    p.s = s;
+    const back = (p.rev && i > 0) || i === last, o = back ? pts[i - 1] : p, q = back ? p : pts[i + 1];
+    p.hd = Math.atan2(q.x - o.x, q.z - o.z) + (p.rev ? Math.PI : 0);
+  });
+  for (let i = 1; i < pts.length; i++) {             // unwrapped, so headings can be blended
+    let d = pts[i].hd - pts[i - 1].hd;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    pts[i].hd = pts[i - 1].hd + d;
+  }
+}
+
+// Autoland (the jet: L). From where the jet is now - position, heading,
+// height, speed - one Bezier onto the final approach of the airport's runway,
+// down the glide slope, the landing roll, and off onto the taxiway, where it
+// stops and hands back to you. The same samples and passes as a flight.
+// Rules: the runway is used the way that suits where you're coming from; the
+// curve is stretched until it's long enough to come down at 20% (a fighter
+// can); from your height it eases onto the glide path (down at 20% at most,
+// up at 5%), never closer to the ground than the flight's rule; it flies at
+// 200 m/s or more until it has to slow, at 5 m/s/s out of sight of the
+// airport (airbrakes) and 2.5 near it.
+const LAND = { descent: 0.2, speed: 200 };
+export function planLanding(world, from, B) {
+  const b = frameOf(world, B), N = AIRPORT;
+  const ld = landingDir(world, b, B.cx - from.x, B.cz - from.z);
+  const ut = ld > 0 ? N.ends + 6 : b.L - N.ends - 6, tdu = ut + ld * 50;
+  const TD = b.W(tdu, N.runway), dB = [b.ux * ld, b.uz * ld];
+  const F = [TD[0] - dB[0] * FLIGHT.faf, TD[1] - dB[1] * FLIGHT.faf];
+  const P0 = [from.x, from.z], d0 = [Math.sin(from.h), Math.cos(from.h)];
+  const fafY = b.h + FLIGHT.glide * FLIGHT.faf, need = Math.max(0, from.y - fafY) / LAND.descent;
+  const bez = (k) => {
+    const C1 = [P0[0] + d0[0] * k, P0[1] + d0[1] * k], C2 = [F[0] - dB[0] * k, F[1] - dB[1] * k], out = [];
+    for (let i = 0; i <= 600; i++) {
+      const t = i / 600, m = 1 - t, w = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t];
+      out.push([w[0] * P0[0] + w[1] * C1[0] + w[2] * C2[0] + w[3] * F[0], w[0] * P0[1] + w[1] * C1[1] + w[2] * C2[1] + w[3] * F[1]]);
+    }
+    let L = 0;
+    for (let i = 1; i < out.length; i++) L += Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]);
+    return { out, L };
+  };
+  let k = Math.max(1500, Math.hypot(F[0] - P0[0], F[1] - P0[1]) * 0.35), curve = bez(k);
+  for (let it = 0; it < 12 && curve.L < need; it++) { k *= 1.35; curve = bez(k); }
+  const pts = [];
+  const add = (list, kind, f) => {
+    for (const [x, z] of list) {
+      const p = pts[pts.length - 1];
+      if (p && Math.hypot(p.x - x, p.z - z) < 0.5) { p.kind = kind; continue; }
+      pts.push({ x, z, kind, rev: false, h: f ? f.h : null });
+    }
+  };
+  // the curve and the final approach as ONE line, evenly spaced (the smoothing
+  // counts samples: a short stub where they joined made a dip)
+  const air = resample([...curve.out, TD], FLIGHT.air);
+  let left = 0;
+  const kinds = air.map((p, i) => { if (i) left += Math.hypot(p[0] - air[i - 1][0], p[1] - air[i - 1][1]); return left; });
+  const total = left;
+  for (let i = 0; i < air.length; i++) add([air[i]], total - kinds[i] <= FLIGHT.faf + 1 ? 'final' : 'air', null);
+  const ux = ld > 0 ? b.L - N.connector : N.connector;
+  const arr = resample(rounded([[tdu, N.runway], [ux, N.runway], [ux, N.taxiway]], 25), FLIGHT.ground);
+  const onRunway = ([u, v]) => Math.abs(v - N.runway) <= 0.01 && Math.abs(u - ux) >= 25;
+  add(arr.filter(onRunway).map(([u, v]) => b.W(u, v)), 'land', b);
+  add(arr.filter((p) => !onRunway(p)).map(([u, v]) => b.W(u, v)), 'in', b);
+  measure(pts);
+  const plan = { world, pts, A: null, B, b, ld, landing: true, startV: Math.max(1, from.v), cusp: -1 };
+  plan.tdIndex = pts.findIndex((p) => p.kind === 'land');
+  plan.liftIndex = 0;
+  speeds(plan, Math.max(from.v, LAND.speed));
+  // heights: ease from where you are onto the glide path, clear of the ground
+  const std = pts[plan.tdIndex].s;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (i >= plan.tdIndex) { p.y = b.h; continue; }
+    const dd = std - p.s;
+    const down = b.h + (dd <= FLIGHT.faf ? ramp(dd, FLIGHT.glide) : ramp(FLIGHT.faf, FLIGHT.glide) + (dd - FLIGHT.faf) * LAND.descent);
+    p.y = clamp(down, from.y - LAND.descent * p.s, from.y + 0.05 * p.s);
+    p.clear = world.ground(p.x, p.z) + Math.min(30, 0.05 * dd, 5 + 0.05 * p.s);
+    p.y = Math.max(p.y, p.clear);
+  }
+  const y0 = pts.map((p) => p.y);
+  for (let i = 3; i < plan.tdIndex - 8; i++) {
+    let sum = 0, c = 0;
+    for (let q = -6; q <= 6; q++) { const j = i + q; if (j >= 0 && j < plan.tdIndex) { sum += y0[j]; c++; } }
+    pts[i].y = Math.max(sum / c, pts[i].clear);
+  }
+  plan.tocIndex = plan.todIndex = 0;
+  attitude(plan);
+  return plan;
+}
+
 // Speeds: each sample's limit (taxi speed and bends, cruise, approach), then
 // a forward pass (how fast you can have got there) and a backward pass (how
 // fast you can be and still slow down in time), then the times
-const ACC = { push: 1.2, taxi: 2, roll: FLIGHT.rollAcc, air: FLIGHT.airAcc, final: FLIGHT.airAcc, land: 2, in: 2 };
-const DEC = { push: 1.2, taxi: 2.5, roll: 2, air: FLIGHT.airDec, final: FLIGHT.airDec, land: FLIGHT.brake, in: FLIGHT.brake };
+const ACC = { push: 0.6, taxi: 1, roll: FLIGHT.rollAcc, air: FLIGHT.airAcc, final: FLIGHT.airAcc, land: 1, in: 1 };
+const DEC = { push: 0.6, taxi: 1.5, roll: 2, air: FLIGHT.airDec, final: FLIGHT.airDec, land: FLIGHT.brake, in: FLIGHT.brake };
 function speeds(plan, cruise) {
   const P = plan.pts, n = P.length;
   // how far each sample is from the nearer runway: out of sight of both, the
   // plane changes speed twice as hard
-  let rollEnd = 0;
+  let rollEnd = -1;
   for (let i = 0; i < n; i++) if (P[i].kind === 'roll') rollEnd = i;
-  const s0 = P[rollEnd].s, s1 = P[plan.tdIndex].s;
+  const s0 = rollEnd < 0 ? -1e9 : P[rollEnd].s, s1 = P[plan.tdIndex].s;     // (an autoland starts in the air: no runway behind it)
   const far = (p) => (p.kind === 'air' || p.kind === 'final') && Math.min(p.s - s0, s1 - p.s) > FLIGHT.near;
   const acc = (p) => (far(p) ? FLIGHT.highAcc : ACC[p.kind]), dec = (p) => (far(p) ? FLIGHT.highDec : DEC[p.kind]);
   for (let i = 0; i < n; i++) {
@@ -327,6 +427,7 @@ function speeds(plan, cruise) {
     }
     if (i === plan.tdIndex) lim = FLIGHT.touch;
     if (i === 0 || i === n - 1 || i === plan.cusp) lim = 0;
+    if (i === 0 && plan.startV) lim = plan.startV;             // an autoland starts at the jet's speed
     p.v = lim;
   }
   for (let i = 1; i < n; i++) { const ds = P[i].s - P[i - 1].s; P[i].v = Math.min(P[i].v, Math.sqrt(P[i - 1].v ** 2 + 2 * acc(P[i]) * ds)); }
@@ -345,8 +446,6 @@ function heights(plan) {
   if (lift < 0) lift = P.findIndex((p) => p.kind === 'air');
   plan.liftIndex = lift;
   const sl = P[lift].s, std = P[plan.tdIndex].s;
-  // a straight slope g, eased in over the first e metres (no kink at the wheels)
-  const ramp = (d, g, e = 150) => (d <= 0 ? 0 : d < e ? g * d * d / (2 * e) : g * e / 2 + g * (d - e));
   const fafY = FLIGHT.glide * FLIGHT.faf;
   for (let i = 0; i < n; i++) {
     const p = P[i];
@@ -356,8 +455,8 @@ function heights(plan) {
     const down = hb + (dd <= FLIGHT.faf ? ramp(dd, FLIGHT.glide) : ramp(FLIGHT.faf, FLIGHT.glide) + (dd - FLIGHT.faf) * FLIGHT.descent);
     p.y = Math.min(up, down, plan.cruiseY);
     // Rule: clear of the ground - a few metres 100 m from the wheels, 30 m from 600 m
-    const clear = Math.min(30, 0.05 * Math.min(p.s - sl, dd));
-    p.y = Math.max(p.y, plan.world.ground(p.x, p.z) + clear);
+    p.clear = plan.world.ground(p.x, p.z) + Math.min(30, 0.05 * Math.min(p.s - sl, dd));
+    p.y = Math.max(p.y, p.clear);
   }
   // soften the top of the climb and of the descent (only well clear of the ground)
   const y0 = P.map((p) => p.y);
@@ -365,7 +464,7 @@ function heights(plan) {
     if (y0[i] - Math.min(ha, hb) < 60) continue;
     let sum = 0, c = 0;
     for (let k = -6; k <= 6; k++) { const j = i + k; if (j > lift && j < plan.tdIndex) { sum += y0[j]; c++; } }
-    P[i].y = sum / c;
+    P[i].y = Math.max(sum / c, P[i].clear);      // TRAP: smoothing over a hilltop would dip into it - the clearance rule wins
   }
   // the top of the descent: the last sample at the highest you get (the
   // cruise, or on a short hop the top of the climb)
@@ -375,6 +474,9 @@ function heights(plan) {
   // and the top of the climb: the first sample that gets there
   plan.tocIndex = P.findIndex((p, i) => i >= lift && p.y >= P[top].y - 1);
 }
+
+// a straight slope g, eased in over the first e metres (no kink at the wheels)
+const ramp = (d, g, e = 150) => (d <= 0 ? 0 : d < e ? g * d * d / (2 * e) : g * e / 2 + g * (d - e));
 
 // Pitch (the slope, plus the wing's angle of attack in the air, plus the
 // rotation just before lift-off) and bank (from how fast you're turning)
@@ -388,7 +490,7 @@ function attitude(plan) {
     if (air) pitch += 0.05;                                     // the wing's angle of attack
     // rotate: the nose comes up over the last 120 m of the roll, and stays up
     if (!air && i < lift && P[lift].s - p.s < 120 && p.kind === 'roll') pitch = 0.08 * (1 - (P[lift].s - p.s) / 120);
-    if (air && p.s - P[lift].s < 300) pitch = Math.max(pitch, 0.08);
+    if (air && !plan.landing && p.s - P[lift].s < 300) pitch = Math.max(pitch, 0.08);
     // and after touchdown the nose wheel comes down over 150 m
     if (i >= tdI && p.s - P[tdI].s < 150) pitch = 0.05 * (1 - (p.s - P[tdI].s) / 150);
     if (air) {

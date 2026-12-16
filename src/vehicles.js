@@ -93,6 +93,12 @@ export const SPECS = {
     name: 'Helicopter', cargo: 4, seats: 4, col: 0xffd23c, radius: 2.2, armour: 1, fly: true, burn: 1, gun: null, ammo: 0, cam: 2.3,
     size: [-1.4, -9.7, 1.4, 3.4], height: 4, rotor: [0, 3.6, 0], wheels: [],
   },
+  // a fast jet: off the ground at 70 m/s, past Mach 1 flat out, a long-range
+  // cannon; it can't hover and it stalls if it's too slow (car.js jetFly)
+  jet: {
+    name: 'Fighter jet', cargo: 0, seats: 1, col: 0xb8c4d8, radius: 3.2, armour: 1.5, fly: true, jet: true, burn: 0.6, gun: 'jetgun', ammo: 500,
+    turret: [0, 2.0, 8.5], cam: 2.6, size: [-1.4, -7.8, 1.4, 9], height: 5.3, wheels: [], military: true,   // (parked: the fuselage blocks you, you can duck under the wings to climb in)
+  },
   gunship: {
     name: 'Army helicopter', cargo: 2, seats: 2, col: 0x9acd32, radius: 2.2, armour: 2, fly: true, burn: 1.2, gun: 'chain', ammo: 400,
     turret: [0, 0.75, 2.7], cam: 2.3, size: [-2.9, -9.7, 2.9, 3.4], height: 4, rotor: [0, 3.6, 0], wheels: [], military: true,
@@ -106,6 +112,7 @@ export const GUNS = {
   heavy: { damage: 2, cooldown: 0.085, range: 120, label: 'AMMO', crate: 120 },
   chain: { damage: 2, cooldown: 0.06, range: 150, label: 'AMMO', crate: 150 },
   cannon: { cannon: true, cooldown: 1.3, range: 140, blast: 6, speed: 75, label: 'SHELLS', crate: 5 },
+  jetgun: { damage: 4, cooldown: 0.05, range: 700, label: 'ROUNDS', crate: 200 },     // the jet's cannon: strafing runs, dragons
 };
 
 // ---------------------------------------------------------------- models
@@ -304,6 +311,45 @@ function tankModel(w, col) {
   }
 }
 
+// A fighter: a six-sided fuselage tapering to a pointed nose, the canopy,
+// swept wings with a missile under each, tailplanes, twin fins leaning out,
+// intakes either side and the nozzle; a nose wheel and two main legs.
+// Local: +z forward (the nose at z 9), +x the left, the wheels on y = 0.
+function jetModel(w, col) {
+  const y = 2.2, RED = rgb(0xff3b3b);
+  const ring = (z, r, k = 0.8) => Array.from({ length: 6 }, (_, i) => { const t = (i / 6) * Math.PI * 2; return [Math.cos(t) * r, y + Math.sin(t) * r * k, z]; });
+  const st = [ring(-7.5, 0.7), ring(-3.5, 1.05), ring(3.5, 0.95), ring(6.5, 0.45)];
+  for (let k = 0; k < st.length; k++) {
+    w.ring(st[k], col);
+    if (k) for (let i = 0; i < 6; i++) { w.quad(st[k - 1][i], st[k - 1][(i + 1) % 6], st[k][(i + 1) % 6], st[k][i]); if (i % 2 === 0) w.line(st[k - 1][i], st[k][i], col); }
+  }
+  const nose = [0, y - 0.05, 9];
+  for (let i = 0; i < 6; i++) { w.line(st[3][i], nose, col); w.tri(st[3][i], st[3][(i + 1) % 6], nose); }
+  w.quad(...st[0]); w.quad(st[0][0], st[0][3], st[0][4], st[0][5]);
+  ringXZ(w, 0, -7.55, 0.5, y, LIGHT);                                         // the nozzle
+  // canopy: a bubble frame over the cockpit
+  const cp = [[0.5, y + 0.7, 2.4], [0.42, y + 0.62, 5.4], [-0.42, y + 0.62, 5.4], [-0.5, y + 0.7, 2.4]];
+  w.ring(cp, GLASS); w.line([0, y + 1.15, 2.8], [0, y + 0.75, 5.2], GLASS); w.line([0.5, y + 0.7, 2.4], [0, y + 1.15, 2.8], GLASS); w.line([-0.5, y + 0.7, 2.4], [0, y + 1.15, 2.8], GLASS);
+  for (const sd of [-1, 1]) {
+    const wing = [[sd * 0.9, y - 0.1, 1.5], [sd * 0.9, y - 0.1, -4.5], [sd * 5.8, y - 0.25, -5.6], [sd * 5.8, y - 0.25, -3.8]];
+    w.ring(wing, col); w.quad(...wing);
+    const tp = [[sd * 0.7, y, -5.8], [sd * 0.7, y, -7.6], [sd * 2.9, y, -7.9], [sd * 2.9, y, -7.1]];
+    w.ring(tp, col); w.quad(...tp);
+    const fin = [[sd * 0.75, y + 0.5, -5.2], [sd * 0.75, y + 0.5, -7.4], [sd * 1.4, y + 3.1, -7.9], [sd * 1.4, y + 3.1, -6.7]];
+    w.ring(fin, col); w.quad(...fin);
+    w.ring([[sd * 0.95, y - 0.4, 2.6], [sd * 1.35, y - 0.4, 2.6], [sd * 1.35, y + 0.35, 2.6], [sd * 0.95, y + 0.35, 2.6]], col);   // intake
+    w.line([sd * 1.35, y - 0.4, 2.6], [sd * 1.0, y - 0.3, -1.5], col);
+    w.line([sd * 3.4, y - 0.6, -0.6], [sd * 3.4, y - 0.6, -4.4], RED);                 // missile
+    w.line([sd * 3.4, y - 0.25, -2.2], [sd * 3.4, y - 0.6, -2.4], STEEL);
+    w.line([sd * 1.5, 0, -1], [sd * 1.0, y - 0.6, -1], STEEL);                          // main gear
+    ringYZ(w, sd * 1.5, 0.35, -1, 0.35, TYRE);
+  }
+  w.line([0, 0, 5.6], [0, y - 0.7, 5.6], STEEL);                                        // nose gear
+  ringYZ(w, 0, 0.3, 5.6, 0.3, TYRE);
+}
+function ringXZ(w, x, z, r, y, col) { w.ring(Array.from({ length: 8 }, (_, i) => { const t = (i / 8) * Math.PI * 2; return [x + Math.cos(t) * r, y + Math.sin(t) * r, z]; }), col); }
+function ringYZ(w, x, y, z, r, col) { w.ring(Array.from({ length: 8 }, (_, i) => { const t = (i / 8) * Math.PI * 2; return [x, y + Math.sin(t) * r, z + Math.cos(t) * r]; }), col); }
+
 function heliModel(w, col, military) {
   const lo = [[1.0, 0.9, -2.4], [-1.0, 0.9, -2.4], [-1.0, 0.9, 2.6], [1.0, 0.9, 2.6]];
   const belt = [[1.25, 1.9, -2.6], [-1.25, 1.9, -2.6], [-1.25, 1.9, 3.0], [1.25, 1.9, 3.0]];
@@ -410,6 +456,7 @@ export function drawVehicle(w, type, colHex, parked) {
   else if (type === 'armoured') armouredModel(w, col);
   else if (type === 'tank') tankModel(w, col);
   else if (type === 'boat') boatModel(w, col);
+  else if (s.jet) jetModel(w, col);
   else if (s.fly) heliModel(w, col, !!s.military);
   if (!parked) return;
   for (const [x, z, r, wd] of s.wheels) wheel(w, x, r, z, r, wd);

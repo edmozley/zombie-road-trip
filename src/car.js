@@ -9,6 +9,9 @@
 // when you let go. The rotor needs ~2 s to spin up. With nobody at the
 // controls (you jumped) or no fuel, it simply falls - and a heavy landing
 // with no power is a crash (`crashed` is set; main.js blows it up).
+// Fast jets (jetFly): W/S set the throttle, A/D roll, Space/Shift the nose;
+// a hard or crooked touchdown is a crash. main.js's autoland flies it by
+// setting `autopilot` and the pose itself.
 import * as THREE from 'three';
 import { GeoBuilder, rgb } from './geo.js';
 import { clamp } from './noise.js';
@@ -16,6 +19,10 @@ import { SPECS, writer, wheel, drawVehicle, turretModel, rotorBlades, tailRotor,
 
 const G = 28;           // gravity (a bit heavier than real for punchy jumps)
 const HELI = { accel: 15, top: 46, yaw: 1.5, climb: 9, ceiling: 220, spinUp: 0.55 };
+// Fast jets: thrust and drag give about 420 m/s flat out (Mach 1.2) and
+// 130 m/s at a whisper of throttle; `lift` to leave the ground, `stall` below
+// which it drops its nose; `touch` the most it may sink at touchdown
+const JET = { thrust: 16, drag: 16 / (420 * 420), lift: 70, stall: 60, roll: 1.6, level: 0.9, pitch: 0.75, ceiling: 9000, touch: 6, brake: 9 };
 
 function makeMesh(builder, faceMat, lineMat) {
   const g = builder.build();
@@ -181,6 +188,17 @@ export class Car {
       this.parts.add(this.turret);
     }
 
+    // a jet's afterburner: a flame out of the nozzle, as long as the throttle
+    this.flame = null;
+    if (s.jet) {
+      const fb = new GeoBuilder(), F1 = rgb(0xff8a00), F2 = rgb(0xffe23c);
+      for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2; fb.line([Math.cos(t) * 0.5, Math.sin(t) * 0.5, 0], [0, 0, -1], i % 2 ? F1 : F2); }
+      fb.line([0, 0, 0], [0, 0, -1.3], F2);
+      this.flame = makeMesh(fb, this.faceMat, this.lineMat);
+      this.flame.position.set(0, 2.2, -7.6);
+      this.parts.add(this.flame);
+    }
+
     this.rotor = this.tail = this.disc = null;
     if (s.rotor) {
       const rb = new GeoBuilder(); rotorBlades(writer(rb), 0, 0);
@@ -222,7 +240,10 @@ export class Car {
     this.rotorSpeed = 0;  // 0..1: helicopters spin up before they can lift
     this.rotorAngle = 0;
     this.crashed = false;
+    this.jetReset();
   }
+  // a jet's own state: airspeed along the nose, the flight path's climb angle, bank
+  jetReset() { this.v = 0; this.gamma = 0; this.bank = 0; this.throttle = 0; this.autopilot = false; }
 
   // drop onto a spot (stealing a parked vehicle)
   place(x, y, z, heading) {
@@ -234,6 +255,7 @@ export class Car {
     this.onGround = true;
     this.steer = 0; this.turretYaw = 0;
     this.rotorSpeed = 0; this.crashed = false;
+    this.jetReset();
   }
 
   // every bit of damage goes through armour
@@ -250,7 +272,8 @@ export class Car {
   get forwardSpeed() { return this.vel.x * Math.sin(this.heading) + this.vel.z * Math.cos(this.heading); }
 
   update(dt, input) {
-    if (this.spec.fly) this.fly(dt, input);
+    if (this.spec.jet) this.jetFly(dt, input);
+    else if (this.spec.fly) this.fly(dt, input);
     else if (this.spec.boat) this.sail(dt, input);
     else this.drive(dt, input);
     this.pose(dt);
@@ -407,6 +430,69 @@ export class Car {
     this.rotorAngle += this.rotorSpeed * 38 * dt;
   }
 
+  // Fast jets. Rules: W/S set the throttle and it stays where you leave it;
+  // A/D roll it, it turns while it's banked, and it levels itself when you
+  // let go; Space pulls the nose up, Shift pushes it down - pull in a bank and
+  // the turn tightens. Climbing costs speed and diving gains it. It needs
+  // 70 m/s to leave the ground (pull up to go); slower than 60 in the air and
+  // it stalls: the nose drops until it has speed again. It only lands gently:
+  // sinking under 6 m/s, nearly level, under 110 m/s - anything else (or a
+  // building at speed) is a crash. On the ground S with the throttle shut brakes.
+  jetFly(dt, input) {
+    if (this.autopilot) return;                       // main.js is flying it (autoland)
+    const s = this.spec, J = JET;
+    const powered = this.health > 0 && this.fuel > 0 && this.engineOn !== false;
+    this.throttle = powered ? clamp(this.throttle + input.throttle * 0.5 * dt, 0, 1) : 0;
+    let v = this.v;
+    if (this.onGround) {
+      const brake = input.throttle < 0 && this.throttle === 0 ? J.brake : 0.5;
+      v += (this.throttle * J.thrust - J.drag * v * v - brake * Math.sign(v)) * dt;
+      // the nose wheel steers, less and less as it speeds up
+      if (v > 0.3) this.heading += input.steer * 0.5 * clamp(v / 6, 0, 1) * Math.min(1, 25 / v) * dt;
+      this.bank += -this.bank * Math.min(1, dt * 4);
+      this.gamma = 0;
+      if (v > J.lift && input.lift > 0) { this.onGround = false; this.gamma = 0.06; this.pos.y += 0.3; }
+    } else {
+      v += (this.throttle * J.thrust - J.drag * v * v - 9.81 * Math.sin(this.gamma)) * dt;
+      // roll (A banks left = the left side down = negative roll), level off when let go
+      if (input.steer) this.bank = clamp(this.bank - input.steer * J.roll * dt, -1.4, 1.4);
+      else this.bank -= Math.sign(this.bank) * Math.min(Math.abs(this.bank), J.level * dt);
+      // the turn: a right bank (positive) turns right, and heading grows to the LEFT
+      const stalled = v < J.stall;
+      const pull = stalled ? 0 : (input.lift || 0) * J.pitch;
+      this.heading -= ((9.81 / Math.max(v, 40)) * Math.tan(this.bank) + pull * Math.sin(this.bank)) * dt;
+      this.gamma += pull * Math.cos(this.bank) * dt;
+      if (stalled) this.gamma -= (J.stall - v) * 0.03 * dt + 0.3 * dt;
+      this.gamma = clamp(this.gamma, -1.4, 1.4);
+    }
+    v = Math.max(0, v);
+    if (powered) this.fuel = Math.max(0, this.fuel - (0.04 + this.throttle * 0.25) * s.burn * dt);
+    const ch = Math.cos(this.gamma), fx = Math.sin(this.heading) * ch, fz = Math.cos(this.heading) * ch, fy = Math.sin(this.gamma);
+    this.vel.set(fx * v, 0, fz * v);
+    this.vy = fy * v;
+    this.pos.x += fx * v * dt; this.pos.z += fz * v * dt; this.pos.y += fy * v * dt;
+    if (this.pos.y > J.ceiling) { this.pos.y = J.ceiling; this.gamma = Math.min(this.gamma, 0); }
+    this.collide(25, 4);
+    if (this.impact > 25) { this.crashed = true; this.health = 0; v = 0; }
+    else if (this.impact > 4) v = Math.hypot(this.vel.x, this.vel.z);
+    const g = this.floor();
+    if (this.pos.y <= g) {
+      const sink = -this.vy;
+      const gentle = sink < J.touch && Math.abs(this.bank) < 0.3 && v < 110;
+      if (!this.onGround && !gentle) { this.crashed = true; this.health = 0; v = 0; }
+      this.pos.y = g; this.gamma = 0; this.vy = 0; this.onGround = true;
+    } else if (this.onGround) {
+      if (this.pos.y - g > 1.5) this.onGround = false;     // off the end of something: flying (or falling)
+      else this.pos.y = g;
+    }
+    this.v = v;
+    this.wade(dt);
+    // the model: pitch is nose-DOWN positive; slow, it flies a little nose-up
+    const aoa = this.onGround ? 0 : clamp(4 / Math.max(v, 30), 0, 0.12);
+    this.pitch = -(this.gamma + aoa);
+    this.roll = this.bank;
+  }
+
   // Speedboats. Rules: water only - wherever the river is too shallow (the
   // bank, a sandbar, the land) you run aground: you stop dead, and it hurts
   // if you were going fast. A rudder needs water flowing past it, so the
@@ -515,6 +601,10 @@ export class Car {
       wh.pivot.rotation.y = wh.front ? this.steer : 0;
     }
     if (this.turret) this.turret.rotation.y = this.turretYaw;
+    if (this.flame) {
+      this.flame.visible = this.throttle > 0.05 && this.health > 0;
+      this.flame.scale.set(1, 1, 0.5 + this.throttle * 3.5 * (0.85 + Math.random() * 0.3));
+    }
     if (this.rotor) {
       this.rotor.rotation.y = this.rotorAngle;
       this.tail.rotation.x = this.rotorAngle * 2.3;

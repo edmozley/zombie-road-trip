@@ -93,9 +93,11 @@ Every airport has a lit cyan **DEPARTURES** door in the middle of its terminal f
 
 - **Where you can go:** up to four airports in your own country 15-40 km away (spread round you: the nearest to a point 25 km off in each of eight directions), your own capital's airport, and the capital airports of the neighbouring countries within 90 km. Foreign airports are named in their country's own style, like its towns.
 - **Fares:** £40 plus £2 a km, to the nearest £5: a domestic hop is about £90, a flight abroad about £150.
-- **How long it takes:** about 5 minutes gate to gate at home and about 6 minutes abroad. The plane really flies the whole way:
+- **How long it takes:** about 5½-6 minutes gate to gate at home and 6½-7 minutes abroad. The plane really flies the whole way:
   - **Speeds:** it lifts off at 70 m/s, cruises at 250 m/s (560 mph), and on longer trips speeds up to 400 m/s above the clouds.
-  - **Height:** it cruises 900 m up, with a cloud deck 260 m below it.
+  - **Taxiing:** at a real airliner's 22 mph, with a proper pushback from the gate.
+  - **Height:** it cruises 900 m up, with a cloud deck 260 m below it and the land below that: highways, coastlines and the lights of towns.
+  - **Landing:** over clear ground: if hills block the approach to one end of the runway, it lands from the other end.
   - **Landing:** it comes in at 90 m/s on a four-degree approach and brakes hard on the 540 m runway.
   - **Fast-forward:** hold **Space** to run time four times as fast, except during take-off and landing.
 - **On board:** **C** cycles the cameras: chase, a window seat, the cockpit, and a flyby from beside the runway or the route. The cabin crew keep you posted. Your car stays at the airport you left.
@@ -103,6 +105,34 @@ Every airport has a lit cyan **DEPARTURES** door in the middle of its terminal f
 
 ![The departures board](docs/images/flight-departures.png)
 ![The final approach](docs/images/flight-final.png)
+
+## Fast jets
+
+Helicopters are for pottering about a city. For going high and fast, every airport keeps **two fighter jets** on the apron behind its helipads. Walk up and press **E**.
+
+![High over the home country](docs/images/jet-land.png)
+
+- **Flying it:**
+  - **W / S** set the throttle, and it stays where you leave it.
+  - **A / D** roll; it turns while it's banked and levels itself when you let go.
+  - **Space / Shift** pull the nose up and push it down. Pull in a bank and the turn tightens.
+  - **Taking off:** go down any long straight and pull up once you're past 70 m/s (160 mph).
+- **Speed and height:** about 940 mph flat out (Mach 1.2, with a sonic boom on the way), and up to 9 km high.
+  - Climbing costs speed and diving gains it.
+  - Below 60 m/s in the air it stalls: the nose drops until it picks up speed.
+- **The cannon** reaches 700 m: strafing runs on zombies, and dragons. It refuels, rearms and repairs whenever you stop at an airport.
+- **Landing it yourself:** touch down gently and nearly level, sinking under 6 m/s and slower than 110 m/s. Anything else, or a building at speed, is a crash. **E** in the air ejects you: a free fall to 800 m above the ground, then the parachute.
+- **L - autoland:** the jet flies itself to the nearest airport and lands. It's a real sequence:
+  - one smooth curve from wherever you are onto the final approach
+  - down at no more than 20%, slowing with the airbrakes
+  - the glide slope, touchdown, the roll-out, and off onto the taxiway, where it stops and hands back to you
+  - **L** again takes control back at any time.
+- **Cameras:** **C** gives chase, far, close and drone, all following the flight path and rolling with you. **V** is the cockpit.
+
+**The far view.** The real world only exists for 500 m around you, so high up there's a coarse version of the land out to 14 km: hills, the sea and the coastline, the highways, and towns as clusters of lights. The fog draws back as you climb, from 475 m near the ground to 14 km by about 2 km up. It's built in 2 km tiles in two draw calls, and gives way to the detailed world near you. Airliner flights and helicopters near their ceiling see it too.
+
+![Low over Dunbridge](docs/images/jet-low.png)
+![Autoland on the final approach](docs/images/auto-final.png)
 
 ## Amphitheatres: robots v zombies
 
@@ -312,6 +342,8 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | E at a red GUNS door | go into the gun shop |
 | E at an airport's cyan DEPARTURES door | the departures board: 1-7 buys a ticket |
 | On a flight: C, hold Space | camera: chase / window / cockpit / flyby; speed time up (not during take-off or landing) |
+| Jet: W / S, A / D, Space / Shift | throttle up / down (it stays put), roll, nose up / down; pull up past 160 mph to take off |
+| Jet: L, E, V | autoland at the nearest airport (again: take back control); eject; cockpit view |
 | M | inside a compound: its job board (elsewhere: what your job needs next) |
 | E at a station | at the lift's street door: up to the platform; on the platform: board the train when it's in (or, by the lift, back down); on the train at a stop: get off |
 | C | camera: chase / far / close / drone / cockpit (the cockpit is the car's only) |
@@ -355,6 +387,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/fx.js` | pickups, tracers, target marker |
 | `src/buildings.js` | tower styles, rooftops, walls, street furniture |
 | `src/sites.js` | industrial site layouts: airports, spaceports, military bases, power stations, solar and wind farms |
+| `src/far.js` | the far view: a coarse version of the land out to 14 km, seen from high up |
 | `src/sky.js` | gradient sky dome and wrapping wireframe clouds (plus the cloud deck a flight cruises over) |
 | `src/hud.js` | dashboard and minimap |
 
@@ -386,7 +419,7 @@ Each 800 m highway square can hold one site. `world.js` decides where it goes an
 
 **Layout:** each site is laid out front (the gate) to back, with the big, noisy or dangerous parts at the back: runways, launch pads, cooling towers.
 
-**Airports** keep their middle stand free for [flights](#flights), and their terminal has a lit DEPARTURES door.
+**Airports** keep their middle stand free for [flights](#flights), their terminal has a lit DEPARTURES door, and two [fast jets](#fast-jets) wait on the apron behind the helipads.
 
 **Vehicles:** the helicopters on the airport's pads and the military base's tanks, lorries, armoured cars and helicopters are real vehicles you can take.
 

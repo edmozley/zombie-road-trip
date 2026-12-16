@@ -480,6 +480,11 @@ function airport(T, s, rnd) {
     b.line(T.P(wu, y, wv), T.P(wu, y + 6, wv), C.steel);
     for (let k = 0; k < 4; k++) b.ring(circlePoly(0, 0, 0.6 - k * 0.1, 6).map(([a, c]) => T.P(wu + 0.4 + k * 0.9, y + 5.6 + c, wv + a)), k % 2 ? C.white : C.booster);
   });
+  // Rule: every airport keeps two fast jets (an air force detachment) on the
+  // open apron behind the helipads, noses to the taxiway - clear of the pads
+  // and of the airliners' wingtips (18 m either side of the taxiway's line).
+  // Last in the layout, so no roll before them moved anything.
+  for (const hu of [L - 110, L - 50]) T.vehicle('jet', hu, 152, 1, null, true);
 }
 
 // ---------------------------------------------------------------- SPACEPORT

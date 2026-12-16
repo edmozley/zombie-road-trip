@@ -59,7 +59,10 @@ export class Player {
   }
 
   // Leave a helicopter in the air at (x, y, z), carrying its speed with you
-  drop(x, y, z, heading, vx, vz) {
+  // openBelow: an ejection seat falls free until this high above the ground
+  // (out of a jet at 9 km a canopy would take half an hour to come down)
+  drop(x, y, z, heading, vx, vz, openBelow = 0) {
+    this.openBelow = openBelow;
     this.pos.set(x, y, z);
     this.vel.set(vx, 0, vz);
     this.vy = 0;
@@ -167,10 +170,11 @@ export class Player {
     if (input.jump && this.onGround && !dead && !this.inWater) { this.vy = 6.5; this.onGround = false; }
     // an open canopy takes your weight (gravity fades out as it opens)
     this.vy -= G * dt * (this.chuteState === 'open' ? 1 - this.chute : 1);
+    if (this.openBelow && this.chuteState !== 'open') this.vy = Math.max(this.vy, -55);     // free fall tops out
     // the static line: open the canopy a moment after leaving (a helicopter, or
     // a roof's edge), if there's room
     this.airT = this.onGround ? 0 : this.airT + dt;
-    if (this.hasChute && this.chuteState !== 'open' && this.airT > CHUTE.line && this.pos.y - ground > 2.5) this.chuteState = 'open';
+    if (this.hasChute && this.chuteState !== 'open' && this.airT > CHUTE.line && this.pos.y - ground > 2.5 && (!this.openBelow || this.pos.y - ground < this.openBelow)) this.chuteState = 'open';
     if (this.chuteState === 'open') {
       this.chute = Math.min(1, this.chute + dt / CHUTE.open);
       this.vy += (-CHUTE.sink - this.vy) * Math.min(1, dt * 3 * this.chute);

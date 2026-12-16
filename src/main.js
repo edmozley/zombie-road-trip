@@ -27,7 +27,8 @@ import { linesNear, trainAt, nextAt, drawTrain, railPos, trackPos, railY, statio
 import { Animals } from './animals.js';
 import { Events } from './events.js';
 import { Shows } from './shows.js';
-import { Flights, FLIGHT_CAMS, destinations } from './flights.js';
+import { Flights, Flight, FLIGHT_CAMS, destinations, planLanding, nearestAirport } from './flights.js';
+import { FarView, FAR } from './far.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -95,6 +96,9 @@ let chunks = null, zombies = null;
 chunks = new ChunkManager(world, scene, Q.radius);
 chunks.faceMat.uniforms.texOn.value = localStorage.getItem('zrt-ground') === '0' ? 0 : 1;
 const fx = new FX(scene, world);
+// the land seen from high up (a jet, a climbing airliner): far.js
+const far = new FarView(world, scene);
+let range = 0, holeX = 0, holeZ = 0;
 const animals = new Animals(world);
 const events = new Events(world);       // races and the demolition derby
 const shows = new Shows(world);         // robots v zombies in the amphitheatres
@@ -209,8 +213,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyO') setAim(AIM_MODES[(AIM_MODES.indexOf(aimMode) + 1) % AIM_MODES.length], true);
   if (e.code === 'KeyC' && flights.flight) { flightCam = (flightCam + 1) % FLIGHT_CAMS.length; hud.message('Camera: ' + FLIGHT_CAMS[flightCam], 1); }
   if (e.code === 'KeyC' && !onFoot) { camMode = (camMode + 1) % CAMS.length; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
+  if (e.code === 'KeyL' && started && !onFoot && car.spec.jet && !gameOver) toggleAutoland();
   if (e.code === 'KeyV' && !onFoot) {
-    if (!car.spec.cockpit) { hud.message(`No cockpit view in the ${car.spec.name.toLowerCase()}`, 1.2); return; }
+    if (!car.spec.cockpit && !car.spec.jet) { hud.message(`No cockpit view in the ${car.spec.name.toLowerCase()}`, 1.2); return; }
     camMode = camMode === COCKPIT ? 0 : COCKPIT; hud.message('Camera: ' + CAM_NAMES[camMode], 1);
   }
   if (e.code === 'KeyK') { cycleSky(); hud.message('Sky: ' + skyName.toUpperCase()); }
@@ -360,7 +365,9 @@ function takeVehicle({ rec, from }) {
   car.fuel = rec.fuel; car.health = rec.health; car.ammo = rec.ammo;
   if (camMode === COCKPIT && !car.spec.cockpit) camMode = 0;
   const s = car.spec;
-  getIn(from === 'fleet' ? `Back in the ${name(rec.type)}` : s.fly ? `${s.name}! Space to climb, Shift to descend` : `You took the ${name(rec.type)}`);
+  getIn(from === 'fleet' ? `Back in the ${name(rec.type)}`
+    : s.jet ? 'Fighter jet! W/S throttle, A/D roll, Space/Shift nose up/down, L lands it for you'
+    : s.fly ? `${s.name}! Space to climb, Shift to descend` : `You took the ${name(rec.type)}`);
 }
 function toggleVehicle() {
   if (onFoot) {
@@ -376,14 +383,19 @@ function toggleVehicle() {
   const rx = -fz, rz = fx;                    // the right (driver's side)
   if (s.fly && car.altitude > 0.6) {
     // out of the door in mid-air: the parachute does the rest. The helicopter
-    // has nobody flying it, so it comes down (main loop: car.crashed)
-    player.drop(car.pos.x + rx * 1.8, car.pos.y + 0.6, car.pos.z + rz * 1.8, car.heading, car.vel.x, car.vel.z);
+    // has nobody flying it, so it comes down (main loop: car.crashed). Out of
+    // a jet it's the ejection seat: up and clear, slowed to a survivable
+    // speed, falling free until 800 m above the ground
+    if (autoland) endAutoland('Autopilot off');
+    const k = s.jet ? Math.min(1, 20 / Math.max(1, car.speed)) : 1;
+    if (s.jet) player.drop(car.pos.x, car.pos.y + 4, car.pos.z, car.heading, car.vel.x * k, car.vel.z * k, 800);
+    else player.drop(car.pos.x + rx * 1.8, car.pos.y + 0.6, car.pos.z + rz * 1.8, car.heading, car.vel.x, car.vel.z);
     onFoot = true;
     player.active = true;
     car.engineOn = false;
     if (camMode === COCKPIT) camMode = 0;
     wasCockpit = null;
-    hud.message(car.altitude > 3 ? 'GERONIMO!' : 'Out you hop', 2);
+    hud.message(s.jet ? 'EJECT! EJECT!' : car.altitude > 3 ? 'GERONIMO!' : 'Out you hop', 2);
     lockMouse();
     return;
   }
@@ -467,6 +479,85 @@ function openShop() {
     if (!player.inv.owned.size && !player.inv.ammo.grenades) hud.message('Unarmed. Bold.', 2);
   };
   shop.show(nearShop, player.inv);
+}
+
+// ---- the jet: autoland (L) and its camera ----
+// L in the air: the jet flies itself to the nearest airport and lands - a real
+// approach (flights.js planLanding), not a teleport. L again hands it back.
+let autoland = null, supersonic = false;
+function toggleAutoland() {
+  if (autoland) { endAutoland('Autopilot off - you have control'); return; }
+  if (car.onGround) { hud.message('Autoland lands you - take off first', 1.8); return; }
+  if (car.health <= 0) return;
+  const B = nearestAirport(world, car.pos.x, car.pos.z, 50);
+  if (!B) { hud.message('No airport within 40 km', 2); return; }
+  const plan = planLanding(world, { x: car.pos.x, y: car.pos.y, z: car.pos.z, h: car.heading, v: Math.max(car.v, 80) }, B);
+  autoland = new Flight(world, { plan, site: B, country: world.countryAt(B.cx, B.cz) }, 0);
+  autoland.t = 0; autoland.sample(0);
+  autoland.blend = 1; autoland.from = [car.pitch, car.roll];      // the jet's own attitude, eased into the plan's over a second
+  car.autopilot = true;
+  hud.message(`Autoland: ${B.name}, ${Math.round(Math.hypot(B.cx - car.pos.x, B.cz - car.pos.z) / 1000)} km · L to take back control`, 3);
+}
+function stepAutoland(dt) {
+  const f = autoland, ph = f.update(dt), o = f.pose;
+  if (ph === 'final approach') hud.message('Established on the final approach', 2);
+  if (ph === 'landing') hud.message('Touchdown', 1.5);
+  f.blend = Math.max(0, f.blend - dt);
+  car.pos.set(o.x, o.y, o.z);
+  car.heading = o.h;
+  car.pitch = -o.pitch + (f.from[0] + o.pitch) * f.blend;
+  car.roll = o.bank + (f.from[1] - o.bank) * f.blend;
+  car.v = o.v; car.gamma = o.pitch - (o.air ? 0.05 : 0); car.bank = o.bank;
+  car.vel.set(Math.sin(o.h) * o.v, 0, Math.cos(o.h) * o.v); car.vy = 0;
+  car.onGround = !o.air;
+  car.throttle = o.air ? 0.25 : 0.05;
+  if (f.t >= f.plan.total) endAutoland(`Landed at ${f.dest.site.name} - stop here to refuel`);
+}
+function endAutoland(msg) {
+  const f = autoland;
+  autoland = null;
+  car.autopilot = false;
+  if (f && f.t >= f.plan.total) { car.v = 0; car.vel.set(0, 0, 0); car.onGround = true; car.gamma = 0; car.bank = 0; car.throttle = 0; }
+  hud.message(msg, 2.5);
+}
+// Behind the jet along its flight path, rolled a little with it, so a dive
+// looks like a dive and a turn like a turn. TRAP: the OFFSET is smoothed, not
+// the position - at 400 m/s a lagging camera would fall hundreds of metres behind
+const _jOff = new THREE.Vector3(), _jWant = new THREE.Vector3(), _jF = new THREE.Vector3(), _jU = new THREE.Vector3();
+function jetCamera(dt) {
+  const cockpit = camMode === COCKPIT;
+  if (wasCockpit !== 'jet' + cockpit) {
+    wasCockpit = 'jet' + cockpit;
+    car.setCockpit(false);
+    car.exterior.visible = !cockpit;
+    camera.fov = cockpit ? 75 : 70; camera.near = 0.5;
+    camera.updateProjectionMatrix();
+    _jOff.set(0, 0, 0);
+  }
+  const h = car.heading, g = -car.pitch, r = car.roll;
+  _jF.set(Math.sin(h) * Math.cos(g), Math.sin(g), Math.cos(h) * Math.cos(g));
+  // up: the jet's up, rolled (the left side is (cos h, 0, -sin h); a positive roll lifts it)
+  const u0x = -Math.sin(g) * Math.sin(h), u0y = Math.cos(g), u0z = -Math.sin(g) * Math.cos(h), cr = Math.cos(r), sr = Math.sin(r);
+  _jU.set(u0x * cr - Math.cos(h) * sr, u0y * cr, u0z * cr + Math.sin(h) * sr);
+  shake = Math.max(0, shake - dt * 0.6);
+  if (cockpit) {
+    camera.position.copy(car.pos).addScaledVector(_jF, 4.2).addScaledVector(_jU, 3.5);
+    camera.up.copy(_jU);
+    _look.copy(camera.position).addScaledVector(_jF, 100);
+    camera.lookAt(_look);
+    return;
+  }
+  const k = camMode === 1 ? 1.7 : camMode === 3 ? 3.2 : camMode === 2 ? 0.7 : 1;      // far, drone and close sit further back / nearer
+  _jWant.copy(_jF).multiplyScalar(-30 * k).addScaledVector(_jU, 7 * k);
+  if (_jOff.lengthSq() === 0) _jOff.copy(_jWant);
+  _jOff.lerp(_jWant, 1 - Math.exp(-dt * 4));
+  camera.position.copy(car.pos).add(_jOff);
+  const gy = world.height(camera.position.x, camera.position.z) + 1.5;
+  if (camera.position.y < gy) camera.position.y = gy;
+  if (shake > 0.002) { camera.position.x += (Math.random() - 0.5) * shake * 3; camera.position.y += (Math.random() - 0.5) * shake * 3; }
+  camera.up.set(0, 1, 0).lerp(_jU, 0.5).normalize();
+  _look.copy(car.pos).addScaledVector(_jF, 40).addScaledVector(_jU, 3);
+  camera.lookAt(_look);
 }
 
 // ---- flights: the departures door at the front of every airport terminal ----
@@ -801,6 +892,7 @@ function updateCamera(dt) {
   if (flights.flight) return flightCamera(dt);
   if (riding) return trainCamera(dt);
   if (onFoot) return footCamera(dt);
+  if (car.spec.jet) return jetCamera(dt);
   const cockpit = camMode === COCKPIT && !!car.spec.cockpit;
   if (cockpit !== wasCockpit) {
     wasCockpit = cockpit;
@@ -940,6 +1032,7 @@ function frame() {
     time += dt;
     readInput();
     if (!started) { input.throttle = 0; input.steer = 0; input.fire = false; }
+    if (autoland) stepAutoland(dt);
     car.update(dt, onFoot ? parked : input);
     if (riding) ride(dt);
     else if (flights.flight) fly(dt);
@@ -967,6 +1060,23 @@ function frame() {
       }
     }
 
+    // a jet refuels, rearms and is patched up at any airport, stopped
+    if (!onFoot && car.spec.jet && car.onGround && car.speed < 2 && car.health > 0 && !autoland) {
+      const st = world.siteAt(car.pos.x, car.pos.z);
+      if (st && st.type === 'airport' && (car.fuel < 100 || car.health < 100 || car.ammo < car.spec.ammo)) {
+        car.fuel = Math.min(100, car.fuel + 14 * dt);
+        car.health = Math.min(100, car.health + 5 * dt);
+        car.ammo = Math.min(car.spec.ammo, car.ammo + 100 * dt);
+        if (refuelMsgT <= 0) { hud.message('REFUELLING AND REARMING…', 0.6); refuelMsgT = 0.5; }
+      }
+    }
+    // through the sound barrier
+    if (!onFoot && car.spec.jet) {
+      const sup = car.v > 343;
+      if (sup && !supersonic) { hud.message('SONIC BOOM', 1.5); shake = Math.max(shake, 0.5); }
+      supersonic = sup;
+    }
+
     // on foot: ammo crates fill the pistol, repair kits patch you up, and
     // jerry cans stay where they are (too heavy to carry)
     if (riding || flights.flight) { /* nothing to pick up on a train or a plane */ }
@@ -989,7 +1099,8 @@ function frame() {
 
     if (started && !riding && !flights.flight) shoot(dt);
     // up in the air, the zombies are left behind (they'd only spawn and vanish under you)
-    if (!flights.flight || flights.flight.pose.agl < 300) zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
+    const highJet = !onFoot && car.spec.jet && car.altitude > 300;
+    if ((!flights.flight || flights.flight.pose.agl < 300) && !highJet) zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
     fx.waypoint = hud.selected;
     // grenades: blasts kill everything nearby - and hurt you if you're close
     // a helicopter with nobody flying it (or no fuel) hits the ground and goes up
@@ -1078,7 +1189,11 @@ function frame() {
   const here = started && !gameOver && !riding && !flights.flight ? compoundAt(focusPos().x, focusPos().z) : null;
   const plat = started && !gameOver ? platformNearby() : null;
   promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
+  const jetLine = started && !onFoot && car.spec.jet && !gameOver && car.health > 0;
+  if (jetLine) promptEl.classList.remove('hidden');
   if (flights.flight) promptEl.innerHTML = flights.prompt();
+  else if (jetLine && autoland) promptEl.innerHTML = `<b>AUTOLAND</b> ${autoland.dest.site.name} · ${autoland.phase} · <b>L</b> take back control`;
+  else if (jetLine) promptEl.innerHTML = `Throttle ${Math.round(car.throttle * 100)}% · Mach ${(car.v / 343).toFixed(2)} · ${Math.round(car.pos.y * 3.281).toLocaleString('en-GB')} ft · <b>L</b> autoland${car.onGround ? ' · pull up (Space) past 160 mph' : ''}`;
   else if (events.prompt) promptEl.innerHTML = events.prompt;   // a race or derby on, or one on offer here
   else if (riding) {
     const st = riding.st || trainAt(riding.line, time), L = riding.line;
@@ -1108,10 +1223,22 @@ function frame() {
   const at = flights.flight ? flights.flight.streamAt() : focus.pos;
   const tLoad = performance.now();
   const pending = at ? chunks.update(at.x, at.z, 5) : 0;
+  if (at) { holeX = at.x; holeZ = at.z; }
   // close-up building detail gets what loading left of ~7 ms (but anything
   // about to fade in is always built - see updateDetail)
   if (at) chunks.updateDetail(at.x, at.z, Math.max(0.5, 7 - (performance.now() - tLoad)));
   sky.setDeck(flights.flight ? flights.flight.plan.deckY : null);
+  // The higher you are, the further you see: the fog draws back with height
+  // (from the usual 475 m at 150 m up to 14 km by 2.1 km up) and the far view
+  // fills in the land beyond the loaded world
+  const near = viewDist() * 0.95;
+  const camH = camera.position.y - world.height(camera.position.x, camera.position.z);
+  const want = camH < 150 ? near : Math.min(FAR.fog, near + (camH - 150) * 7);
+  range = range ? range + (want - range) * Math.min(1, dt * 1.5) : near;
+  scene.fog.far = range;
+  scene.fog.near = range < near * 1.05 ? near * 0.3 : range * 0.35;
+  if (Math.abs(camera.far - (range + 300)) > 1) { camera.far = range + 300; camera.updateProjectionMatrix(); }
+  far.update(camera.position.x, camera.position.z, holeX, holeZ, range > near * 1.15);
   sky.update(dt, camera);
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
@@ -1174,7 +1301,7 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { animals, events, shows, flights,
+window.zrt = { animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland,
   // testing: fly from the airport nearest you to its destination i (on the house)
   fly: (i = 0) => {
     let A = null, bd = Infinity;
