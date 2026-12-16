@@ -17,7 +17,10 @@ import { clamp } from './noise.js';
 const G = 22;
 const RADIUS = 0.45;
 const WALK = 4.2, SPRINT = 7.6;      // m/s (a brisk walk, a flat-out run)
-const BODY = rgb(0x3ce8ff), HEAD = rgb(0xb8f6ff), GUN = rgb(0xffe23c);
+// jacket, face, trousers, boots, backpack, pistol: different colours break the
+// figure into parts, which reads far better than one colour all over
+const BODY = rgb(0x3ce8ff), HEAD = rgb(0xb8f6ff), TROUSERS = rgb(0x3d6bff), BOOT = rgb(0xa8a8bc),
+  PACK = rgb(0xff8a00), GUN = rgb(0xffe23c);
 
 export const PISTOL = {
   range: 80,          // metres
@@ -149,6 +152,21 @@ export class Player {
       const w = v.map(([a, , b]) => [a, y1, b]);
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; seg(v[i], v[j], c); seg(w[i], w[j], c); seg(v[i], w[i], c); }
     };
+    // A limb is a narrow square tube from a to b: four edges plus a square at
+    // each end. Single lines read as sticks close up; tubes read as arms/legs.
+    const limb = (a, b, r, c) => {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const L = Math.hypot(ux, uy, uz) || 1;
+      // a side vector at right angles to the limb (use x unless the limb runs along x)
+      let vx = 0, vy = uz / L, vz = -uy / L;
+      if (Math.abs(ux / L) > 0.9) { vx = -uz / L; vy = 0; vz = ux / L; }
+      const vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
+      const wx = (uy * vz - uz * vy) / L, wy = (uz * vx - ux * vz) / L, wz = (ux * vy - uy * vx) / L;
+      const ring = (p) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) =>
+        [p[0] + (vx * i + wx * j) * r, p[1] + (vy * i + wy * j) * r, p[2] + (vz * i + wz * j) * r]);
+      const A = ring(a), B = ring(b);
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; seg(A[i], A[j], c); seg(B[i], B[j], c); seg(A[i], B[i], c); }
+    };
     const moving = this.speed > 0.4 && this.onGround;
     const sw = moving ? Math.sin(this.phase) * (this.speed > WALK + 0.5 ? 0.7 : 0.45) : 0;
     const bob = moving ? Math.abs(Math.sin(this.phase)) * 0.05 : 0;
@@ -159,23 +177,34 @@ export class Player {
     const lo = [[-hw, hip, -td], [hw, hip, -td], [hw, hip, td], [-hw, hip, td]];
     const hi = [[-sw2, shY, -td], [sw2, shY, -td], [sw2, shY, td], [-sw2, shY, td]];
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; seg(lo[i], lo[j], BODY); seg(hi[i], hi[j], BODY); seg(lo[i], hi[i], BODY); }
+    // belt, and a jacket zip down the front
+    const by = hip + 0.06, bw = hw + (sw2 - hw) * 0.1;
+    seg([-bw, by, td], [bw, by, td], TROUSERS); seg([-bw, by, -td], [bw, by, -td], TROUSERS);
+    seg([0, hip + 0.06, td], [0, shY - 0.02, td], BODY);
+    // backpack: you mostly see the player from behind, and it reads well from there
+    box(-0.17, hip + 0.14, -td - 0.17, 0.17, shY - 0.05, -td, PACK);
+    seg([-0.17, hip + 0.32, -td - 0.17], [0.17, hip + 0.32, -td - 0.17], PACK);   // flap
     seg([0, shY, 0], [0, shY + 0.07, 0.01], HEAD);                            // neck
     box(-0.11, shY + 0.07, -0.1, 0.11, shY + 0.33, 0.13, HEAD);              // head
-    // legs: two segments each, swinging
-    for (const [lx, s] of [[-0.12, sw], [0.12, -sw]]) {
+    seg([-0.07, shY + 0.22, 0.13], [0.07, shY + 0.22, 0.13], HEAD);         // eyes / visor line
+    // legs: thigh and shin tubes, swinging, with boots pointing forward
+    for (const [lx, s] of [[-0.1, sw], [0.1, -sw]]) {
       const ky = hip - 0.48 * Math.cos(s), kz = 0.48 * Math.sin(s);
-      const fy = Math.max(0, ky - 0.47), fzz = kz + (s > 0 ? -0.05 : 0.05);
-      seg([lx, hip, 0], [lx, ky, kz], BODY);
-      seg([lx, ky, kz], [lx, fy, fzz], BODY);
+      const fy = Math.max(0.09, ky - 0.42), fzz = kz + (s > 0 ? -0.05 : 0.05);
+      limb([lx, hip, 0], [lx, ky, kz], 0.075, TROUSERS);
+      limb([lx, ky, kz], [lx, fy, fzz], 0.06, TROUSERS);
+      box(lx - 0.065, fy - 0.09, fzz - 0.08, lx + 0.065, fy, fzz + 0.2, BOOT);
     }
     // arms out in front, gun at chest height, tilted with the aim
     const reach = 0.6 - this.recoil * 0.12, gy = hip + 0.46 + Math.sin(this.pitch) * 0.45 + this.recoil * 0.06;
     const hand = [-0.04, gy, reach];
-    // arms from the shoulders, with an elbow so they don't look like sticks
-    seg([0.26, shY - 0.02, 0], [0.2, gy - 0.12, reach * 0.45], BODY);
-    seg([0.2, gy - 0.12, reach * 0.45], hand, BODY);
-    seg([-0.26, shY - 0.02, 0], [-0.24, gy - 0.12, reach * 0.45], BODY);
-    seg([-0.24, gy - 0.12, reach * 0.45], hand, BODY);
+    // upper arm + forearm tubes from the shoulders, elbows bent, hands on the grip
+    const eR = [0.21, gy - 0.12, reach * 0.42], eL = [-0.25, gy - 0.12, reach * 0.42];
+    limb([0.24, shY - 0.04, 0], eR, 0.055, BODY);
+    limb(eR, [0.02, gy - 0.03, reach - 0.03], 0.045, BODY);
+    limb([-0.24, shY - 0.04, 0], eL, 0.055, BODY);
+    limb(eL, [-0.1, gy - 0.03, reach - 0.03], 0.045, BODY);
+    box(-0.11, gy - 0.07, reach - 0.08, 0.03, gy + 0.03, reach + 0.02, HEAD);    // hands
     // pistol: barrel, grip and a trigger guard
     const gz = reach + 0.02, up = Math.sin(this.pitch) * 0.22;
     seg([-0.04, gy + 0.06, gz - 0.04], [-0.04, gy + 0.06 + up, gz + 0.22], GUN);
