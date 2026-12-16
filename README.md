@@ -34,6 +34,8 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **Land on a skyscraper**, then base-jump off it | **Stay up too long** and the dragon comes for you |
 | ![A walled compound, its turrets firing at zombies outside](docs/images/compound.png) | ![A compound's job board](docs/images/job-board.png) |
 | **Compounds**: survivors behind walls, turrets on the corners | **Jobs**: food runs and passengers, paid by the crate or the head |
+| ![A high-speed train on the viaduct over the highway](docs/images/train-viaduct.png) | ![Riding the train at 117 mph](docs/images/train-ride.png) |
+| **Railways** run on viaducts above the highways between cities | **Ride the train** at up to 157 mph |
 
 ![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
@@ -80,6 +82,12 @@ Press **M** inside a compound for its **job board**, three jobs at a time:
 | Rescue | collect a group from another compound and bring them here | by the head and the distance |
 
 What you can carry depends on the vehicle: a lorry takes 12 crates or 12 people, a van 8 crates but only 2 seats, a hatchback 3 crates or 4 people, a motorbike one person, a tank nothing. Families stay together, so you need a seat for everyone. Each step happens when you stop in the right place in a vehicle; the beacon and a line under the place name show where to go. Wreck the vehicle with them aboard and the job fails, and you can't swap into a vehicle your load won't fit in.
+
+## Railways
+
+High-speed lines join each city to the next one along the same highway (up to 6.4 km), on a viaduct 8 m above the road - pale blue dashes on the minimap. The highway has already dealt with the terrain, so the line simply follows it: smoothed over hills, never steeper than 4%, and held level through the stations, so cities at different heights are joined by a gentle climb. Pillars stand in the central reservation, clear of every side street.
+
+Each end has a station over the highway, 200 m out from the city's junction, with a lift tower down to the pavement. Walk to the lift door: when the train's in, **E** boards it (the prompt counts down until it is). Your vehicle stays where you left it. The train runs to a timetable - up to 157 mph, 20 seconds at each end - with a camera riding alongside; press **E** at a stop to get off at the bottom of that station's lift.
 
 ## Gun shops and weapons
 
@@ -131,6 +139,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | On foot: Q, mouse wheel, 1-5 | switch weapon (in the car 1-3 still set the quality) |
 | E at a red GUNS door | go into the gun shop |
 | M | inside a compound: its job board (elsewhere: what your job needs next) |
+| E at a station's lift door | board the train (when it's in); on the train, E at a stop gets off |
 | C | camera: chase / far / close / drone / cockpit (the cockpit is the car's only) |
 | V | jump straight to / from the cockpit view |
 | Tab / Shift+Tab | pick a destination from NEARBY (or click it) |
@@ -161,6 +170,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/dragon.js` | the dragon: when it comes, how it chases and breathes fire, being shot down, its wireframe |
 | `src/compounds.js` | walled compounds and food depots (built into chunks) and the compounds' turrets |
 | `src/missions.js` | the job board and the jobs: food runs, passengers, rescues |
+| `src/rail.js` | railways: the network, the viaduct's height profile, stations, trains and their timetable |
 | `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
 | `src/weapons.js` | the five weapons: stats, prices, ammo, wireframe models; thrown grenades |
 | `src/shop.js` | the gun shop page and its turntable renderer |
