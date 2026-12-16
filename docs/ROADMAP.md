@@ -34,6 +34,8 @@ _Last updated: 2026-12-16_
 - **The sat-nav arrow** in the cockpit is drawn in the car's local frame. It's correct, but check it feels right while turning.
 
 ## Ideas: next steps (agreed or likely)
+- **Player figure polish** (noticed in screenshots, 16 Dec): an 8-sided head instead of a box; a forward lean and arm pump when running; a slumped dead pose instead of tipping flat; check the figure against the night sky. A level crosshair passes just over zombie heads at range (the camera is 2.05 m up) - fine with mouse aim, worth a look.
+- **More neon signs:** the stroke font in `buildings.js` only has G, U, N and S.
 - **Other vehicles, all stealable (agreed 16 Dec):** `Car` becomes a `Vehicle` with a spec (size, model, engine, grip, weight, armour, weapon). Placed by rules: motorbikes in towns, vans and trucks at petrol stations and car parks, buggies in the desert, armoured vehicles or a tank at military bases. "Your vehicle" is whichever you last got out of.
 - **Car upgrades in shops:** turret ammo, armour, a better turret (garages rather than gun shops?).
 - **On foot loose ends:** you can't enter buildings (they're solid).
