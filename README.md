@@ -34,8 +34,8 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **Land on a skyscraper**, then base-jump off it | **Stay up too long** and the dragon comes for you |
 | ![A walled compound, its turrets firing at zombies outside](docs/images/compound.png) | ![A compound's job board](docs/images/job-board.png) |
 | **Compounds**: survivors behind walls, turrets on the corners | **Jobs**: food runs and passengers, paid by the crate or the head |
-| ![A high-speed train on the viaduct over the highway](docs/images/train-viaduct.png) | ![Riding the train at 117 mph](docs/images/train-ride.png) |
-| **Railways** run on viaducts above the highways between cities | **Ride the train** at up to 157 mph |
+| ![A high-speed train on its viaduct beside the highway](docs/images/train-viaduct.png) | ![Riding the train at 117 mph](docs/images/train-ride.png) |
+| **Railways** run on viaducts beside the highways between cities | **Ride the train** at up to 157 mph |
 
 ![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
@@ -85,9 +85,9 @@ What you can carry depends on the vehicle: a lorry takes 12 crates or 12 people,
 
 ## Railways
 
-High-speed lines join each city to the next one along the same highway (up to 6.4 km), on a viaduct 8 m above the road - pale blue dashes on the minimap. The highway has already dealt with the terrain, so the line simply follows it: smoothed over hills, never steeper than 4%, and held level through the stations, so cities at different heights are joined by a gentle climb. Pillars stand in the central reservation, clear of every side street.
+High-speed lines join each city to the next one along the same highway (up to 6.4 km), on a viaduct beside the road - 14 m to the west or north of it, 8 m up, so side streets pass underneath and the train races along next to you. Pale blue dashes on the minimap. The highway has already dealt with the terrain, so the line simply follows it: smoothed over hills, never steeper than 4%, and held level through the stations, so cities at different heights are joined by a gentle climb. Town blocks on the railway's side are set back so nothing stands under it, and pillars stand between side streets, never in them. Trains are solid.
 
-Each end has a station over the highway, 200 m out from the city's junction, with a lift tower down to the pavement. Walk to the lift door: when the train's in, **E** boards it (the prompt counts down until it is). Your vehicle stays where you left it. The train runs to a timetable - up to 157 mph, 20 seconds at each end - with a camera riding alongside; press **E** at a stop to get off at the bottom of that station's lift.
+Each end has a station beside the highway, 200 m out from the city's junction, with a lift tower straight down to the pavement. Walk to the lift door: when the train's in, **E** boards it (the prompt counts down until it is). Your vehicle stays where you left it. The train runs to a timetable - up to 157 mph, 20 seconds at each end - with a camera riding alongside; press **E** at a stop to get off at the bottom of that station's lift.
 
 ## Gun shops and weapons
 

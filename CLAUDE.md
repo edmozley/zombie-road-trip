@@ -15,7 +15,7 @@ WAMP serves the folder at http://localhost/zombie-road-trip/. ES modules need a 
 It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics, because other people will play it. Every feature has to respect this:
 
 - **One merged geometry per chunk.** Each chunk is 100m square, with up to 3 draw calls: faces, decals and lines. Never add per-object meshes.
-- **One dynamic buffer for everything that moves.** All zombies go in one dynamic line buffer (`zombies.js`). Tracers, pickups, spinners and the beacon go in another (`fx.js`).
+- **One dynamic buffer for everything that moves.** All zombies go in one dynamic line buffer (`zombies.js`). Tracers, pickups, spinners, the beacon, the player, the dragon, turrets and trains go in another (`fx.js`), plus one dynamic face buffer (`fx.tri` / `fx.quad`) for moving things that must look solid (trains).
 - **Budgeted streaming.** Chunk generation takes about 5-6ms per chunk and streams within a per-frame time budget (`ChunkManager.update`). Keep it under ~8ms per chunk.
 - **The world is deterministic.** Everything is a pure function of `(seed, x, z)`. Use `rand2`, `hash32` and `mulberry32` from `noise.js`; never `Math.random()` in world generation. `Math.random` is fine for zombies and effects.
 
@@ -38,7 +38,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `zombies.js` | Spawning, AI and the batched rendering |
 | `compounds.js` | Walled compounds and food depots (geometry, in a local frame that turns to face the gate's street) and the compounds' `Turrets` (FX buffer, only near you). Where they go: `world.placeForBlock` |
 | `missions.js` | The job board (M in a compound) and jobs: food runs, passengers, rescues; cargo and seats come from `SPECS` |
-| `rail.js` | Railways: lines between cities along highways (`railLine`), the deck height profile per line (`railY`: clearance, 4% slopes, level stations), viaduct/stations geometry (`buildRail`), trains to a timetable (`trainAt`, `drawTrain`) |
+| `rail.js` | Railways: lines between cities along highways (`railLine`), the track 14 m beside the road (`trackPos`), town blocks set back for it (`railClearance`), the deck height profile per line (`railY`: clearance, 4% slopes, level stations), viaduct/stations geometry (`buildRail`), trains to a timetable (`trainAt`, `drawTrain`, solid via FX faces) |
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |
