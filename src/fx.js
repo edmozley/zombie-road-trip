@@ -1,0 +1,226 @@
+// Dynamic stuff that changes every frame: pickups, bullet tracers, the
+// auto-aim target marker, "spinners" (wind turbine rotors, radar dishes,
+// cooling-tower steam) and the navigation beacon. Everything is rewritten
+// into ONE dynamic line buffer each frame, so it all costs one draw call.
+// Pickups and spinners arrive/leave with chunk streaming (addChunk/removeChunk).
+import * as THREE from 'three';
+import { rgb } from './geo.js';
+
+const COL = {
+  ammo: rgb(0xffe23c), fuel: rgb(0xff7a1a), repair: rgb(0x3cff7a),
+  tracer: rgb(0xfff2a0), flash: rgb(0xffffff), target: rgb(0xff3b3b),
+  blade: rgb(0xf0f0ff), radar: rgb(0xc0c0d8), steam: rgb(0xe8eeff),
+};
+const MAXV = 20000;
+const POI_HEX = {
+  city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
+  spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff',
+};
+const RESPAWN_MS = 120000;
+
+export class FX {
+  constructor(scene, world) {
+    this.world = world;
+    this.pos = new Float32Array(MAXV * 3);
+    this.col = new Float32Array(MAXV * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true }));
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+    this.tracers = [];
+    this.pickups = new Map();       // id -> pickup
+    this.collected = new Map();     // id -> time collected
+    this.spinners = new Map();      // chunk -> moving machinery in it
+    this.v = 0;
+  }
+
+  // ---- pickups + moving machinery follow chunk streaming ----
+  addChunk(ch) {
+    for (const p of ch.pickups) {
+      const t = this.collected.get(p.id);
+      if (t && performance.now() - t < RESPAWN_MS) continue;
+      this.pickups.set(p.id, { ...p, y: this.world.height(p.x, p.z) });
+    }
+    if (ch.spinners && ch.spinners.length) this.spinners.set(ch, ch.spinners);
+  }
+  removeChunk(ch) {
+    for (const p of ch.pickups) this.pickups.delete(p.id);
+    this.spinners.delete(ch);
+  }
+
+  // Wind turbine rotors, radar dishes and cooling-tower steam
+  drawSpinners(time, car, cut) {
+    for (const list of this.spinners.values()) {
+      for (const sp of list) {
+        const dx = sp.x - car.pos.x, dz = sp.z - car.pos.z;
+        if (dx * dx + dz * dz > cut) continue;
+        if (sp.kind === 'rotor') {
+          // rotor plane is y-z (the turbine faces into the westerly wind)
+          const a0 = time * sp.speed;
+          for (let k = 0; k < 3; k++) {
+            const a = a0 + k * (Math.PI * 2 / 3);
+            const uy = Math.cos(a), uz = Math.sin(a);         // blade direction
+            const wy = -uz, wz = uy;                           // blade width direction
+            const tipY = sp.y + uy * sp.r, tipZ = sp.z + uz * sp.r;
+            const ry = sp.y + uy * 2, rz = sp.z + uz * 2;
+            this.seg(sp.x, ry + wy * 0.9, rz + wz * 0.9, sp.x, tipY, tipZ, COL.blade);
+            this.seg(sp.x, ry - wy * 0.5, rz - wz * 0.5, sp.x, tipY, tipZ, COL.blade);
+            this.seg(sp.x, sp.y, sp.z, sp.x, ry + wy * 0.9, rz + wz * 0.9, COL.blade);
+          }
+        } else if (sp.kind === 'radar') {
+          const a = time * 1.6, fx = Math.cos(a), fz = Math.sin(a), sx = -fz, sz = fx;
+          let prevT = null, prevB = null;
+          for (let i = 0; i <= 8; i++) {
+            const t = i / 4 - 1;                               // -1..1 across the dish
+            const bx = sp.x + sx * t * sp.r + fx * t * t * 1.4, bz = sp.z + sz * t * sp.r + fz * t * t * 1.4;
+            const top = [bx, sp.y + 1.4, bz], bot = [bx, sp.y - 0.4, bz];
+            if (prevT) { this.seg(...prevT, ...top, COL.radar); this.seg(...prevB, ...bot, COL.radar); }
+            if (i % 4 === 0) this.seg(...top, ...bot, COL.radar);
+            prevT = top; prevB = bot;
+          }
+          this.seg(sp.x, sp.y + 0.5, sp.z, sp.x + fx * 3, sp.y + 0.5, sp.z + fz * 3, COL.radar);
+          this.seg(sp.x, sp.y - 1, sp.z, sp.x, sp.y + 0.5, sp.z, COL.radar);
+        } else if (sp.kind === 'steam') {
+          // puffs rise, spread and drift downwind (+x), fading as they go
+          for (let k = 0; k < 6; k++) {
+            const ph = (time * 0.12 + k / 6) % 1;
+            const h = ph * 50, rr = sp.r * (0.85 + ph * 1.3), drift = ph * ph * 30;
+            const fade = (1 - ph) * 0.8;
+            const c = [COL.steam[0] * fade, COL.steam[1] * fade, COL.steam[2] * fade];
+            let prev = null, first = null;
+            for (let i = 0; i <= 12; i++) {
+              const t = (i / 12) * Math.PI * 2;
+              const wob = 1 + Math.sin(t * 3 + k * 2 + time) * 0.12;
+              const p = [sp.x + drift + Math.cos(t) * rr * wob, sp.y + h + Math.sin(t * 2 + k) * 1.5, sp.z + Math.sin(t) * rr * wob];
+              if (prev) this.seg(...prev, ...p, c);
+              else first = p;
+              prev = p;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // returns list of collected pickups
+  collect(car) {
+    const got = [];
+    for (const [id, p] of this.pickups) {
+      if (Math.hypot(p.x - car.pos.x, p.z - car.pos.z) < 3 && Math.abs(p.y - car.pos.y) < 3) {
+        this.pickups.delete(id);
+        this.collected.set(id, performance.now());
+        got.push(p);
+      }
+    }
+    return got;
+  }
+
+  tracer(a, b) {
+    this.tracers.push({ a: a.clone(), b: b.clone(), life: 0.07 });
+  }
+
+  // ---- drawing helpers ----
+  seg(ax, ay, az, bx, by, bz, c) {
+    if (this.v + 2 > MAXV) return;
+    const P = this.pos, C = this.col;
+    let i = this.v * 3;
+    P[i] = ax; P[i + 1] = ay; P[i + 2] = az; C[i] = c[0]; C[i + 1] = c[1]; C[i + 2] = c[2];
+    i += 3;
+    P[i] = bx; P[i + 1] = by; P[i + 2] = bz; C[i] = c[0]; C[i + 1] = c[1]; C[i + 2] = c[2];
+    this.v += 2;
+  }
+
+  spinBox(x, y, z, s, h, rot, c) {
+    const pts = [];
+    for (let i = 0; i < 4; i++) {
+      const a = rot + i * Math.PI / 2 + Math.PI / 4;
+      pts.push([x + Math.cos(a) * s, z + Math.sin(a) * s]);
+    }
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % 4];
+      this.seg(ax, y, az, bx, y, bz, c);
+      this.seg(ax, y + h, az, bx, y + h, bz, c);
+      this.seg(ax, y, az, ax, y + h, az, c);
+    }
+    return pts;
+  }
+
+  update(dt, time, car, target, viewDist) {
+    this.v = 0;
+    const cut = viewDist * viewDist;
+    // pickups: spinning crates with a beacon
+    for (const p of this.pickups.values()) {
+      const dx = p.x - car.pos.x, dz = p.z - car.pos.z;
+      if (dx * dx + dz * dz > cut) continue;
+      const c = COL[p.type];
+      const y = p.y + 0.6 + Math.sin(time * 3 + p.x) * 0.2;
+      const pts = this.spinBox(p.x, y, p.z, 0.8, 1.1, time * 1.5, c);
+      if (p.type === 'repair') {
+        this.seg(pts[0][0], y + 0.55, pts[0][1], pts[2][0], y + 0.55, pts[2][1], c);
+        this.seg(pts[1][0], y + 0.55, pts[1][1], pts[3][0], y + 0.55, pts[3][1], c);
+      } else if (p.type === 'ammo') {
+        this.seg(pts[0][0], y, pts[0][1], pts[2][0], y + 1.1, pts[2][1], c);
+        this.seg(pts[1][0], y, pts[1][1], pts[3][0], y + 1.1, pts[3][1], c);
+      } else {
+        this.seg(pts[0][0], y + 1.1, pts[0][1], p.x, y + 1.6, p.z, c);
+        this.seg(pts[1][0], y + 1.1, pts[1][1], p.x, y + 1.6, p.z, c);
+      }
+      const beacon = 6 + Math.sin(time * 4) * 1;
+      this.seg(p.x, y + 1.6, p.z, p.x, y + 1.6 + beacon, p.z, c);
+    }
+    this.drawSpinners(time, car, cut);
+    // navigation beacon: a tall pillar of light with rings rising up it
+    const wp = this.waypoint;
+    if (wp) {
+      const dx = wp.x - car.pos.x, dz = wp.z - car.pos.z;
+      if (dx * dx + dz * dz < cut) {
+        const c = rgb(parseInt(POI_HEX[wp.kind] || 'ffffff', 16));
+        const y = this.world.height(wp.x, wp.z);
+        this.seg(wp.x, y, wp.z, wp.x, y + 90, wp.z, c);
+        for (let k = 0; k < 3; k++) {
+          const ph = (time * 0.5 + k / 3) % 1, ry = y + ph * 60, rr = 6 - ph * 4;
+          const fade = [c[0] * (1 - ph), c[1] * (1 - ph), c[2] * (1 - ph)];
+          for (let i = 0; i < 12; i++) {
+            const a0 = i / 12 * Math.PI * 2, a1 = (i + 1) / 12 * Math.PI * 2;
+            this.seg(wp.x + Math.cos(a0) * rr, ry, wp.z + Math.sin(a0) * rr, wp.x + Math.cos(a1) * rr, ry, wp.z + Math.sin(a1) * rr, fade);
+          }
+        }
+      }
+    }
+    // tracers
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const t = this.tracers[i];
+      t.life -= dt;
+      if (t.life <= 0) { this.tracers.splice(i, 1); continue; }
+      this.seg(t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, COL.tracer);
+      // little impact star
+      const s = 0.5;
+      this.seg(t.b.x - s, t.b.y, t.b.z, t.b.x + s, t.b.y, t.b.z, COL.flash);
+      this.seg(t.b.x, t.b.y - s, t.b.z, t.b.x, t.b.y + s, t.b.z, COL.flash);
+    }
+    // target brackets around the auto-aim target
+    if (target) {
+      const x = target.x, y = target.y, z = target.z;
+      const r = 0.9, top = 2.1;
+      const fx = car.pos.x - x, fz = car.pos.z - z;
+      const L = Math.hypot(fx, fz) || 1;
+      const sx = -fz / L * r, sz = fx / L * r;   // sideways relative to viewer
+      const k = 0.35, c = COL.target;
+      for (const sgn of [-1, 1]) {
+        const ex = x + sx * sgn, ez = z + sz * sgn;
+        this.seg(ex, y - 0.1, ez, ex, y + top, ez, c);
+        this.seg(ex, y - 0.1, ez, ex - sx * sgn * k, y - 0.1, ez - sz * sgn * k, c);
+        this.seg(ex, y + top, ez, ex - sx * sgn * k, y + top, ez - sz * sgn * k, c);
+      }
+    }
+    const g = this.mesh.geometry;
+    g.setDrawRange(0, this.v);
+    for (const a of [g.attributes.position, g.attributes.color]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, Math.max(3, this.v * 3));
+      a.needsUpdate = true;
+    }
+  }
+}

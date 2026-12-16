@@ -1,0 +1,45 @@
+# Roadmap and status
+
+_Last updated: 2026-12-15_
+
+## Done (in build order)
+1. A prototype that tested performance: chunk streaming, the car, zombies, shooting, pickups, petrol stations, HUD and minimap
+2. Zoning by density and the building-height formula
+3. Six skyscraper styles, rooftops, balconies and fins, shop fronts, street furniture, abandoned cars
+4. The gradient sky with dusk/day/night modes and wireframe clouds
+5. Procedural ground textures (grass, sand, rock, snow), desert and highland boulders
+6. Windows and doors by rules, including lit windows
+7. Terrain lines clipped at the road edge, with a crisp texture edge too
+8. Pavement paving in four styles
+9. Rounded junction kerbs
+10. Rivers and bridges (beam, arch, truss), with the river rules
+11. Front doors centred on the road side (odd bay counts) and buildings snapped to the street
+12. Industrial sites: airport, spaceport, fortified military base, power station, solar farm, wind farm
+13. The NEARBY points-of-interest panel with waypoint navigation and a beacon
+14. The cockpit camera with working dials, steering wheel and sat-nav; the drone camera
+
+## Known issues and loose ends
+- **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
+- **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.
+- **Street lamps** have no colliders, so you drive through them. Trees, buildings, wrecks and site structures do collide.
+- **Zombie collision checks** only look at their own chunk, so zombies can pass through wrecks or props that poke over a chunk edge.
+- **Roads** are a straight grid. Curvy country roads, road bends and roundabouts are not done.
+- **No bridges for town streets:** suburb streets just dead-end at rivers.
+- **Startup hitch:** the first NEARBY scan plans sites for about 225 cells, a one-off cost of tens of milliseconds.
+- **Untested types:** solar and wind farms weren't checked visually in screenshots. Worth a look.
+- **Windows add a lot of lines** in dense cities. If FPS drops downtown, add a distance limit for windows.
+- **The sat-nav arrow** in the cockpit is drawn in the car's local frame. It's correct, but check it feels right while turning.
+
+## Ideas: next steps (agreed or likely)
+- **Sound:** engine pitch from speed, gunfire, zombie groans, splashes, radio static.
+- **Gamepad support:** the Gamepad API is easy to add to `readInput`.
+- **Curvy country roads** between towns, generated as a road graph instead of the grid; with bridges and junctions as now.
+- **Zombie variety:** crawlers, brutes that can flip the car, zombies on rooftops that drop down, hordes migrating along roads.
+- **Day/night cycle,** with headlights (a cone of brighter lines) and lit windows switching on at dusk.
+- **Weather:** rain streaks, fog banks, dust storms in the desert.
+- **Missions and progression:** fuel runs, rescuing survivors at sites, clearing military bases for weapon upgrades, saving progress in localStorage.
+- **Car upgrades:** armour plates, ram bars, better guns, more tank capacity. Different vehicles.
+- **Interior decor** for the cockpit: rear-view mirror showing behind, a speedometer readout.
+- **More site types:** docks and ports on big rivers, a prison, a hospital in town, a quarry or mine in the highlands, oil refinery, motorway service stations.
+- **More river features:** lakes, waterfalls in the highlands, ferries.
+- **Minimap zoom** (+/−) and a full-screen map (M).

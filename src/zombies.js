@@ -1,0 +1,234 @@
+// Zombie horde. All zombies are written into ONE dynamic line buffer each
+// frame, so 300+ zombies cost a single draw call.
+import * as THREE from 'three';
+import { rgb } from './geo.js';
+
+const SEGS = 30;                       // line segments per zombie
+const BODY = rgb(0xff2a2a), HEAD = rgb(0xff8a8a);
+
+export class Zombies {
+  constructor(world, chunks, scene, max = 300) {
+    this.world = world;
+    this.chunks = chunks;
+    this.list = [];
+    this.setMax(max, scene);
+    this.kills = 0;
+    this.noise = 0;          // gunfire attracts zombies from further away
+  }
+
+  setMax(max, scene = this.scene) {
+    this.max = max;
+    this.scene = scene;
+    if (this.mesh) { scene.remove(this.mesh); this.mesh.geometry.dispose(); }
+    const verts = max * SEGS * 2;
+    this.pos = new Float32Array(verts * 3);
+    this.col = new Float32Array(verts * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true }));
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+    if (this.list.length > max) this.list.length = max;
+  }
+
+  spawn(px, pz, viewDist) {
+    for (let tries = 0; tries < 6; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 70 + Math.random() * (viewDist * 0.85 - 70);
+      const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
+      const d = this.world.density(x, z);
+      // far more zombies in towns than in the wilds, and a garrison of them
+      // haunting the industrial sites
+      const site = this.world.siteAt(x, z);
+      const atSite = site && site.type !== 'wind' && this.world.siteOutside(site, x, z) === 0;
+      if (Math.random() > 0.15 + d * 1.6 + (atSite ? 0.5 : 0)) continue;
+      if (this.chunks.blocked(x, z) || this.world.wet(x, z, 2)) continue;
+      this.add(x, z, Math.random() * 6.28);
+      return;
+    }
+  }
+
+  add(x, z, yaw) {
+    const runner = Math.random() < 0.12;
+    const zb = {
+      x, z, y: this.world.height(x, z), yaw,
+      speed: runner ? 5 + Math.random() * 2 : 1 + Math.random() * 1.1,
+      runner, hp: runner ? 1 : 2, phase: Math.random() * 10,
+      state: 'wander', wanderT: 0,
+      vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, deadT: 0, flash: 0,
+    };
+    this.list.push(zb);
+    return zb;
+  }
+
+  // kill: knock back with a velocity (from bullet or car)
+  hit(z, dmg, kx, ky, kz) {
+    if (z.state === 'dead') return false;
+    z.hp -= dmg;
+    z.flash = 0.12;
+    if (z.hp <= 0) {
+      z.state = 'dead';
+      z.vx = kx; z.vy = ky; z.vz = kz;
+      z.spin = (Math.random() * 6 + 4) * (Math.random() < 0.5 ? -1 : 1);
+      z.deadT = 0;
+      this.kills++;
+      return true;
+    }
+    z.x += kx * 0.05; z.z += kz * 0.05;
+    return false;
+  }
+
+  update(dt, car, viewDist, time) {
+    const px = car.pos.x, pz = car.pos.z;
+    // keep the population topped up
+    const want = this.max;
+    let spawns = 0;
+    while (this.list.length < want && spawns++ < 6) this.spawn(px, pz, viewDist);
+    this.noise = Math.max(0, this.noise - dt);
+    const sense = this.noise > 0 ? 160 : 70;
+    const carSpeed = car.speed;
+    let attackers = 0;
+
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const z = this.list[i];
+      const dx = px - z.x, dz = pz - z.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > viewDist + 60) { this.list.splice(i, 1); continue; }
+      if (z.flash > 0) z.flash -= dt;
+
+      if (z.state === 'dead') {
+        z.deadT += dt;
+        const g = this.world.height(z.x, z.z);
+        if (z.y > g + 0.01 || z.vy > 0) {
+          z.vy -= 25 * dt;
+          z.x += z.vx * dt; z.y += z.vy * dt; z.z += z.vz * dt;
+          z.pitch += z.spin * dt;
+          if (z.y <= g) { z.y = g; z.vy = 0; z.vx *= 0.3; z.vz *= 0.3; z.pitch = -Math.PI / 2; z.spin = 0; }
+        } else {
+          z.y = g;
+          z.pitch += (-Math.PI / 2 - z.pitch) * Math.min(1, dt * 8);
+        }
+        if (z.deadT > 8) this.list.splice(i, 1);
+        continue;
+      }
+
+      // Hit by the car?
+      if (dist < 2.3 && Math.abs(car.pos.y - z.y) < 2.5) {
+        if (carSpeed > 5) {
+          const s = carSpeed;
+          this.hit(z, 99, car.vel.x * 1.1 + (Math.random() - 0.5) * 4, 5 + s * 0.35, car.vel.z * 1.1 + (Math.random() - 0.5) * 4);
+          car.vel.multiplyScalar(0.96);
+          car.health = Math.max(0, car.health - 0.6);
+          continue;
+        }
+        attackers++;
+      }
+
+      // AI
+      if (dist < sense) z.state = 'chase';
+      else if (z.state === 'chase' && dist > sense * 1.5) z.state = 'wander';
+      let tx, tz, spd;
+      if (z.state === 'chase') {
+        z.yaw = Math.atan2(dx, dz);
+        spd = dist < 1.6 ? 0 : z.speed;
+      } else {
+        z.wanderT -= dt;
+        if (z.wanderT <= 0) { z.yaw += (Math.random() - 0.5) * 2.5; z.wanderT = 2 + Math.random() * 4; }
+        spd = z.speed * 0.35;
+      }
+      tx = z.x + Math.sin(z.yaw) * spd * dt;
+      tz = z.z + Math.cos(z.yaw) * spd * dt;
+      if (!this.chunks.blocked(tx, tz)) { z.x = tx; z.z = tz; }
+      else if (!this.chunks.blocked(tx, z.z)) z.x = tx;
+      else if (!this.chunks.blocked(z.x, tz)) z.z = tz;
+      else z.yaw += 1.5;
+      z.phase += dt * spd * 2.2;
+      // height lookups are the expensive bit: far zombies update less often
+      if (dist < 120 || ((i + (time * 60 | 0)) & 3) === 0) z.y = this.world.height(z.x, z.z);
+    }
+    // Zombies clawing at a slow car hurt it
+    if (attackers > 0 && car.health > 0) car.health = Math.max(0, car.health - attackers * 6 * dt);
+    this.attackers = attackers;
+    this.draw(car, viewDist);
+  }
+
+  draw(car, viewDist) {
+    const P = this.pos, Cc = this.col;
+    let v = 0;
+    const cut = viewDist * viewDist;
+    for (const z of this.list) {
+      const dx = z.x - car.pos.x, dz = z.z - car.pos.z;
+      if (dx * dx + dz * dz > cut) continue;
+      const cy = Math.cos(z.yaw), sy = Math.sin(z.yaw);
+      const cp = Math.cos(z.pitch), sp = Math.sin(z.pitch);
+      const fade = z.state === 'dead' ? Math.max(0, 1 - Math.max(0, z.deadT - 5) / 3) : 1;
+      const lit = z.flash > 0 ? 1 : 0;
+      const bc = lit ? [1, 1, 1] : [BODY[0] * fade, BODY[1] * fade, BODY[2] * fade];
+      const hc = lit ? [1, 1, 1] : [HEAD[0] * fade, HEAD[1] * fade, HEAD[2] * fade];
+      const bob = z.state === 'dead' ? 0 : Math.abs(Math.sin(z.phase)) * 0.06;
+      const sway = Math.sin(z.phase * 0.5) * 0.08;
+      // local -> world: pitch about local x (pivot at feet), then yaw, then translate
+      const emit = (x, y, zz, c) => {
+        const y1 = y * cp - zz * sp, z1 = y * sp + zz * cp;
+        P[v * 3] = z.x + x * cy + z1 * sy;
+        P[v * 3 + 1] = z.y + y1;
+        P[v * 3 + 2] = z.z - x * sy + z1 * cy;
+        Cc[v * 3] = c[0]; Cc[v * 3 + 1] = c[1]; Cc[v * 3 + 2] = c[2];
+        v++;
+      };
+      const seg = (a, b, c) => { emit(a[0], a[1], a[2], c); emit(b[0], b[1], b[2], c); };
+      const box = (x0, y0, z0, x1, y1, z1, c) => {
+        seg([x0, y0, z0], [x1, y0, z0], c); seg([x1, y0, z0], [x1, y0, z1], c);
+        seg([x1, y0, z1], [x0, y0, z1], c); seg([x0, y0, z1], [x0, y0, z0], c);
+        seg([x0, y1, z0], [x1, y1, z0], c); seg([x1, y1, z0], [x1, y1, z1], c);
+        seg([x1, y1, z1], [x0, y1, z1], c); seg([x0, y1, z1], [x0, y1, z0], c);
+        seg([x0, y0, z0], [x0, y1, z0], c); seg([x1, y0, z0], [x1, y1, z0], c);
+        seg([x1, y0, z1], [x1, y1, z1], c); seg([x0, y0, z1], [x0, y1, z1], c);
+      };
+      const hip = 0.95 + bob;
+      const lean = z.runner ? 0.18 : 0.08;
+      // torso (leaning forward a little)
+      box(-0.24 + sway, hip, -0.12 + lean * 0.3, 0.24 + sway, hip + 0.55, 0.12 + lean, bc);
+      // head
+      box(-0.13 + sway, hip + 0.6, -0.1 + lean, 0.13 + sway, hip + 0.86, 0.16 + lean, hc);
+      // arms reaching forward
+      const ar = Math.sin(z.phase * 0.7) * 0.08;
+      seg([-0.27 + sway, hip + 0.5, lean], [-0.25, hip + 0.42 + ar, 0.65 + lean], bc);
+      seg([0.27 + sway, hip + 0.5, lean], [0.25, hip + 0.42 - ar, 0.65 + lean], bc);
+      // legs (two segments each, swinging)
+      const sw = Math.sin(z.phase) * (z.runner ? 0.6 : 0.4);
+      for (const [sx, s] of [[-0.13, sw], [0.13, -sw]]) {
+        const kx = sx, ky = hip - 0.48 * Math.cos(s), kz = 0.48 * Math.sin(s);
+        const fy = ky - 0.47 * Math.cos(Math.max(s, 0) * 0.3), fz = kz - 0.1;
+        seg([sx, hip, 0], [kx, ky, kz], bc);
+        seg([kx, ky, kz], [kx, Math.max(0, fy), fz], bc);
+      }
+    }
+    // clear the remainder (cheap: just shrink the draw range)
+    const g = this.mesh.geometry;
+    g.setDrawRange(0, v);
+    for (const a of [g.attributes.position, g.attributes.color]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, Math.max(3, v * 3));   // only upload what's used
+      a.needsUpdate = true;
+    }
+  }
+
+  // Best target in front of the car for auto-aim
+  findTarget(car, range = 110, cone = 0.6) {
+    const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+    let best = null, bestScore = Infinity;
+    for (const z of this.list) {
+      if (z.state === 'dead') continue;
+      const dx = z.x - car.pos.x, dz = z.z - car.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > range || d < 1) continue;
+      const cos = (dx * fx + dz * fz) / d;
+      if (cos < Math.cos(cone)) continue;
+      const score = d * (2 - cos);
+      if (score < bestScore) { bestScore = score; best = z; }
+    }
+    return best;
+  }
+}

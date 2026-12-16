@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zombie Road Trip</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud">
+    <div id="top-left">
+      <div id="fps">-- FPS</div>
+      <div id="debug"></div>
+    </div>
+    <div id="place"></div>
+    <canvas id="minimap" width="180" height="180"></canvas>
+    <div id="waypoint" class="hidden"></div>
+    <div id="poi">
+      <div class="poi-title">NEARBY <span>TAB to select</span></div>
+      <div id="poi-list"></div>
+    </div>
+    <div id="dash">
+      <div class="speed"><span id="speed">0</span><small>MPH</small></div>
+      <div class="bars">
+        <label>PETROL</label><div class="bar"><div id="fuel-bar"></div></div>
+        <label>ARMOUR</label><div class="bar"><div id="health-bar"></div></div>
+      </div>
+      <div class="counts">
+        <div><label>AMMO</label><span id="ammo">0</span></div>
+        <div><label>KILLS</label><span id="kills">0</span></div>
+      </div>
+    </div>
+    <div id="msg"></div>
+    <div id="help" class="hidden">
+      <b>W / S</b> accelerate / brake &amp; reverse<br>
+      <b>A / D</b> steer &nbsp; <b>Space</b> handbrake<br>
+      <b>Mouse / F</b> fire (auto-aims ahead)<br>
+      <b>C</b> camera &nbsp; <b>V</b> cockpit &nbsp; <b>K</b> sky &nbsp; <b>R</b> respawn &nbsp; <b>P</b> pause<br>
+      <b>Tab</b> pick a destination (or click one in NEARBY)<br>
+      <b>1 / 2 / 3</b> quality low / medium / high<br>
+      Stop under a <span style="color:#33ff66">green canopy</span> to refuel.<br>
+      Crates: <span style="color:#ffe23c">ammo</span>, <span style="color:#ff7a1a">petrol</span>, <span style="color:#3cff7a">repair</span>
+    </div>
+  </div>
+
+  <div id="start">
+    <h1>ZOMBIE<br>ROAD TRIP</h1>
+    <p class="sub">a wireframe apocalypse</p>
+    <div class="controls">
+      <b>W A S D</b> drive &nbsp;·&nbsp; <b>SPACE</b> handbrake &nbsp;·&nbsp; <b>MOUSE / F</b> fire<br>
+      <b>C</b> camera &nbsp;·&nbsp; <b>V</b> cockpit &nbsp;·&nbsp; <b>TAB</b> navigate &nbsp;·&nbsp; <b>K</b> sky &nbsp;·&nbsp; <b>R</b> respawn &nbsp;·&nbsp; <b>1 2 3</b> quality &nbsp;·&nbsp; <b>H</b> help
+    </div>
+    <p class="go">click or press ENTER to start</p>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

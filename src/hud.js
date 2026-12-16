@@ -1,0 +1,301 @@
+// HTML overlay: FPS/debug line, place name, dashboard gauges, messages,
+// the heading-up minimap (settlements, sites, rivers, highways, stations,
+// pickups, zombies) and the NEARBY points-of-interest panel with waypoint
+// navigation (Tab / click to select; minimap shows the way and distance).
+import { HIGHWAY } from './world.js';
+
+const $ = (id) => document.getElementById(id);
+
+// Points of interest: colour + short label per kind
+export const POI_COL = {
+  city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
+  airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
+};
+const POI_LABEL = {
+  city: 'city', town: 'town', village: 'village', petrol: 'fuel',
+  airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
+};
+const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+
+// Where is (x,z) relative to the car? right/fwd in metres from the driver's
+// point of view, and the clockwise screen angle (0 = dead ahead)
+export function relative(car, x, z) {
+  const dx = x - car.pos.x, dz = z - car.pos.z;
+  const s = Math.sin(car.heading), c = Math.cos(car.heading);
+  const fwd = dx * s + dz * c, right = -dx * c + dz * s;
+  return { fwd, right, dist: Math.hypot(dx, dz), angle: Math.atan2(right, fwd) };
+}
+
+export class HUD {
+  constructor(world) {
+    this.world = world;
+    this.poiList = [];          // current nearby list
+    this.selected = null;       // the POI we're navigating to
+    this.poiT = 0;
+    this.listEl = $('poi-list');
+    this.wpEl = $('waypoint');
+    this.listEl.addEventListener('click', (e) => {
+      const row = e.target.closest('.poi-row');
+      if (row) this.select(row.dataset.id);
+    });
+    this.el = {
+      fps: $('fps'), debug: $('debug'), place: $('place'),
+      speed: $('speed'), fuel: $('fuel-bar'), health: $('health-bar'),
+      ammo: $('ammo'), kills: $('kills'), msg: $('msg'),
+    };
+    this.map = $('minimap');
+    this.ctx = this.map.getContext('2d');
+    this.msgT = 0;
+    this.frames = 0; this.fpsT = 0; this.fps = 0;
+    this.lastPlace = '';
+    this.placeT = 0;
+  }
+
+  message(text, secs = 2) {
+    this.el.msg.textContent = text;
+    this.el.msg.style.opacity = 1;
+    this.msgT = secs;
+  }
+
+  update(dt, s) {
+    // FPS (averaged over half a second)
+    this.frames++; this.fpsT += dt;
+    if (this.fpsT >= 0.5) {
+      this.fps = Math.round(this.frames / this.fpsT);
+      this.frames = 0; this.fpsT = 0;
+      this.el.fps.textContent = `${this.fps} FPS`;
+      this.el.fps.style.color = this.fps >= 50 ? '#3cff7a' : this.fps >= 30 ? '#ffe23c' : '#ff3b3b';
+      this.el.debug.textContent =
+        `${s.quality} · view ${s.viewDist}m · chunks ${s.chunks}${s.pending ? ' (+' + s.pending + ')' : ''} · zombies ${s.zombies} · ${s.calls} draw calls`;
+    }
+    const mph = Math.round(s.car.speed * 2.237);
+    this.el.speed.textContent = mph;
+    this.el.fuel.style.width = s.car.fuel + '%';
+    this.el.fuel.style.background = s.car.fuel < 20 ? '#ff3b3b' : '#ff9a3c';
+    this.el.health.style.width = s.car.health + '%';
+    this.el.health.style.background = s.car.health < 30 ? '#ff3b3b' : '#3cff7a';
+    this.el.ammo.textContent = s.car.ammo;
+    this.el.kills.textContent = s.kills;
+
+    this.placeT -= dt;
+    if (this.placeT <= 0) {
+      this.placeT = 0.5;
+      const p = this.world.describe(s.car.pos.x, s.car.pos.z);
+      if (p !== this.lastPlace) { this.lastPlace = p; this.el.place.textContent = p; this.el.place.classList.remove('flash'); void this.el.place.offsetWidth; this.el.place.classList.add('flash'); }
+    }
+
+    if (this.msgT > 0) {
+      this.msgT -= dt;
+      if (this.msgT <= 0) this.el.msg.style.opacity = 0;
+    }
+    this.updatePOI(dt, s);
+    this.drawMap(s);
+  }
+
+  // ---- Points of interest ---------------------------------------------
+  gatherPOI(s) {
+    const car = s.car, cx = car.pos.x, cz = car.pos.z;
+    const ci = Math.floor(cx / HIGHWAY), cj = Math.floor(cz / HIGHWAY);
+    const all = [];
+    for (let i = ci - 7; i <= ci + 7; i++) {
+      for (let j = cj - 7; j <= cj + 7; j++) {
+        const st = this.world.settlementAt(i, j);
+        if (st) all.push({ id: `s${i},${j}`, name: st.name, kind: st.kind, x: st.x, z: st.z, arrive: 80 });
+        const site = this.world.siteForCell(i, j);
+        if (site) {
+          // navigate to the gate: the end of the access road
+          const a = site.access, g = a.dir > 0 ? a.b : a.a;
+          all.push({ id: `x${i},${j}`, name: site.name, kind: site.type, x: a.vertical ? a.c : g, z: a.vertical ? g : a.c, arrive: 30 });
+        }
+      }
+    }
+    for (const p of s.stations) all.push({ id: `p${Math.round(p.x)},${Math.round(p.z)}`, name: 'Petrol station', kind: 'petrol', x: p.x, z: p.z, arrive: 15 });
+    for (const p of all) p.dist = Math.hypot(p.x - cx, p.z - cz);
+    all.sort((a, b) => a.dist - b.dist);
+    // a mix: at most the 2 nearest petrol stations, then the closest towns
+    // and sites out to ~6km
+    let fuel = 0;
+    const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2)).slice(0, 8);
+    // keep the selected place in the list even when it's further away
+    if (this.selected && !list.some((p) => p.id === this.selected.id)) list.push(this.selected);
+    return list;
+  }
+
+  select(id) {
+    if (this.selected && this.selected.id === id) { this.selected = null; }
+    else this.selected = this.poiList.find((p) => p.id === id) || null;
+    if (this.selected) this.message(`Heading for ${this.selected.name}`, 1.5);
+    this.renderPOI();
+  }
+
+  // Tab / Shift+Tab: step through the list
+  cyclePOI(dir) {
+    if (!this.poiList.length) return;
+    let i = this.selected ? this.poiList.findIndex((p) => p.id === this.selected.id) : -1;
+    i = (i + dir + this.poiList.length) % this.poiList.length;
+    this.select(this.poiList[i].id);
+  }
+
+  updatePOI(dt, s) {
+    this.poiT -= dt;
+    if (this.poiT <= 0) {
+      this.poiT = 0.25;
+      const list = this.gatherPOI(s);
+      const changed = list.map((p) => p.id).join('|') !== this.poiList.map((p) => p.id).join('|');
+      this.poiList = list;
+      if (changed) this.renderPOI();
+    }
+    // live distances + arrows (cheap: just text and a transform per row)
+    for (const p of this.poiList) {
+      const r = relative(s.car, p.x, p.z);
+      p.dist = r.dist; p.angle = r.angle;
+      if (p.distEl) { p.distEl.textContent = fmtDist(r.dist); p.arrowEl.style.transform = `rotate(${r.angle}rad)`; }
+    }
+    // the selected waypoint
+    const sel = this.selected;
+    if (sel) {
+      const r = relative(s.car, sel.x, sel.z);
+      if (r.dist < sel.arrive) {
+        this.message(`Arrived: ${sel.name}`, 2.5);
+        this.selected = null;
+        this.renderPOI();
+      } else {
+        this.wpEl.classList.remove('hidden');
+        this.wpEl.innerHTML = `<b style="color:${POI_COL[sel.kind]}"><span style="display:inline-block;transform:rotate(${r.angle}rad)">&#9650;</span> ${fmtDist(r.dist)}</b>${sel.name}`;
+      }
+    }
+    if (!this.selected) this.wpEl.classList.add('hidden');
+  }
+
+  renderPOI() {
+    this.listEl.innerHTML = '';
+    for (const p of this.poiList) {
+      const row = document.createElement('div');
+      row.className = 'poi-row' + (this.selected && this.selected.id === p.id ? ' sel' : '');
+      row.dataset.id = p.id;
+      row.innerHTML = `<span class="dot" style="background:${POI_COL[p.kind]}"></span>` +
+        `<span class="name">${p.name}<span class="kind">${POI_LABEL[p.kind]}</span></span>` +
+        `<span class="dist"></span><span class="arrow" style="color:${POI_COL[p.kind]}">&#9650;</span>`;
+      p.distEl = row.querySelector('.dist');
+      p.arrowEl = row.querySelector('.arrow');
+      this.listEl.appendChild(row);
+    }
+  }
+
+  // On the minimap: a dashed line towards the waypoint, a pulsing ring if it's
+  // on the map, or an arrow on the rim if it's further away
+  drawWaypoint(s, scale) {
+    const sel = this.selected;
+    if (!sel) return;
+    const ctx = this.ctx, W = this.map.width, Hh = this.map.height;
+    const r = relative(s.car, sel.x, sel.z);
+    let sx = r.right * scale, sy = -r.fwd * scale;
+    const R = W / 2 - 9, len = Math.hypot(sx, sy);
+    const inside = len < R;
+    if (!inside) { sx *= R / len; sy *= R / len; }
+    const col = POI_COL[sel.kind];
+    ctx.save();
+    ctx.translate(W / 2, Hh / 2);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(sx, sy); ctx.stroke();
+    ctx.setLineDash([]);
+    if (inside) {
+      const pulse = 4 + (performance.now() / 150) % 6;
+      ctx.beginPath(); ctx.arc(sx, sy, pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const a = Math.atan2(sy, sx);
+      ctx.translate(sx, sy); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-4, -6); ctx.lineTo(-4, 6); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawMap(s) {
+    const ctx = this.ctx, W = this.map.width, Hh = this.map.height;
+    const scale = 0.25;                     // px per metre (map shows ~ +/-360m)
+    const cx = s.car.pos.x, cz = s.car.pos.z;
+    const rot = s.car.heading;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(0, 0, W, Hh);
+    ctx.translate(W / 2, Hh / 2);
+    // heading-up map: rotate so the car always points up
+    ctx.rotate(rot - Math.PI);
+    const toMap = (x, z) => [(x - cx) * scale, (z - cz) * scale];
+    const range = W / scale;
+
+    // settlements
+    const i0 = Math.floor((cx - range) / HIGHWAY), i1 = Math.ceil((cx + range) / HIGHWAY);
+    const j0 = Math.floor((cz - range) / HIGHWAY), j1 = Math.ceil((cz + range) / HIGHWAY);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const st = this.world.settlementAt(i, j);
+        if (!st) continue;
+        const [x, y] = toMap(st.x, st.z);
+        ctx.beginPath();
+        ctx.arc(x, y, st.radius * 0.8 * scale, 0, Math.PI * 2);
+        ctx.fillStyle = st.kind === 'city' ? 'rgba(0,229,255,0.18)' : st.kind === 'town' ? 'rgba(255,79,216,0.16)' : 'rgba(255,224,102,0.14)';
+        ctx.fill();
+      }
+    }
+    // industrial sites: outlined, colour-coded; airports show their runway
+    const SITE_COL = { airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff' };
+    ctx.lineWidth = 1.5;
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const st = this.world.siteForCell(i, j);
+        if (!st) continue;
+        const [ax, ay] = toMap(st.x0, st.z0), [bx, by] = toMap(st.x1, st.z1);
+        ctx.strokeStyle = SITE_COL[st.type];
+        ctx.fillStyle = SITE_COL[st.type] + '22';
+        ctx.beginPath(); ctx.rect(ax, ay, bx - ax, by - ay); ctx.fill(); ctx.stroke();
+        if (st.type === 'airport') {
+          const [r0x, r0z] = this.world.siteToWorld(st, 20, 255), [r1x, r1z] = this.world.siteToWorld(st, st.L - 20, 255);
+          const [p, q] = toMap(r0x, r0z), [p2, q2] = toMap(r1x, r1z);
+          ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p, q); ctx.lineTo(p2, q2); ctx.stroke(); ctx.lineWidth = 1.5;
+        }
+      }
+    }
+    // rivers (water cells from loaded chunks, every 10m)
+    ctx.fillStyle = '#2a9cff';
+    for (const arr of s.water) {
+      for (let i = 0; i < arr.length; i += 2) {
+        const [x, y] = toMap(arr[i], arr[i + 1]);
+        ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      }
+    }
+    // highways
+    ctx.strokeStyle = 'rgba(232,232,240,0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) { const [x] = toMap(i * HIGHWAY, 0); ctx.moveTo(x, -W); ctx.lineTo(x, W); }
+    for (let j = j0; j <= j1; j++) { const [, y] = toMap(0, j * HIGHWAY); ctx.moveTo(-W, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+    // petrol stations
+    ctx.fillStyle = '#33ff66';
+    for (const st of s.stations) { const [x, y] = toMap(st.x, st.z); ctx.fillRect(x - 3, y - 3, 6, 6); }
+    // pickups
+    for (const p of s.pickups) {
+      const [x, y] = toMap(p.x, p.z);
+      ctx.fillStyle = p.type === 'ammo' ? '#ffe23c' : p.type === 'fuel' ? '#ff7a1a' : '#3cff7a';
+      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+    }
+    // zombies
+    ctx.fillStyle = '#ff2a2a';
+    for (const z of s.zombieList) {
+      if (z.state === 'dead') continue;
+      const [x, y] = toMap(z.x, z.z);
+      ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    ctx.restore();
+    this.drawWaypoint(s, scale);
+    // car arrow (always centre, pointing up)
+    ctx.save();
+    ctx.translate(W / 2, Hh / 2);
+    ctx.fillStyle = '#ff8a00';
+    ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+}

@@ -1,0 +1,7 @@
+# Always check for updated game files (unchanged files still come back as
+# a quick "304 Not Modified"), so the browser never mixes old and new modules.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|html|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

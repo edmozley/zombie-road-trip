@@ -1,0 +1,110 @@
+# Zombie Road Trip: notes for Claude
+
+A browser game: drive a wireframe car through an endless, procedurally generated wireframe world, shooting zombies. Plain ES modules and Three.js r160 (stored in `vendor/`). There is no build step, no npm and no Node on this machine.
+
+- **Design and rules:** [docs/DESIGN.md](docs/DESIGN.md)
+- **What's done, ideas and known issues:** [docs/ROADMAP.md](docs/ROADMAP.md)
+- **Controls and URL options:** [README.md](README.md)
+
+## Running
+
+WAMP serves the folder at http://localhost/zombie-road-trip/. ES modules need a server; `file://` won't work.
+
+## Hard constraint: performance
+
+It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics, because other people will play it. Every feature has to respect this:
+
+- **One merged geometry per chunk.** Each chunk is 100m square, with up to 3 draw calls: faces, decals and lines. Never add per-object meshes.
+- **One dynamic buffer for everything that moves.** All zombies go in one dynamic line buffer (`zombies.js`). Tracers, pickups, spinners and the beacon go in another (`fx.js`).
+- **Budgeted streaming.** Chunk generation takes about 5-6ms per chunk and streams within a per-frame time budget (`ChunkManager.update`). Keep it under ~8ms per chunk.
+- **The world is deterministic.** Everything is a pure function of `(seed, x, z)`. Use `rand2`, `hash32` and `mulberry32` from `noise.js`; never `Math.random()` in world generation. `Math.random` is fine for zombies and effects.
+
+## How the code fits together (`src/`)
+
+| File | What it does |
+|---|---|
+| `main.js` | Game loop, input, cameras (0 chase, 1 far, 2 close, 3 drone, 4 cockpit), shooting, refuelling, URL test options |
+| `world.js` | World rules, pure maths, no rendering: noise terrain, biomes, settlements and urban density, rivers, industrial site planning, and the 3 height layers |
+| `chunks.js` | Builds a chunk: terrain mesh and grid, water, roads, junctions, bridges, blocks and lots, countryside props. Also `ChunkManager` (streaming and colliders) |
+| `buildings.js` | Town architecture: 6 skyscraper styles, offices and flats, shops, houses, facades (windows and doors rules), rooftops, street furniture |
+| `sites.js` | Industrial site layouts: airport, spaceport, military, power, solar, wind. Uses a local frame: u along the gate side, v inward from the gate |
+| `geo.js` | `GeoBuilder` (faces, decals, lines, surface weights) and 2D footprint helpers |
+| `ground.js` | One ShaderMaterial for all faces: grass, sand, rock, snow, pavements, concrete, water, lit windows |
+| `car.js` | Arcade physics, collisions, the car model, and the cockpit interior with moving needles and steering wheel |
+| `zombies.js` | Spawning, AI and the batched rendering |
+| `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
+| `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |
+| `sky.js` | Sky dome and wrapping clouds |
+| `noise.js` | Seeded hash, PRNG and simplex noise |
+
+### Height layers (`world.js`): use the right one
+
+| Function | What it is | Used for |
+|---|---|---|
+| `baseHeight` | natural land, plus a plateau under cities | site planning only (no recursion risk) |
+| `graded` | baseHeight with highways and site access roads graded flat, and sites levelled | |
+| `ground` | graded with river channels carved in | the terrain mesh |
+| `height` | ground or a bridge deck, whichever is higher | anything you stand or drive on: car, zombies, roads, props |
+
+`siteForCell` must never call `graded`, `ground` or `height` while planning. It guards against re-entry, but use `baseHeight` and `river` there.
+
+### Face surface encoding (GeoBuilder → ground shader)
+
+Each face vertex carries `surf = [sand, rock, snow, w]` and `surf2 = concrete`:
+
+| Value | Meaning |
+|---|---|
+| `w > 0` | natural ground |
+| `w < 0` | paved town ground; the shader draws pavements by formula on the 50m grid |
+| `w = 0` | black (buildings, the car) |
+| `x = -1` | lit window |
+| `x = -2` | water |
+
+Use the `SURF.*` constants in `geo.js`. Don't let interpolation cross these sentinel values: never blend a water or lit vertex with ordinary ground in the same face.
+
+### Grids (all aligned)
+
+| Unit | Size |
+|---|---|
+| Chunk | 100m |
+| City block / street grid | 50m |
+| Highway grid | 800m (settlements sit on intersections; industrial sites sit inside the 800m cells) |
+| Terrain sample | 5m (`CELL`) |
+| Terrain grid lines | every 10m |
+
+### Colliders
+
+Colliders are AABBs `{x0, z0, x1, z1, top, bottom?}`. They're stored per chunk, and big site colliders are copied into every chunk they overlap. `collidersNear` dedupes them with a stamp, so keep that.
+
+## Conventions
+
+- Rules over randomness. When adding content, write the rule that makes it realistic and put the rule in a comment. The user loves this: zoning by density, front doors facing the road, odd numbers of window bays, kerb radii, the type of power station.
+- Colours come from palettes at the top of each file, using `rgb(hex)`, which returns linear RGB for the buffers. Lines are bright neon; faces are black or dark textures.
+- UK setting: drive on the left, right-hand-drive car, mph, "petrol", "pavement".
+- Comment the *why* in code, as the existing files do.
+
+## Testing (no Node, so use headless Chrome)
+
+Screenshot with a **fresh profile every time**. WAMP's Apache has mod_headers off, so a reused profile can serve stale cached modules; that once caused a fake "teleport" bug.
+
+```powershell
+$chrome="C:\Program Files\Google\Chrome\Application\chrome.exe"; $out="<scratchpad>"
+Remove-Item -Recurse -Force "$out\chrome-fresh" -ErrorAction SilentlyContinue
+Start-Process -FilePath $chrome -ArgumentList @("--headless=new","--use-angle=swiftshader","--enable-unsafe-swiftshader","--window-size=1280,720","--virtual-time-budget=5000","--enable-logging=stderr","--v=0","--user-data-dir=$out\chrome-fresh","--screenshot=$out\shot.png","http://localhost/zombie-road-trip/?demo=0.01&q=medium&x=3&z=-300&cam=1") -RedirectStandardError "$out\err.txt" -Wait
+Select-String -Path "$out\err.txt" -Pattern "\[zrt\]|Uncaught|Error"
+```
+
+- **URL options:**
+  - `x`, `z`, `heading`: start position and direction
+  - `cam=0-4`: camera
+  - `sky=dusk|day|night`: sky mode
+  - `q=low|medium|high`: quality preset
+  - `seed`: world seed
+  - `demo=N`: auto-start (drive for N seconds)
+  - `horde=N`: drop N zombies ahead
+  - `nav=N`: preselect the Nth nearby place
+- **Limits of headless testing:** it renders only a few frames, and SwiftShader FPS means nothing. Use it for errors and visuals, not performance or long simulations.
+- **`[zrt]` console log:** reports how many chunks were built at spawn and how long they took. Watch the per-chunk time.
+- **Testing pure logic:** put a temporary HTML page in `tools/` with an import map (`{"three":"../vendor/three.module.js"}`), import `../src/world.js` etc, write results into the DOM and read them with `--dump-dom`. Delete `tools/` afterwards.
+- **Finding a spot to screenshot:** search with a tools page (e.g. for river crossings or sites), then spawn the car there. Don't spawn inside a building.
+- **Testing on real hardware:** only the user can do that. Ask for their FPS (top-left) after big visual changes.
