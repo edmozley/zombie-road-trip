@@ -410,6 +410,7 @@ BUILD.brutalist = {
       const hw = 36 + k * o.step, z0 = 4 - k * 3, z1 = 46 + k * 3, y0 = 9 + k * 7, F = M.faces(-hw, z0, hw, z1);
       T.at(0, z0, (b) => {
         box(b, -hw, y0, z0, hw, y0 + 7, z1, C.concrete);
+        b.quad([-hw, y0, z0], [hw, y0, z0], [hw, y0, z1], [-hw, y0, z1]);           // the overhang's underside
         for (const f of Object.values(F)) brutalFace(b, T, f, y0, 2, 3.5, rnd);
       }, [T.col(-hw, z0, hw, z1, y0 + 7, { bottom: y0 })]);
     }
@@ -437,6 +438,7 @@ BUILD.brutalist = {
     T.at(0, (z0 + z1) / 2, (b) => {
       for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 10) for (const z of [z0 + 4, z1 - 4]) box(b, x - 1, -0.5, z - 1, x + 1, lift, z + 1, C.concrete);
       box(b, -W / 2, lift, z0, W / 2, top, z1, C.concrete);
+      b.quad([-W / 2, lift, z0], [W / 2, lift, z0], [W / 2, lift, z1], [-W / 2, lift, z1]);   // its underside
       if (m.cores) for (const x of [-W / 2 - 4, W / 2 + 4]) box(b, x - 4, -0.5, (z0 + z1) / 2 - 4, x + 4, top + 6, (z0 + z1) / 2 + 4, C.conDark);
     }, cols);
     T.at(0, z0, (b) => brutalFace(b, T, F.front, lift, floors, fh, rnd, m.fin));
@@ -611,8 +613,9 @@ function domeOrBowl(b, x, z, y, kind) {
   const rings = [], n = 22;
   if (kind === 'dome') for (let k = 0; k <= 6; k++) { const t = k / 6 * Math.PI / 2; rings.push(circlePoly(x, z, Math.max(0.8, 18 * Math.cos(t)), n).map(([p, q]) => [p, y + 12 * Math.sin(t), q])); }
   else {
-    b.prism(circlePoly(x, z, 5, 12), y, y + 3, C.white);
-    for (let k = 0; k <= 6; k++) { const t = k / 6; rings.push(circlePoly(x, z, lerp(8, 26, Math.sin(t * Math.PI / 2)), n).map(([p, q]) => [p, y + 3 + 12 * t * t, q])); }
+    // the bowl sits on a broad drum, not balanced on a stem
+    b.prism(circlePoly(x, z, 11, 16), y, y + 3, C.white);
+    for (let k = 0; k <= 6; k++) { const t = k / 6; rings.push(circlePoly(x, z, lerp(11, 26, Math.sin(t * Math.PI / 2)), n).map(([p, q]) => [p, y + 3 + 12 * t * t, q])); }
   }
   for (let k = 0; k < rings.length; k++) { b.ring(rings[k], C.white); if (k) for (let i = 0; i < n; i++) { b.line(rings[k - 1][i], rings[k][i], C.white); b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % n], rings[k][(i + 1) % n], rings[k][i]); } }
 }
@@ -652,13 +655,27 @@ BUILD.modernist = {
     if (o.towers === 'twin') { const b0 = Math.round(o.floors * 0.45) * fh; T.at(0, D + 12, (b) => box(b, -4, b0, D + 7, 4, b0 + 3 * fh, D + 17, C.white), [T.col(-4, D + 7, 4, D + 17, b0 + 3 * fh, { bottom: b0 })]); }
   },
   ministry(T, W, D, rnd, m) {
-    // a glass slab on pilotis, sun-shade fins on the front on some
+    // a glass slab on pilotis, sun-shade fins on the front on some.
+    // Rule: it must visibly stand on something - square columns you'd trust,
+    // a glazed lobby and a stair core at ground level carrying it, and a
+    // solid underside (an open box would show its insides from below)
     const lift = m.lift, fl = m.floors, fh = 3.3, z0 = 22, z1 = 40, top = lift + fl * fh, F = M.faces(-W / 2, z0, W / 2, z1);
+    const lobby = M.faces(-W / 4, z0 + 5, W / 4, z1 - 5);
     T.at(0, (z0 + z1) / 2, (b) => {
-      for (let x = -W / 2 + 3; x <= W / 2 - 3; x += 8) for (const z of [z0 + 3, z1 - 3]) b.prism(circlePoly(x, z, 0.6, 8), -0.5, lift, C.white);
+      for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 8) for (const z of [z0 + 2.5, z1 - 2.5]) box(b, x - 0.75, -0.5, z - 0.75, x + 0.75, lift, z + 0.75, C.white);
+      box(b, -W / 4, -0.5, z0 + 5, W / 4, lift, z1 - 5, C.white);
+      M.glass(b, T, lobby.front, 0.6, lobby.front.len - 0.6, 0.3, lift - 0.4);
+      M.glass(b, T, lobby.back, 0.6, lobby.back.len - 0.6, 0.3, lift - 0.4);
+      box(b, W / 2 - 11, -0.5, z0 + 4, W / 2 - 4, top + 3, z1 - 4, C.white);                  // the stair core, up through the roof
       box(b, -W / 2, lift, z0, W / 2, top, z1, C.white);
-    }, [T.col(-W / 2, z0, W / 2, z1, top, { bottom: lift })]);
-    T.at(0, z0, (b) => { ribbonFace(b, T, F.front, lift, fl, fh, rnd); if (m.fins) for (let a = 0; a <= F.len; a += 1.6) b.line(M.at(T, F.front, a, lift, 0.9), M.at(T, F.front, a, top, 0.9), C.white); });
+      b.quad([-W / 2, lift, z0], [W / 2, lift, z0], [W / 2, lift, z1], [-W / 2, lift, z1]);   // the slab's underside
+      M.slab(b, T, F.front, -0.3, F.len + 0.3, lift - 0.6, lift, 0, 0.5, C.white, false);
+    }, [T.col(-W / 2, z0, W / 2, z1, top, { bottom: lift }), T.col(-W / 4, z0 + 5, W / 4, z1 - 5, lift), T.col(W / 2 - 11, z0 + 4, W / 2 - 4, z1 - 4, top + 3)]);
+    T.at(0, z0, (b) => {
+      ribbonFace(b, T, F.front, lift, fl, fh, rnd);
+      // sun-shade fins: real fins standing off the glass, joined to it
+      if (m.fins) for (let a = 0; a <= F.len + 0.01; a += 1.6) M.slab(b, T, F.front, a - 0.1, a + 0.1, lift, top, 0, 0.9, C.white);
+    });
     T.at(0, z1, (b) => ribbonFace(b, T, F.back, lift, fl, fh, rnd));
   },
 };

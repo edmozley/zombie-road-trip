@@ -85,6 +85,25 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Racetracks and demolition derbies
+
+Prize money for driving well:
+
+- **Racetracks** (red squares on the minimap, "Raceway", "Motor Circuit" and so on in NEARBY) are out in the countryside: a 1.3 km circuit with kerbs, tyre walls, a start gantry, grandstands, pit garages and a control tower.
+  - **Starting:** drive onto the starting grid and press **E**. Your car goes on the grid for a countdown, then it's three laps against five rivals.
+  - **The rivals** follow the racing line, braking for the corners, each with its own pace. They ease off a little when well ahead and push when well behind, so it stays a race. They pass each other.
+  - **Rules:** cutting across the infield doesn't count.
+  - **Prizes:** 1st £2,000, 2nd £1,000, 3rd £500.
+- **Demolition derby stadiums** (orange, near towns) have a walled dirt arena with tiered stands and floodlights.
+  - **Starting:** drive in and press **E**. Five wreckers come for you, and for each other.
+  - **Damage:** the car doing the ramming takes far less than the one being rammed, and side-on hits hurt most.
+  - **Prizes:** £300 for every wrecker that goes out after you've hit it, and £1,000 for the last car running.
+- **When it's over:** get out, wreck your car, or leave the track or arena, and your race or derby ends.
+
+![A racetrack](docs/images/race-circuit.png)
+![On the grid](docs/images/race-grid.png)
+![The demolition derby](docs/images/derby.png)
+
 ## Capitals and their government districts
 
 Every country has a capital, and every capital has a government district built for scale. Think of Capitol Hill, the Mall in London or the Champs-Élysées. At home it's in Dunbridge, the city you start in, just west of the centre. A **white square on the minimap** marks it, and it's in NEARBY as "Dunbridge Houses of Parliament".

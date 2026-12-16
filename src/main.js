@@ -25,6 +25,7 @@ import { Turrets } from './compounds.js';
 import { Missions } from './missions.js';
 import { linesNear, trainAt, nextAt, drawTrain, railPos, trackPos, railY, stationDoor, RAIL } from './rail.js';
 import { Animals } from './animals.js';
+import { Events } from './events.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -93,6 +94,7 @@ chunks = new ChunkManager(world, scene, Q.radius);
 chunks.faceMat.uniforms.texOn.value = localStorage.getItem('zrt-ground') === '0' ? 0 : 1;
 const fx = new FX(scene, world);
 const animals = new Animals(world);
+const events = new Events(world);       // races and the demolition derby
 chunks.onLoad = (ch) => { fx.addChunk(ch); animals.addChunk(ch); };
 chunks.onUnload = (ch) => { fx.removeChunk(ch); animals.removeChunk(ch); };
 const car = new Car(world, chunks, chunks.faceMat, chunks.lineMat);
@@ -188,6 +190,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !gameOver) respawn();
   if (e.code === 'KeyE' && started && !gameOver) {
     if (riding) { const st = trainAt(riding.line, time); if (st.end !== null) leaveTrain({ line: riding.line, end: st.end }); else hud.message('Wait for the next stop', 1); }
+    else if (!onFoot && events.offer && !events.ev) events.start({ car, player, hud });
     else if (onFoot && nearShop) openShop();
     else if (stationSpot()) stationKey(stationSpot());
     else toggleVehicle();
@@ -870,6 +873,7 @@ function frame() {
     car.update(dt, onFoot ? parked : input);
     if (riding) ride(dt);
     else if (onFoot) player.update(dt, footInput);
+    if (started) events.update(dt, { car, onFoot, player, hud });
     const who = onFoot ? player : car;
     saveT += dt;
     if (saveT > 15) { saveT = 0; saveGame(); }
@@ -958,7 +962,7 @@ function frame() {
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
-      player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f);
+      player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
       // the farm animals near you: they wander, graze, and run from you
       animals.update(dt, onFoot ? { x: player.pos.x, z: player.pos.z, vehicle: false, speed: 0 }
         : { x: car.pos.x, z: car.pos.z, vehicle: !riding && !(car.spec.fly && car.pos.y - world.height(car.pos.x, car.pos.z) > 15), speed: Math.abs(car.speed) }, f);
@@ -998,8 +1002,9 @@ function frame() {
   const nearCar = onFoot && player.onGround && !nearShop && player.health > 0 && !gameOver ? vehicleNearby() : null;
   const here = started && !gameOver && !riding ? compoundAt(focusPos().x, focusPos().z) : null;
   const plat = started && !gameOver ? platformNearby() : null;
-  promptEl.classList.toggle('hidden', (!nearShop && !nearCar && !here && !plat && !riding) || shop.open || missions.open);
-  if (riding) {
+  promptEl.classList.toggle('hidden', (!nearShop && !nearCar && !here && !plat && !riding && !events.prompt) || shop.open || missions.open);
+  if (events.prompt) promptEl.innerHTML = events.prompt;   // a race or derby on, or one on offer here
+  else if (riding) {
     const st = riding.st || trainAt(riding.line, time), L = riding.line;
     promptEl.innerHTML = st.end !== null ? `<b>E</b> get off at ${L.names[st.end]} · leaves in ${Math.ceil(st.leaves)} s`
       : `Next stop ${L.names[st.dir > 0 ? 1 : 0]} · ${mmss(st.arrives)} · ${Math.round(st.speed * 2.237)} mph`;
@@ -1088,7 +1093,7 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { animals, saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
+window.zrt = { animals, events, saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
   fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard,
   rail: { lines: () => railLines, refresh: () => { railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }, platformNearby, boardTrain, stationSpot, stationKey, leaveTrain, riding: () => riding, time: () => time, setTime: (t) => { time = t; } }, setFoot: (v) => { onFoot = v; player.active = v; },
   // testing: settle the camera at once (headless Chrome draws very few frames)

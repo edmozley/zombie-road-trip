@@ -21,7 +21,7 @@ const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
   spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
   compound: '3cff7a', depot: 'ffcc00', mission: 'ffffff', rail: '9ab8ff', boats: '00e5ff', harbour: 'ffcc00', view: 'f0f0ff',
-  estate: 'ffd23c', fort: 'd8c8a0', navy: '5c9dff', gov: 'ffffff',
+  estate: 'ffd23c', fort: 'd8c8a0', navy: '5c9dff', gov: 'ffffff', race: 'ff3b3b', derby: 'ff8a00',
 };
 const RESPAWN_MS = 120000;
 
