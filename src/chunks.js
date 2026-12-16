@@ -8,6 +8,7 @@ import {
   clamp, lerp, smoothstep,
 } from './world.js';
 import { createGroundMaterial } from './ground.js';
+import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { buildSiteChunk, siteItems } from './sites.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
@@ -41,7 +42,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -490,6 +491,17 @@ function buildBlock(world, b, out, bx, bz, site) {
     }
     if (roll > 0.97 && bio.desert < 0.5 && !blockWet) { farm(world, b, out, lx0, lz0, lx1, lz1, rng); return; }
     if (roll > 0.955 && roll <= 0.97 && !blockWet) { mast(world, b, out, mx, mz, rng); return; }
+    // Rule: in the deep desert, dune buggies are left at the side of the
+    // highway (about one block in ten along it), parked along the road
+    let buggy = null;
+    if (onHighway && bio.desert > 0.55 && !blockWet && rand2(bx, bz, world.seed, 52) < 0.1) {
+      const id = `v${bx},${bz}b`;
+      const alongX = mod(Z0, HIGHWAY) === 0 || mod(Z1, HIGHWAY) === 0;
+      const x = alongX ? mx : (mod(X0, HIGHWAY) === 0 ? lx0 + 3 : lx1 - 3);
+      const z = alongX ? (mod(Z0, HIGHWAY) === 0 ? lz0 + 3 : lz1 - 3) : mz;
+      buggy = [x, z];
+      if (!TAKEN.has(id)) bakeVehicle(b, out, world, makeVehicle(id, 'buggy', x, z, alongX ? Math.PI / 2 : 0));
+    }
     // Trees / cacti
     const desert = bio.desert > 0.5;
     const count = desert ? Math.floor(rng() * 3) : Math.round(world.forest(mx, mz) * 14 * (0.5 + rng()));
@@ -498,11 +510,13 @@ function buildBlock(world, b, out, bx, bz, site) {
       const h = world.height(tx, tz);
       if (h > 55 || world.wet(tx, tz, 3)) continue;
       if (turbines && turbines.some(([ux, uz]) => Math.hypot(ux - tx, uz - tz) < 14)) continue;
+      if (buggy && Math.hypot(buggy[0] - tx, buggy[1] - tz) < 6) continue;
       if (desert) cactus(b, out, tx, h, tz, rng);
       else tree(b, out, tx, h, tz, rng);
     }
     // boulders: sandstone in the desert, grey granite up in the highlands
-    if (bio.desert > 0.3) scatterBoulders(world, b, out, lx0, lz0, lx1, lz1, rng, C.sandstone, bio.desert);
+    // (no boulders where a buggy's parked: it would be wedged in)
+    if (buggy) { /* a clear lay-by */ } else if (bio.desert > 0.3) scatterBoulders(world, b, out, lx0, lz0, lx1, lz1, rng, C.sandstone, bio.desert);
     else if (bio.mountain > 0.4) scatterBoulders(world, b, out, lx0, lz0, lx1, lz1, rng, C.granite, bio.mountain * 0.6);
     if (onHighway && rng() < 0.03 && !world.wet(mx, mz, 5)) out.pickups.push({ id: pickupId(0), x: mx, z: mz, type: pickType(rng) });
     return;
@@ -540,7 +554,7 @@ function buildBlock(world, b, out, bx, bz, site) {
       if (rng() < pEmpty) {
         if (rng() < 0.55) park(world, b, out, ax, az, bxx, bzz, rng);
         else {
-          parking(world, b, ax, az, bxx, bzz);
+          parking(world, b, out, ax, az, bxx, bzz);
           if (rng() < 0.45) out.pickups.push({ id: pickupId(n), x: (ax + bxx) / 2, z: (az + bzz) / 2, type: pickType(rng) });
         }
         continue;
@@ -592,12 +606,36 @@ function park(world, b, out, ax, az, bx, bz, rng) {
   }
 }
 
-function parking(world, b, ax, az, bx, bz) {
+// A car park: bays along both long sides. Rules for what's left in it:
+// the busier the town, the fuller the car park (15% full at the edge of
+// town, half full downtown); mostly hatchbacks, some vans and the
+// odd motorbike; everything parked nose-in. Bays use their own hash, not the
+// block's rng, so adding cars didn't move a single building.
+const HATCH_COLS = [0xff3b3b, 0x3d8bff, 0xffe23c, 0xf0f0f4, 0x3cff7a, 0xb04dff, 0x00e5ff];
+const VAN_COLS = [0xf0f0f4, 0xffcc00, 0x3d8bff, 0xff4a2a];
+const BIKE_COLS = [0xff2a2a, 0x00e5ff, 0xffe23c, 0xff4fd8];
+function parkedCivilian(r, x, z) {
+  const k = rand2(Math.round(x * 3), Math.round(z * 3), 0, 61);
+  if (r < 0.7) return ['hatch', HATCH_COLS[Math.floor(k * HATCH_COLS.length)]];
+  if (r < 0.9) return ['van', VAN_COLS[Math.floor(k * VAN_COLS.length)]];
+  return ['bike', BIKE_COLS[Math.floor(k * BIKE_COLS.length)]];
+}
+function parking(world, b, out, ax, az, bx, bz) {
   const y = world.height((ax + bx) / 2, (az + bz) / 2) + 0.2;
   b.rect(ax + 1, y, az + 1, bx - 1, bz - 1, C.parking);
   for (let x = ax + 4; x < bx - 3; x += 3) {
     b.line([x, y, az + 1], [x, y, az + 6], C.parking);
     b.line([x, y, bz - 1], [x, y, bz - 6], C.parking);
+  }
+  const full = 0.15 + 0.35 * clamp((world.density((ax + bx) / 2, (az + bz) / 2) - ZONE.SUBURB) / (ZONE.DOWNTOWN - ZONE.SUBURB), 0, 1);
+  for (let x = ax + 4; x + 3 < bx - 3; x += 3) {
+    for (const [z, yaw] of [[az + 3.6, Math.PI], [bz - 3.6, 0]]) {
+      const cx = x + 1.5, id = `v${Math.round(cx * 10)},${Math.round(z * 10)}`;
+      const r = rand2(Math.round(cx * 10), Math.round(z * 10), world.seed, 62);
+      if (r >= full || TAKEN.has(id)) continue;
+      const [type, col] = parkedCivilian(r / full, cx, z);
+      bakeVehicle(b, out, world, makeVehicle(id, type, cx, z, yaw, col));
+    }
   }
 }
 
@@ -757,6 +795,16 @@ function petrolStation(world, b, out, ax, az, bx, bz, rng, pickupId) {
   b.box(sx - 1.5, sy + 9, sz - 0.2, sx + 1.5, sy + 12, sz + 0.2, C.canopy);
   out.stations.push({ x: cx, z: cz, r: 10 });
   out.pickups.push({ id: pickupId(99), x: cx, z: cz + cd + 1.5, type: 'ammo' });
+  // Rule: at half the stations someone was filling up when it all started,
+  // and left their vehicle at the pump. In the desert it's a dune buggy.
+  const r = rand2(Math.round(cx), Math.round(cz), world.seed, 51);
+  const id = `v${Math.round(cx * 10)},${Math.round(cz * 10)}p`;
+  if (r < 0.5 && !TAKEN.has(id)) {
+    const desert = world.biome(cx, cz).desert > 0.5;
+    const [type, col] = desert ? ['buggy', null] : parkedCivilian(r * 2, cx, cz);
+    const px = r < 0.25 ? cx - 4 : cx + 4;
+    bakeVehicle(b, out, world, makeVehicle(id, type, px, cz + 2.5, Math.PI / 2, col));
+  }
 }
 
 // =========================================================================
@@ -773,6 +821,16 @@ export class ChunkManager {
     this.lineMat = new THREE.LineBasicMaterial({ vertexColors: true });
     this.onLoad = null;    // callback(chunkData)
     this.onUnload = null;
+    this.extra = [];       // colliders that aren't part of any chunk (vehicles you left: Fleet)
+  }
+
+  // Build one chunk again (after a parked vehicle was taken from it)
+  rebuildAt(x, z) {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), k = this.key(cx, cz);
+    const ch = this.chunks.get(k);
+    if (!ch) return;
+    this.unload(k, ch);
+    this.load(cx, cz);
   }
 
   key(cx, cz) { return cx + ',' + cz; }
@@ -847,6 +905,10 @@ export class ChunkManager {
         }
       }
     }
+    for (const c of this.extra) {
+      if (c.x1 < x - r || c.x0 > x + r || c.z1 < z - r || c.z0 > z + r) continue;
+      out.push(c);
+    }
     return out;
   }
 
@@ -863,24 +925,27 @@ export class ChunkManager {
     const c0x = Math.floor(Math.min(o.x, x1) / CHUNK), c1x = Math.floor(Math.max(o.x, x1) / CHUNK);
     const c0z = Math.floor(Math.min(o.z, z1) / CHUNK), c1z = Math.floor(Math.max(o.z, z1) / CHUNK);
     const ix = 1 / (d.x || 1e-9), iz = 1 / (d.z || 1e-9);
+    const lists = [this.extra];
     for (let cx = c0x; cx <= c1x; cx++) {
       for (let cz = c0z; cz <= c1z; cz++) {
         const ch = this.chunks.get(this.key(cx, cz));
-        if (!ch) continue;
-        for (const c of ch.colliders) {
-          let ta = (c.x0 - o.x) * ix, tb = (c.x1 - o.x) * ix;
-          if (ta > tb) { const t = ta; ta = tb; tb = t; }
-          let tc = (c.z0 - o.z) * iz, td = (c.z1 - o.z) * iz;
-          if (tc > td) { const t = tc; tc = td; td = t; }
-          if (Math.max(ta, tc) < 0 && Math.min(tb, td) > 0) continue;   // starts inside this box: ignore it
-          const tin = Math.max(ta, tc, 0), tout = Math.min(tb, td);
-          if (tin > tout || tin >= best) continue;
-          // height where the ray is inside the box: entering and leaving
-          const yin = o.y + d.y * tin, yout = o.y + d.y * tout;
-          if (Math.min(yin, yout) > c.top) continue;                       // over it
-          if (c.bottom !== undefined && Math.max(yin, yout) < c.bottom) continue;   // under it
-          best = tin;
-        }
+        if (ch) lists.push(ch.colliders);
+      }
+    }
+    for (const list of lists) {
+      for (const c of list) {
+        let ta = (c.x0 - o.x) * ix, tb = (c.x1 - o.x) * ix;
+        if (ta > tb) { const t = ta; ta = tb; tb = t; }
+        let tc = (c.z0 - o.z) * iz, td = (c.z1 - o.z) * iz;
+        if (tc > td) { const t = tc; tc = td; td = t; }
+        if (Math.max(ta, tc) < 0 && Math.min(tb, td) > 0) continue;   // starts inside this box: ignore it
+        const tin = Math.max(ta, tc, 0), tout = Math.min(tb, td);
+        if (tin > tout || tin >= best) continue;
+        // height where the ray is inside the box: entering and leaving
+        const yin = o.y + d.y * tin, yout = o.y + d.y * tout;
+        if (Math.min(yin, yout) > c.top) continue;                       // over it
+        if (c.bottom !== undefined && Math.max(yin, yout) < c.bottom) continue;   // under it
+        best = tin;
       }
     }
     return best;
@@ -891,6 +956,7 @@ export class ChunkManager {
     const ch = this.chunks.get(this.key(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
     if (!ch) return false;
     for (const c of ch.colliders) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
+    for (const c of this.extra) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
     return false;
   }
 

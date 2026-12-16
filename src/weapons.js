@@ -219,7 +219,16 @@ export function ammoSellPrice(type) { return Math.round(AMMO[type].price * SELL_
 // Thrown grenades: a ballistic arc that bounces off the ground, a fuse, and a
 // blast. Drawn into the FX buffer like everything else that moves.
 export class Grenades {
-  constructor(world, chunks) { this.world = world; this.chunks = chunks; this.list = []; this.blasts = []; }
+  constructor(world, chunks) { this.world = world; this.chunks = chunks; this.list = []; this.blasts = []; this.pending = []; }
+
+  // A tank shell: fast, nearly flat, and it goes off on whatever it hits
+  // first - the ground, a wall, or a zombie (`near` says if one's in reach)
+  fire(from, dir, speed, radius) {
+    this.list.push({ x: from.x, y: from.y, z: from.z, vx: dir.x * speed, vy: dir.y * speed, vz: dir.z * speed, t: 3, spin: 0, shell: true, r: radius });
+  }
+
+  // Something big going up (a crashed helicopter): reported by the next update()
+  explode(x, y, z, r) { this.pending.push({ x, y, z, r }); }
 
   throw(from, dir, speed = 17) {
     this.list.push({
@@ -230,10 +239,21 @@ export class Grenades {
   }
 
   // returns blast centres that went off this frame
-  update(dt) {
+  update(dt, near = null) {
     const out = [];
+    for (const b of this.pending) { out.push(b); this.blasts.push({ ...b, t: 0 }); }
+    this.pending.length = 0;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const g = this.list[i];
+      if (g.shell) {
+        g.t -= dt; g.vy -= 4 * dt;
+        g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
+        if (g.t <= 0 || g.y < this.world.height(g.x, g.z) + 0.2 || this.chunks.blocked(g.x, g.z) || (near && near(g.x, g.y, g.z))) {
+          const b = { x: g.x, y: Math.max(g.y, this.world.height(g.x, g.z)), z: g.z, r: g.r };
+          out.push(b); this.blasts.push({ ...b, t: 0 }); this.list.splice(i, 1);
+        }
+        continue;
+      }
       g.t -= dt; g.spin += dt * 12;
       g.vy -= 22 * dt;
       g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
@@ -241,7 +261,8 @@ export class Grenades {
       if (g.y < h) { g.y = h; g.vy = Math.abs(g.vy) * 0.35; g.vx *= 0.6; g.vz *= 0.6; }   // bounce, losing speed
       // walls stop it dead (it drops at the foot of the wall)
       if (this.chunks.blocked(g.x, g.z)) { g.x -= g.vx * dt; g.z -= g.vz * dt; g.vx *= -0.3; g.vz *= -0.3; }
-      if (g.t <= 0) { out.push({ x: g.x, y: g.y, z: g.z }); this.blasts.push({ x: g.x, y: g.y, z: g.z, t: 0 }); this.list.splice(i, 1); }
+      const R = WEAPONS.grenade.radius;
+      if (g.t <= 0) { out.push({ x: g.x, y: g.y, z: g.z, r: R }); this.blasts.push({ x: g.x, y: g.y, z: g.z, r: R, t: 0 }); this.list.splice(i, 1); }
     }
     for (let i = this.blasts.length - 1; i >= 0; i--) { this.blasts[i].t += dt; if (this.blasts[i].t > 0.6) this.blasts.splice(i, 1); }
     return out;
@@ -250,6 +271,12 @@ export class Grenades {
   draw(fx) {
     const model = weaponModel('grenade');
     for (const g of this.list) {
+      if (g.shell) {
+        // a shell is a short bright streak along its flight
+        const k = 0.03;
+        fx.seg(g.x, g.y, g.z, g.x - g.vx * k, g.y - g.vy * k, g.z - g.vz * k, [1, 0.85, 0.4]);
+        continue;
+      }
       const c = Math.cos(g.spin), s = Math.sin(g.spin);
       for (const m of model) {
         const r = (x, y, z) => [g.x + (x * c - y * s) * 2.5, g.y + (x * s + y * c) * 2.5, g.z + z * 2.5];
@@ -259,7 +286,7 @@ export class Grenades {
     }
     // blast: an expanding fireball of rings, orange to red, fading
     for (const b of this.blasts) {
-      const k = b.t / 0.6, R = WEAPONS.grenade.radius * (0.3 + 0.9 * Math.sqrt(k));
+      const k = b.t / 0.6, R = (b.r || WEAPONS.grenade.radius) * (0.3 + 0.9 * Math.sqrt(k));
       const fade = 1 - k;
       const col = [1 * fade, (0.75 - 0.6 * k) * fade, 0.15 * fade];
       for (let ring = 0; ring < 5; ring++) {

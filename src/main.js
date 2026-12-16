@@ -4,6 +4,9 @@
 // shooting + auto-aim, refuelling at petrol stations, pickups, respawning,
 // getting in and out of the car (E), the pistol on foot with its three aim
 // settings, game over + resurrection, and the ?testing URL options (see README).
+// Vehicles: E next to any parked vehicle takes it (vehicles.js has the rules
+// for where they're left); the one you leave stays put; jumping out of a
+// helicopter in the air is a parachute jump.
 import * as THREE from 'three';
 import { World, CHUNK, HIGHWAY } from './world.js';
 import { ChunkManager } from './chunks.js';
@@ -16,6 +19,7 @@ import { Sky, SKIES } from './sky.js';
 import { Player } from './player.js';
 import { WEAPONS, WEAPON_ORDER, AMMO, KILL_CASH, Grenades, owns, inventoryToSave, inventoryFromSave } from './weapons.js';
 import { Shop } from './shop.js';
+import { SPECS, GUNS, TAKEN, Fleet } from './vehicles.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -87,6 +91,9 @@ chunks.onLoad = (ch) => fx.addChunk(ch);
 chunks.onUnload = (ch) => fx.removeChunk(ch);
 const car = new Car(world, chunks, chunks.faceMat, chunks.lineMat);
 scene.add(car.root);
+// the vehicles you've swapped for another one stay where you left them
+const fleet = new Fleet(scene, world, chunks.faceMat, chunks.lineMat);
+chunks.extra = fleet.colliders;
 const player = new Player(world, chunks);
 let onFoot = false;
 const grenades = new Grenades(world, chunks);
@@ -100,10 +107,16 @@ const SAVE_KEY = 'zrt-save';
 let wiping = false, saveT = 0;
 function saveGame() {
   if (wiping) return;      // TRAP: pagehide fires during the reload a wipe triggers - don't save it straight back
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(inventoryToSave(player.inv))); } catch (e) { /* storage full or blocked: play on */ }
+  // your kit, and the kind of vehicle you're in (you start the next visit in it)
+  const vehicle = { type: car.type, col: car.col, fuel: Math.round(car.fuel), health: Math.round(car.health), ammo: car.ammo };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...inventoryToSave(player.inv), vehicle })); } catch (e) { /* storage full or blocked: play on */ }
 }
 function wipeSave() { wiping = true; localStorage.removeItem(SAVE_KEY); }
-try { const raw = localStorage.getItem(SAVE_KEY); if (raw) player.inv = inventoryFromSave(JSON.parse(raw)); } catch (e) { /* unreadable: fresh kit */ }
+let savedVehicle = null;
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) { const data = JSON.parse(raw); player.inv = inventoryFromSave(data); savedVehicle = data.vehicle; }
+} catch (e) { /* unreadable: fresh kit */ }
 addEventListener('pagehide', saveGame);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
@@ -124,11 +137,20 @@ function spawnAt(x, z, heading) {
 }
 // ?x=&z=&heading= override the start point (handy for testing)
 spawnAt(parseFloat(params.get('x') ?? 3), parseFloat(params.get('z') ?? -520), parseFloat(params.get('heading') ?? 0));
+// back in the vehicle you had (?vehicle=tank etc overrides it, for testing)
+(function restoreVehicle() {
+  const v = savedVehicle || {}, type = params.get('vehicle') || v.type;
+  if (!SPECS[type] || type === 'car') return;
+  const num = (n, d) => (Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : d);
+  car.setSpec(type, Number.isFinite(v.col) && v.type === type ? v.col : null);
+  car.ammo = v.type === type && Number.isFinite(v.ammo) ? Math.max(0, Math.floor(v.ammo)) : car.spec.ammo;
+  if (v.type === type) { car.fuel = num(v.fuel, 100); car.health = Math.max(25, num(v.health, 100)); }
+})();
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
 let mouseFire = false;
-const input = { throttle: 0, steer: 0, handbrake: false, fire: false };
+const input = { throttle: 0, steer: 0, handbrake: false, fire: false, lift: 0 };
 addEventListener('keydown', (e) => {
   // the shop page has the keyboard while it's open
   if (shop.open) { e.preventDefault(); if (!e.repeat) shop.key(e.code); return; }
@@ -142,7 +164,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' && onFoot) cycleWeapon(1);
   if (e.code === 'KeyO') setAim(AIM_MODES[(AIM_MODES.indexOf(aimMode) + 1) % AIM_MODES.length], true);
   if (e.code === 'KeyC' && !onFoot) { camMode = (camMode + 1) % CAMS.length; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
-  if (e.code === 'KeyV' && !onFoot) { camMode = camMode === COCKPIT ? 0 : COCKPIT; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
+  if (e.code === 'KeyV' && !onFoot) {
+    if (!car.spec.cockpit) { hud.message(`No cockpit view in the ${car.spec.name.toLowerCase()}`, 1.2); return; }
+    camMode = camMode === COCKPIT ? 0 : COCKPIT; hud.message('Camera: ' + CAM_NAMES[camMode], 1);
+  }
   if (e.code === 'KeyK') { cycleSky(); hud.message('Sky: ' + skyName.toUpperCase()); }
   if (e.code === 'KeyG') {
     const u = chunks.faceMat.uniforms.texOn;
@@ -188,7 +213,7 @@ addEventListener('mouseup', (e) => { if (e.button === 0) mouseFire = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
 const footInput = { moveF: 0, moveR: 0, sprint: false, jump: false };
-const parked = { throttle: 0, steer: 0, handbrake: true, fire: false };
+const parked = { throttle: 0, steer: 0, handbrake: true, fire: false, lift: 0 };
 function readInput() {
   const k = (c) => keys.has(c);
   if (onFoot) {
@@ -209,6 +234,8 @@ function readInput() {
   input.throttle = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
   input.steer = (k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0);
   input.handbrake = k('Space');
+  // helicopters: Space climbs, Shift (or Ctrl) descends
+  input.lift = (k('Space') ? 1 : 0) - (k('ShiftLeft') || k('ShiftRight') || k('ControlLeft') ? 1 : 0);
   input.fire = mouseFire || k('KeyF') || k('KeyJ');
   if (DEMO) { input.throttle = time < DEMO ? 1 : 0; input.fire = true; }
 }
@@ -248,25 +275,70 @@ function respawn() {
 // ---------------------------------------------------------------- on foot
 // E gets out (only when nearly stopped) on the driver's side - the right,
 // it's a UK car - or the other side, behind, or in front if that's blocked.
-// E near the car gets back in.
+// In a helicopter in the air, E is a parachute jump: you go, it falls.
+// On foot, E gets into whatever you're next to: your own vehicle, one you
+// left earlier, or any parked one (that's stealing it).
+const name = (type) => SPECS[type].name.toLowerCase();
+// how far you are from a vehicle's side (it has to be at your level: not a helicopter overhead)
+const reach = (rec) => (Math.abs((rec.y ?? world.height(rec.x, rec.z)) - player.pos.y) > 2.5 ? Infinity
+  : Math.hypot(rec.x - player.pos.x, rec.z - player.pos.z) - SPECS[rec.type].radius);
+// the nearest vehicle you could get into from where you're standing
+function vehicleNearby() {
+  let best = null, bd = 2.2;
+  const consider = (rec, from) => { const d = reach(rec); if (d < bd) { bd = d; best = { rec, from }; } };
+  consider({ x: car.pos.x, y: car.pos.y, z: car.pos.z, type: car.type }, 'mine');
+  for (const rec of fleet.left) consider(rec, 'fleet');
+  for (const ch of chunks.chunks.values()) for (const rec of ch.vehicles) consider(rec, 'parked');
+  return best;
+}
+function getIn(text) {
+  onFoot = false;
+  player.active = false;
+  car.engineOn = true;
+  deadShown = false;
+  unlockMouse();
+  hud.message(text, 1.6);
+}
+// swap the vehicle you were in for this one (the old one stays where it is)
+function takeVehicle({ rec, from }) {
+  fleet.leave(car);
+  if (from === 'parked') { TAKEN.add(rec.id); chunks.rebuildAt(rec.x, rec.z); }
+  else fleet.take(rec);
+  car.setSpec(rec.type, rec.col);
+  car.place(rec.x, rec.y ?? world.height(rec.x, rec.z), rec.z, rec.yaw);
+  car.fuel = rec.fuel; car.health = rec.health; car.ammo = rec.ammo;
+  if (camMode === COCKPIT && !car.spec.cockpit) camMode = 0;
+  const s = car.spec;
+  getIn(from === 'fleet' ? `Back in the ${name(rec.type)}` : s.fly ? `${s.name}! Space to climb, Shift to descend` : `You took the ${name(rec.type)}`);
+}
 function toggleVehicle() {
   if (onFoot) {
-    if (player.health <= 0) return;
-    if (player.pos.distanceTo(car.pos) < 4) {
-      onFoot = false;
-      player.active = false;
-      car.engineOn = true;
-      unlockMouse();
-      hud.message('Back in the car', 1.2);
-    } else {
-      hud.message(`Your car is ${Math.round(player.pos.distanceTo(car.pos))} m away`, 1.5);
-    }
+    if (player.health <= 0 || !player.onGround) return;
+    const near = vehicleNearby();
+    if (near && near.from === 'mine') getIn(`Back in the ${name(car.type)}`);
+    else if (near) takeVehicle(near);
+    else hud.message(`Your ${name(car.type)} is ${Math.round(player.pos.distanceTo(car.pos))} m away`, 1.5);
+    return;
+  }
+  const s = car.spec;
+  const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+  const rx = -fz, rz = fx;                    // the right (driver's side)
+  if (s.fly && car.altitude > 0.6) {
+    // out of the door in mid-air: the parachute does the rest. The helicopter
+    // has nobody flying it, so it comes down (main loop: car.crashed)
+    player.drop(car.pos.x + rx * 1.8, car.pos.y + 0.6, car.pos.z + rz * 1.8, car.heading, car.vel.x, car.vel.z);
+    onFoot = true;
+    player.active = true;
+    car.engineOn = false;
+    if (camMode === COCKPIT) camMode = 0;
+    wasCockpit = null;
+    hud.message(car.altitude > 3 ? 'GERONIMO!' : 'Out you hop', 2);
+    lockMouse();
     return;
   }
   if (car.speed > 4) { hud.message('Slow down to get out', 1.2); return; }
-  const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
-  const rx = -fz, rz = fx;                    // the car's right (driver's side)
-  const spots = [[rx * 2.4, rz * 2.4], [-rx * 2.4, -rz * 2.4], [-fx * 3.8, -fz * 3.8], [fx * 3.8, fz * 3.8]];
+  const side = s.radius + 0.5, end = Math.max(-s.size[1], s.size[3]) + 1.2;
+  const spots = [[rx * side, rz * side], [-rx * side, -rz * side], [-fx * end, -fz * end], [fx * end, fz * end]];
   for (const [dx, dz] of spots) {
     if (player.place(car.pos.x + dx, car.pos.z + dz, car.heading)) {
       onFoot = true;
@@ -386,7 +458,8 @@ document.getElementById('go-restart').addEventListener('click', () => { wipeSave
   const el = document.getElementById('save-line'), inv = player.inv;
   if (!localStorage.getItem(SAVE_KEY)) { el.classList.add('hidden'); return; }
   const kit = WEAPON_ORDER.filter((id) => owns(inv, id)).map((id) => WEAPONS[id].name).join(', ') || 'no weapons';
-  document.getElementById('save-kit').textContent = `£${inv.cash} · ${kit}`;
+  const ride = car.type !== 'car' ? ` · ${car.spec.name}` : '';
+  document.getElementById('save-kit').textContent = `£${inv.cash} · ${kit}${ride}`;
   el.addEventListener('click', (e) => e.stopPropagation());
   document.getElementById('save-forget').addEventListener('click', () => {
     wipeSave();
@@ -478,16 +551,26 @@ function footShoot(dt) {
   }
 }
 
+// The vehicle's own gun (vehicles.js GUNS): it auto-aims like the car's
+// turret always has. Some vehicles have none - vans don't come armed.
 function shoot(dt) {
   if (onFoot) return footShoot(dt);
-  target = zombies.findTarget(car);
-  // the turret sits 1.9m up: it can't lock on to zombies behind buildings
-  _o.set(car.pos.x, car.pos.y + 1.9, car.pos.z);
+  const s = car.spec, g = GUNS[s.gun];
+  if (!g) {
+    target = null;
+    ammoMsgT -= dt;
+    if (input.fire && ammoMsgT <= 0 && !DEMO) { hud.message(`The ${name(car.type)} has no gun`, 1.2); ammoMsgT = 1.5; }
+    return;
+  }
+  target = zombies.findTarget(car, g.range);
+  // the gun's pivot in the world: it can't lock on to zombies behind buildings
+  const ch = Math.cos(car.heading), sh = Math.sin(car.heading), [tx, ty, tz] = s.turret;
+  _o.set(car.pos.x + tx * ch + tz * sh, car.pos.y + ty + 0.3, car.pos.z - tx * sh + tz * ch);
   if (target && !canSee(_o, target)) target = null;
   // swing the turret towards the target
   let want = 0;
   if (target) {
-    want = Math.atan2(target.x - car.pos.x, target.z - car.pos.z) - car.heading;
+    want = Math.atan2(target.x - _o.x, target.z - _o.z) - car.heading;
     want = Math.atan2(Math.sin(want), Math.cos(want));
   }
   let diff = want - car.turretYaw;
@@ -498,18 +581,29 @@ function shoot(dt) {
   ammoMsgT -= dt;
   if (!input.fire || car.health <= 0 || fireCooldown > 0) return;
   if (car.ammo <= 0) {
-    if (ammoMsgT <= 0) { hud.message('OUT OF AMMO — find a yellow crate', 1.5); ammoMsgT = 1.5; }
+    if (ammoMsgT <= 0) { hud.message(`OUT OF ${g.label} — find a yellow crate`, 1.5); ammoMsgT = 1.5; }
     return;
   }
-  fireCooldown = 0.1;
+  fireCooldown = g.cooldown;
   car.ammo--;
   zombies.noise = 4;
   const a = car.heading + car.turretYaw;
   const dx = Math.sin(a), dz = Math.cos(a);
-  _muzzle.set(car.pos.x + dx * 1.6, car.pos.y + 1.9, car.pos.z + dz * 1.6);
+  const barrel = g.cannon ? 5.3 : 1.6;
+  _muzzle.set(_o.x + dx * barrel, _o.y - 0.1, _o.z + dz * barrel);
+  if (g.cannon) {
+    // the shell flies at the target's chest (or straight ahead) and goes off where it lands
+    if (target) _d.set(target.x - _muzzle.x, target.y + 1 - _muzzle.y, target.z - _muzzle.z).normalize();
+    else _d.set(dx, 0.02, dz).normalize();
+    grenades.fire(_muzzle, _d, g.speed, g.blast);
+    fx.tracer(_muzzle, _end.copy(_muzzle).addScaledVector(_d, 2), [1, 0.9, 0.5], 0.1);
+    shake = Math.max(shake, 0.25);
+    car.impact = Math.max(car.impact, 4);
+    return;
+  }
   if (target) {
     _end.set(target.x + (Math.random() - 0.5) * 0.3, target.y + 1.1 + Math.random() * 0.5, target.z);
-    zombies.hit(target, 1, dx * 9, 3 + Math.random() * 3, dz * 9);
+    zombies.hit(target, g.damage, dx * 9, 3 + Math.random() * 3, dz * 9);
   } else {
     // no target: the burst flies ahead and stops at the first wall
     _d.set(dx, (Math.random() - 0.5) / 90, dz).normalize();
@@ -538,8 +632,10 @@ function footCamera(dt) {
   _aim.set(Math.sin(h) * Math.cos(p), Math.sin(p), Math.cos(h) * Math.cos(p));
   const rx = -Math.cos(h), rz = Math.sin(h);
   // shoulder offset: you stand left of the crosshair, so you never hide what you're aiming at
-  _head.set(player.pos.x + rx * 1.05, player.pos.y + 2.05, player.pos.z + rz * 1.05);
-  const back = dead ? 7 : 3.1;
+  // under a parachute the camera hangs further back and higher, so you see the canopy
+  const ch = player.chuteState === 'open' ? player.chute : 0;
+  _head.set(player.pos.x + rx * 1.05, player.pos.y + 2.05 + ch * 2.5, player.pos.z + rz * 1.05);
+  const back = dead ? 7 : 3.1 + ch * 6;
   let reach = back;
   for (let t = 0.5; t <= back; t += 0.5) {
     const x = _head.x - _aim.x * t, y = _head.y - _aim.y * t + (dead ? t * 0.6 : 0), z = _head.z - _aim.z * t;
@@ -548,7 +644,9 @@ function footCamera(dt) {
   _cam.set(_head.x - _aim.x * reach, _head.y - _aim.y * reach + (dead ? reach * 0.6 : 0), _head.z - _aim.z * reach);
   const g = world.height(_cam.x, _cam.z) + 0.4;
   if (_cam.y < g) _cam.y = g;
-  camera.position.lerp(_cam, 1 - Math.exp(-dt * 25));
+  // a long way off (you just bailed out of a helicopter): cut, don't swoop
+  if (camera.position.distanceTo(_cam) > 15) camera.position.copy(_cam);
+  else camera.position.lerp(_cam, 1 - Math.exp(-dt * 25));
   shake = Math.max(0, shake - dt * 0.3);
   if (shake > 0.002) camera.position.y += (Math.random() - 0.5) * shake;
   _look.copy(_head).addScaledVector(_aim, 40);
@@ -558,7 +656,7 @@ const _camCols = [];
 
 function updateCamera(dt) {
   if (onFoot) return footCamera(dt);
-  const cockpit = camMode === COCKPIT;
+  const cockpit = camMode === COCKPIT && !!car.spec.cockpit;
   if (cockpit !== wasCockpit) {
     wasCockpit = cockpit;
     car.setCockpit(cockpit);
@@ -587,11 +685,13 @@ function updateCamera(dt) {
     return;
   }
 
-  const [dist, height] = CAMS[camMode];
+  // bigger vehicles get the camera further back (a helicopter's rotor is 12 m across)
+  const view = CAMS[camMode] || CAMS[0], dist = view[0] * car.spec.cam, height = view[1] * car.spec.cam;
   car.forward(_fwd);
   _desired.set(car.pos.x - _fwd.x * dist, car.pos.y + height, car.pos.z - _fwd.z * dist);
   const k = 1 - Math.exp(-dt * 5);
-  camera.position.lerp(_desired, k);
+  if (camera.position.distanceTo(_desired) > 60) camera.position.copy(_desired);   // a cut, not a long swoop
+  else camera.position.lerp(_desired, k);
   const g = world.height(camera.position.x, camera.position.z) + 1.2;
   if (camera.position.y < g) camera.position.y = g;
   shake = Math.max(shake * Math.exp(-dt * 7), car.impact * 0.04);
@@ -635,7 +735,7 @@ function frame() {
 
     // petrol station: stop under the canopy to refuel + patch up
     refuelMsgT -= dt;
-    if (!onFoot && chunks.stationNear(car.pos.x, car.pos.z) && car.speed < 2.5 && car.health > 0) {
+    if (!onFoot && car.onGround && chunks.stationNear(car.pos.x, car.pos.z) && car.speed < 2.5 && car.health > 0) {
       if (car.fuel < 100 || car.health < 100) {
         car.fuel = Math.min(100, car.fuel + 14 * dt);
         car.health = Math.min(100, car.health + 5 * dt);
@@ -654,8 +754,8 @@ function frame() {
         }
         if (p.type === 'repair') { player.health = Math.min(100, player.health + 40); hud.message('+40 HEALTH'); }
       }
-    } else for (const p of fx.collect(car)) {
-      if (p.type === 'ammo') { car.ammo += 60; hud.message('+60 AMMO'); }
+    } else for (const p of fx.collect(car, (q) => q.type !== 'ammo' || !!GUNS[car.spec.gun])) {
+      if (p.type === 'ammo') { const g = GUNS[car.spec.gun]; car.ammo += g.crate; hud.message(`+${g.crate} ${g.label}`); }
       if (p.type === 'fuel') { car.fuel = Math.min(100, car.fuel + 35); hud.message('+35 PETROL'); }
       if (p.type === 'repair') { car.health = Math.min(100, car.health + 40); hud.message('+40 REPAIR'); }
     }
@@ -664,13 +764,21 @@ function frame() {
     zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
     fx.waypoint = hud.selected;
     // grenades: blasts kill everything nearby - and hurt you if you're close
-    for (const b of grenades.update(dt)) {
-      zombies.blast(b.x, b.y, b.z, WEAPONS.grenade.radius);
-      const R = WEAPONS.grenade.radius;
-      const dp = Math.hypot(player.pos.x - b.x, player.pos.z - b.z);
+    // a helicopter with nobody flying it (or no fuel) hits the ground and goes up
+    if (car.crashed) {
+      car.crashed = false;
+      grenades.explode(car.pos.x, car.pos.y + 1, car.pos.z, 10);
+      hud.message(onFoot ? 'Well. It was nice while it lasted.' : 'CRASHED — press R, or E to get out', onFoot ? 2.5 : 9999);
+      deadShown = !onFoot;
+    }
+    const shellNear = (x, y, z) => zombies.list.some((q) => q.state !== 'dead' && Math.abs(q.x - x) < 1.3 && Math.abs(q.z - z) < 1.3 && y < q.y + 2.2);
+    for (const b of grenades.update(dt, shellNear)) {
+      const R = b.r;
+      zombies.blast(b.x, b.y, b.z, R);
+      const dp = Math.hypot(player.pos.x - b.x, player.pos.z - b.z, player.pos.y - b.y);
       if (onFoot && dp < R) player.health = Math.max(0, player.health - 120 * (1 - dp / R));
-      const dc = Math.hypot(car.pos.x - b.x, car.pos.z - b.z);
-      if (dc < R) car.health = Math.max(0, car.health - 45 * (1 - dc / R));
+      const dc = Math.hypot(car.pos.x - b.x, car.pos.z - b.z, car.pos.y - b.y);
+      if (dc < R) car.damage(45 * (1 - dc / R));
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
     fx.update(dt, time, who, target, viewDist(), (f) => { player.draw(f); grenades.draw(f); });
@@ -686,8 +794,10 @@ function frame() {
   document.getElementById('crosshair').classList.toggle('hidden', !onFoot || gameOver || shop.open || player.health <= 0);
   findShop();
   const promptEl = document.getElementById('prompt');
-  promptEl.classList.toggle('hidden', !nearShop || shop.open);
+  const nearCar = onFoot && player.onGround && !nearShop && player.health > 0 && !gameOver ? vehicleNearby() : null;
+  promptEl.classList.toggle('hidden', (!nearShop && !nearCar) || shop.open);
   if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
+  else if (nearCar) promptEl.innerHTML = nearCar.from === 'parked' ? `<b>E</b> take the ${name(nearCar.rec.type)}` : `<b>E</b> get in`;
   document.getElementById('hurt').style.opacity = onFoot ? Math.min(0.7, (100 - player.health) / 140 + (zombies.attackers ? 0.25 : 0)) : 0;
   const focus = onFoot ? player : car;
   const pending = chunks.update(focus.pos.x, focus.pos.z, 5);
@@ -695,16 +805,17 @@ function frame() {
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
 
-  const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [];
+  const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left];
   for (const ch of chunks.chunks.values()) {
     for (const s of ch.stations) stations.push(s);
+    for (const v of ch.vehicles) vehicles.push(v);
     for (const s of ch.shops) gunShops.push(s);
     water.push(ch.water);
   }
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water,
+    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
@@ -734,4 +845,9 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); } };
+window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
+  fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, setFoot: (v) => { onFoot = v; player.active = v; },
+  // testing: settle the camera at once (headless Chrome draws very few frames)
+  settle: () => { car.pose(0); for (let i = 0; i < 4; i++) updateCamera(1); },
+  // testing: one shot of the vehicle's gun now
+  vehicleFire: () => { input.fire = true; fireCooldown = 0; shoot(1 / 60); input.fire = false; return target; } };

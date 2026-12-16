@@ -123,7 +123,7 @@ export class Zombies {
         const s = carSpeed;
         this.hit(z, 99, car.vel.x * 1.1 + (Math.random() - 0.5) * 4, 5 + s * 0.35, car.vel.z * 1.1 + (Math.random() - 0.5) * 4);
         car.vel.multiplyScalar(0.96);
-        car.health = Math.max(0, car.health - 0.6);
+        car.damage(0.6);                  // through its armour: a tank barely notices
         continue;
       }
       // Close enough to claw at the car, or to bite you
@@ -152,7 +152,10 @@ export class Zombies {
       if (dist < 120 || ((i + (time * 60 | 0)) & 3) === 0) z.y = this.world.height(z.x, z.z);
     }
     // Zombies clawing at a slow car hurt it; bites hurt you far more
-    if (attackers > 0 && who.health > 0) who.health = Math.max(0, who.health - attackers * (player ? 14 : 6) * dt);
+    if (attackers > 0 && who.health > 0) {
+      if (player) player.health = Math.max(0, player.health - attackers * 14 * dt);
+      else car.damage(attackers * 6 * dt);
+    }
     this.attackers = attackers;
     this.draw(car, viewDist);
   }

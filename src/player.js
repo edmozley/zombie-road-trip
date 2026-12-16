@@ -11,6 +11,11 @@
 //    people stop against walls, cars bounce off them.
 //  - You can jump onto nothing taller than you can step: colliders always
 //    block unless you're above their top (a low wall, a jump over a crate).
+//  - Parachute (jumping out of a helicopter): a static line opens it 0.7 s
+//    after you leave, as paratroopers' do - if there's room (2.5 m+). A
+//    square canopy always flies forward: W faster, S slower, A/D slip
+//    sideways, the mouse turns. You can't land on a roof (you slide off the
+//    edge). Landing hard without one hurts - that's falls in general.
 import * as THREE from 'three';
 import { rgb } from './geo.js';
 import { clamp } from './noise.js';
@@ -19,6 +24,8 @@ import { newInventory, weaponModel } from './weapons.js';
 const G = 22;
 const RADIUS = 0.45;
 const WALK = 4.2, SPRINT = 7.6;      // m/s (a brisk walk, a flat-out run)
+const CHUTE = { line: 0.7, sink: 4.5, glide: 5.5, open: 0.7 };
+const HARD_LANDING = 12;             // m/s down before a landing hurts (a fall of ~3 m)
 // jacket, face, trousers, boots, backpack, pistol: different colours break the
 // figure into parts, which reads far better than one colour all over
 const BODY = rgb(0x3ce8ff), HEAD = rgb(0xb8f6ff), TROUSERS = rgb(0x3d6bff), BOOT = rgb(0xa8a8bc),
@@ -40,6 +47,22 @@ export class Player {
     this.phase = 0;
     this.recoil = 0;
     this._cols = [];
+    this.chute = 0;          // 0..1 how open the parachute is
+    this.chuteState = null;  // 'packed' (just jumped), 'open', 'down' (collapsing after landing)
+    this.airT = 0;
+  }
+
+  // Leave a helicopter in the air at (x, y, z), carrying its speed with you
+  drop(x, y, z, heading, vx, vz) {
+    this.pos.set(x, y, z);
+    this.vel.set(vx, 0, vz);
+    this.vy = 0;
+    this.heading = heading;
+    this.pitch = -0.25;
+    this.onGround = false;
+    this.chuteState = 'packed';
+    this.chute = 0;
+    this.airT = 0;
   }
 
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
@@ -77,9 +100,14 @@ export class Player {
     const water = this.world.waterAt(this.pos.x, this.pos.z);
     this.inWater = water !== null && this.pos.y < water - 0.3;
     if (this.inWater) top *= 0.4;                     // wading
-    const tx = (fx * mf + rx * mr) * top, tz = (fz * mf + rz * mr) * top;
+    let tx = (fx * mf + rx * mr) * top, tz = (fz * mf + rz * mr) * top;
     // quick to start and stop, but not instant (a little weight to it)
-    const k = 1 - Math.exp(-(this.onGround ? 12 : 1.5) * dt);
+    let k = 1 - Math.exp(-(this.onGround ? 12 : 1.5) * dt);
+    if (this.chuteState === 'open') {
+      const g = CHUTE.glide + mf * 3;
+      tx = fx * g + rx * mr * 2; tz = fz * g + rz * mr * 2;
+      k = 1 - Math.exp(-1.2 * dt);
+    }
     this.vel.x += (tx - this.vel.x) * k;
     this.vel.z += (tz - this.vel.z) * k;
     this.pos.x += this.vel.x * dt;
@@ -110,9 +138,27 @@ export class Player {
     // vertical: gravity, a jump, and stepping down slopes without flying off them
     const ground = this.world.height(this.pos.x, this.pos.z);
     if (input.jump && this.onGround && !dead && !this.inWater) { this.vy = 6.5; this.onGround = false; }
-    this.vy -= G * dt;
+    // an open canopy takes your weight (gravity fades out as it opens)
+    this.vy -= G * dt * (this.chuteState === 'open' ? 1 - this.chute : 1);
+    // the static line: open the canopy a moment after leaving, if there's room
+    if (this.chuteState === 'packed' && !this.onGround) {
+      this.airT += dt;
+      if (this.airT > CHUTE.line && this.pos.y - ground > 2.5) this.chuteState = 'open';
+    }
+    if (this.chuteState === 'open') {
+      this.chute = Math.min(1, this.chute + dt / CHUTE.open);
+      this.vy += (-CHUTE.sink - this.vy) * Math.min(1, dt * 3 * this.chute);
+    } else if (this.chuteState === 'down') {
+      this.chute = Math.max(0, this.chute - dt / 0.8);
+      if (!this.chute) this.chuteState = null;
+    }
     this.pos.y += this.vy * dt;
-    if (this.pos.y <= ground) { this.pos.y = ground; this.vy = 0; this.onGround = true; }
+    if (this.pos.y <= ground) {
+      const hit = -this.vy;
+      if (!this.onGround && hit > HARD_LANDING && !dead) this.health = Math.max(0, this.health - (hit - HARD_LANDING) * 9);
+      if (this.chuteState) this.chuteState = this.chute > 0 ? 'down' : null;
+      this.pos.y = ground; this.vy = 0; this.onGround = true;
+    }
     else if (this.onGround && this.pos.y - ground < 0.6 && this.vy <= 0) { this.pos.y = ground; this.vy = 0; }
     else this.onGround = false;
 
@@ -208,6 +254,35 @@ export class Player {
       const put = (x, y, z) => { x *= 1.3; y *= 1.3; z *= 1.3;
         return grenade ? [hx + x, hy + y + 0.05, hz + z] : [hx + x, hy + y * cp + z * sp, hz + z * cp - y * sp]; };
       seg(put(m[0], m[1], m[2]), put(m[3], m[4], m[5]), m[6]);
+    }
+    if (this.chute > 0) this.drawChute(seg, shY);
+  }
+
+  // The canopy: an arched wing of 8 cells (orange and white, so it reads as a
+  // parachute from any angle), on lines to your shoulders. It billows open,
+  // and after landing it sinks down on top of you.
+  drawChute(seg, shY) {
+    const k = this.chute, n = 8, span = 3.2 * (0.35 + 0.65 * k);
+    const top = shY + 1.2 + 3.4 * k;
+    const at = (i, z) => {
+      const x = -span + (2 * span * i) / n;
+      return [x, top - (x / span) ** 2 * 1.3 * k - Math.abs(z) * 0.15, z];
+    };
+    const WHITE = [0.9, 0.9, 0.95];
+    for (let i = 0; i <= n; i++) {
+      const c = i % 2 ? PACK : WHITE;
+      const front = at(i, 1.3), mid = at(i, 0), back = at(i, -1.2);
+      mid[1] += 0.1 * k;                                    // the aerofoil hump
+      seg(front, mid, c); seg(mid, back, c);
+      if (i < n) {
+        const cc = i % 2 ? WHITE : PACK;
+        seg(front, at(i + 1, 1.3), cc); seg(back, at(i + 1, -1.2), cc);
+      }
+    }
+    // rigging lines from four points under the canopy to the shoulders
+    for (const i of [0, 2, n - 2, n]) {
+      const p = at(i, 0.1), s = i < n / 2 ? 1 : -1;
+      seg(p, [-s * 0.24, shY, 0], BOOT);
     }
   }
 }

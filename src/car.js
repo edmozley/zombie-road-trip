@@ -1,12 +1,21 @@
-// Arcade car: drifts, jumps off crests, bounces off buildings.
+// The vehicle you're driving (or flying). It started life as "the car" and
+// kept the name, but setSpec() re-dresses it as any vehicle in vehicles.js:
+// a motorbike, a van, a tank, a helicopter... Each has its own handling.
+//
+// Driving: arcade physics - drifts, jumps off crests, bounces off buildings.
+// Tracks (the tank) turn on the spot instead of steering like a car.
+// Flying (helicopters): W/S tilt the nose to fly forward/back, A/D turn,
+// lift (Space up, Shift down) climbs and descends, and it hovers on its own
+// when you let go. The rotor needs ~2 s to spin up. With nobody at the
+// controls (you jumped) or no fuel, it simply falls - and a heavy landing
+// with no power is a crash (`crashed` is set; main.js blows it up).
 import * as THREE from 'three';
 import { GeoBuilder, rgb } from './geo.js';
 import { clamp } from './noise.js';
+import { SPECS, writer, wheel, drawVehicle, turretModel, rotorBlades, tailRotor, riderModel } from './vehicles.js';
 
-const BODY = rgb(0xff8a00), CABIN = rgb(0xffe0b0), WHEEL = rgb(0x9a9ab0), GUN = rgb(0xff3b3b), LIGHT = rgb(0xfff6a0);
 const G = 28;           // gravity (a bit heavier than real for punchy jumps)
-const WHEELBASE = 2.7;
-const RADIUS = 1.9;     // collision radius
+const HELI = { accel: 15, top: 46, yaw: 1.5, climb: 9, ceiling: 220, spinUp: 0.55 };
 
 function makeMesh(builder, faceMat, lineMat) {
   const g = builder.build();
@@ -14,41 +23,6 @@ function makeMesh(builder, faceMat, lineMat) {
   if (g.faces) grp.add(new THREE.Mesh(g.faces, faceMat));
   if (g.lines) grp.add(new THREE.LineSegments(g.lines, lineMat));
   return grp;
-}
-
-function buildBody(b) {
-  // chassis (car faces +z)
-  b.box(-1, 0.35, -2.2, 1, 1.0, 2.2, BODY);
-  // cabin: sloped windscreen + rear window
-  const y0 = 1.0, y1 = 1.6;
-  const bot = [[-0.95, y0, -1.3], [0.95, y0, -1.3], [0.95, y0, 0.8], [-0.95, y0, 0.8]];
-  const top = [[-0.8, y1, -1.0], [0.8, y1, -1.0], [0.8, y1, 0.2], [-0.8, y1, 0.2]];
-  b.ring(top, CABIN);
-  for (let i = 0; i < 4; i++) b.line(bot[i], top[i], CABIN);
-  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; b.quad(bot[i], bot[j], top[j], top[i]); }
-  b.quad(top[0], top[1], top[2], top[3]);
-  // bull bar
-  b.line([-1.05, 0.4, 2.35], [1.05, 0.4, 2.35], BODY);
-  b.line([-1.05, 0.9, 2.35], [1.05, 0.9, 2.35], BODY);
-  for (const x of [-0.9, -0.3, 0.3, 0.9]) b.line([x, 0.4, 2.35], [x, 0.9, 2.35], BODY);
-  // headlights
-  b.rect(-0.9, 0.85, 2.2, -0.5, 2.21, LIGHT);
-  b.rect(0.5, 0.85, 2.2, 0.9, 2.21, LIGHT);
-}
-
-function buildWheel(b) {
-  const n = 8, r = 0.42, w = 0.28;
-  const ringA = [], ringB = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    ringA.push([-w / 2, Math.cos(a) * r, Math.sin(a) * r]);
-    ringB.push([w / 2, Math.cos(a) * r, Math.sin(a) * r]);
-  }
-  b.ring(ringA, WHEEL); b.ring(ringB, WHEEL);
-  for (let i = 0; i < n; i += 2) b.line(ringA[i], ringB[i], WHEEL);
-  for (let i = 0; i < n; i++) b.quad(ringA[i], ringA[(i + 1) % n], ringB[(i + 1) % n], ringB[i]);
-  // spokes so you can see it turn
-  b.line(ringB[0], ringB[4], WHEEL); b.line(ringB[2], ringB[6], WHEEL);
 }
 
 // ---- Cockpit (only visible in the in-car camera) -------------------------
@@ -111,24 +85,19 @@ function buildCockpit(b) {
   b.line([0.1, 0.7, d0 + 0.05], [0.1, 0.45, -0.3], DASH); b.line([-0.1, 0.7, d0 + 0.05], [-0.1, 0.45, -0.3], DASH);
 }
 
-function buildTurret(b) {
-  b.box(-0.35, 0, -0.4, 0.35, 0.35, 0.4, GUN);
-  b.box(-0.07, 0.1, 0.4, 0.07, 0.24, 1.6, GUN, false);
-}
+const DISC = rgb(0x8a8aa8);   // the blur ring at the rotor tips
 
 export class Car {
   constructor(world, chunks, faceMat, lineMat) {
     this.world = world;
     this.chunks = chunks;
+    this.faceMat = faceMat; this.lineMat = lineMat;
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
 
-    const bb = new GeoBuilder(); buildBody(bb);
-    this.exterior = makeMesh(bb, faceMat, lineMat);
-    this.body.add(this.exterior);
-
     // interior for the in-car camera, with moving needles + steering wheel
+    // (only the car has one: other vehicles use the chase cameras)
     const cb = new GeoBuilder(); buildCockpit(cb);
     this.cockpit = makeMesh(cb, faceMat, lineMat);
     this.cockpit.visible = false;
@@ -166,30 +135,75 @@ export class Car {
     tilt.add(this.steeringWheel);
     this.cockpit.add(tilt);
 
-    this.wheels = [];
-    const wb = new GeoBuilder(); buildWheel(wb);
-    const wg = wb.build();
-    for (const [x, z, front] of [[-1.05, 1.45, true], [1.05, 1.45, true], [-1.05, -1.45, false], [1.05, -1.45, false]]) {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, 0.42, z);
-      const spin = new THREE.Group();
-      spin.add(new THREE.Mesh(wg.faces, faceMat));
-      spin.add(new THREE.LineSegments(wg.lines, lineMat));
-      pivot.add(spin);
-      this.body.add(pivot);
-      this.wheels.push({ pivot, spin, front });
-    }
-
-    const tb = new GeoBuilder(); buildTurret(tb);
-    this.turret = makeMesh(tb, faceMat, lineMat);
-    this.turret.position.set(0, 1.6, -0.4);
-    this.body.add(this.turret);
-
+    this.parts = new THREE.Group();     // everything that changes with the vehicle
+    this.body.add(this.parts);
+    this.cockpitOn = false;
+    this.setSpec('car');
     this.reset(0, 0, 0);
   }
 
+  // Re-dress as another kind of vehicle (keeps position; main.js sets the rest)
+  setSpec(type, colHex = null) {
+    for (const o of this.parts.children) o.traverse((m) => { if (m.geometry) m.geometry.dispose(); });
+    this.parts.clear();
+    this.type = type;
+    this.spec = SPECS[type];
+    this.col = colHex ?? this.spec.col;
+    const s = this.spec, col = rgb(this.col);
+
+    const bb = new GeoBuilder();
+    drawVehicle(writer(bb), type, this.col, false);
+    this.exterior = makeMesh(bb, this.faceMat, this.lineMat);
+    this.parts.add(this.exterior);
+    // the rider is seen on a motorbike and in the open buggy
+    if (s.rider) {
+      const rb = new GeoBuilder();
+      riderFor(writer(rb), type);
+      this.exterior.add(makeMesh(rb, this.faceMat, this.lineMat));
+    }
+
+    this.wheels = [];
+    for (const [x, z, r, wd, steers] of s.wheels) {
+      const wb = new GeoBuilder(); wheel(writer(wb), 0, 0, 0, r, wd, undefined, Math.sign(x) || 1);
+      const pivot = new THREE.Group();
+      pivot.position.set(x, r, z);
+      const spin = makeMesh(wb, this.faceMat, this.lineMat);
+      pivot.add(spin);
+      this.parts.add(pivot);
+      this.wheels.push({ pivot, spin, front: !!steers, r });
+    }
+
+    this.turret = null;
+    if (s.gun) {
+      const tb = new GeoBuilder(); turretModel(writer(tb), s.gun, col);
+      this.turret = makeMesh(tb, this.faceMat, this.lineMat);
+      this.turret.position.set(...s.turret);
+      this.parts.add(this.turret);
+    }
+
+    this.rotor = this.tail = this.disc = null;
+    if (s.rotor) {
+      const rb = new GeoBuilder(); rotorBlades(writer(rb), 0, 0);
+      this.rotor = makeMesh(rb, this.faceMat, this.lineMat);
+      this.rotor.position.set(...s.rotor);
+      // a faint ring at the blade tips: what a spinning rotor looks like
+      const db = new GeoBuilder();
+      ringXY(db, 0, 0, 0, 6, 32, DISC);
+      this.disc = makeMesh(db, this.faceMat, this.lineMat);
+      this.disc.rotation.x = Math.PI / 2;
+      this.rotor.add(this.disc);
+      this.parts.add(this.rotor);
+      const tb = new GeoBuilder(); tailRotor(writer(tb, ([x, y, z]) => [x, y - 3.4, z + 9.2]));
+      this.tail = makeMesh(tb, this.faceMat, this.lineMat);
+      this.tail.position.set(0, 3.4, -9.2);
+      this.parts.add(this.tail);
+    }
+    this.setCockpit(this.cockpitOn);
+  }
+
   reset(x, z, heading) {
-    this.pos = new THREE.Vector3(x, this.world.height(x, z) + 1, z);
+    // cars drop the last metre onto their wheels; a helicopter sits on its skids (a drop would hurt)
+    this.pos = new THREE.Vector3(x, this.world.height(x, z) + (this.spec.fly ? 0 : 1), z);
     this.vel = new THREE.Vector3();
     this.heading = heading;
     this.steer = 0;
@@ -200,10 +214,31 @@ export class Car {
     this.wheelSpin = 0;
     this.fuel = 100;
     this.health = 100;
-    this.ammo = 120;
+    this.ammo = this.spec.ammo;
     this.impact = 0;      // last collision strength (for camera shake)
     this.turretYaw = 0;
+    this.rotorSpeed = 0;  // 0..1: helicopters spin up before they can lift
+    this.rotorAngle = 0;
+    this.crashed = false;
   }
+
+  // drop onto a spot (stealing a parked vehicle)
+  place(x, y, z, heading) {
+    this.pos.set(x, y, z);
+    this.vel.set(0, 0, 0);
+    this.vy = 0;
+    this.heading = heading;
+    this.lastGround = y;
+    this.onGround = true;
+    this.steer = 0; this.turretYaw = 0;
+    this.rotorSpeed = 0; this.crashed = false;
+  }
+
+  // every bit of damage goes through armour
+  damage(n) { this.health = Math.max(0, this.health - n / this.spec.armour); }
+
+  get flying() { return !!this.spec.fly && !this.onGround; }
+  get altitude() { return this.pos.y - this.world.height(this.pos.x, this.pos.z); }
 
   forward(out = new THREE.Vector3()) { return out.set(Math.sin(this.heading), 0, Math.cos(this.heading)); }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
@@ -211,6 +246,13 @@ export class Car {
   get forwardSpeed() { return this.vel.x * Math.sin(this.heading) + this.vel.z * Math.cos(this.heading); }
 
   update(dt, input) {
+    if (this.spec.fly) this.fly(dt, input);
+    else this.drive(dt, input);
+    this.pose(dt);
+  }
+
+  drive(dt, input) {
+    const s = this.spec;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const rx = -fz, rz = fx;   // right vector
     let vF = this.vel.x * fx + this.vel.z * fz;
@@ -219,7 +261,7 @@ export class Car {
     const hasFuel = this.fuel > 0 && !dead;
 
     // Steering: less lock at speed
-    const maxSteer = 0.55 / (1 + Math.abs(vF) * 0.045);
+    const maxSteer = s.tracks ? 1 : s.steer / (1 + Math.abs(vF) * 0.045);
     const target = (dead ? 0 : input.steer) * maxSteer;
     this.steer += (target - this.steer) * Math.min(1, dt * 10);
 
@@ -227,63 +269,30 @@ export class Car {
       // Engine / brakes
       const throttle = hasFuel ? input.throttle : 0;
       if (throttle > 0) {
-        vF += throttle * 16 * (1 - clamp(vF / 48, 0, 1)) * dt;
+        vF += throttle * s.accel * (1 - clamp(vF / s.top, 0, 1)) * dt;
       } else if (throttle < 0) {
-        if (vF > 0.5) vF += throttle * 34 * dt;           // braking
-        else vF = Math.max(vF + throttle * 10 * dt, -12); // reverse
+        if (vF > 0.5) vF += throttle * 34 * dt;                                  // braking
+        else vF = Math.max(vF + throttle * Math.min(10, s.accel) * dt, -Math.min(12, s.top * 0.6)); // reverse
       }
       if (input.handbrake) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 9 * dt);
       // rolling resistance + drag
       vF -= vF * (0.12 + Math.abs(vF) * 0.004) * dt;
       // lateral grip (handbrake lets the back slide)
-      const grip = input.handbrake ? 1.4 : 7;
+      const grip = input.handbrake && !s.tracks ? 1.4 : s.grip;
       vR *= Math.exp(-grip * dt);
-      // turn
-      this.heading += (vF * Math.tan(this.steer) / WHEELBASE) * dt * (input.handbrake ? 1.35 : 1);
-      // engineOn is false while you're out of the car: a parked car burns nothing
-      if (hasFuel && this.engineOn !== false) this.fuel = Math.max(0, this.fuel - (0.03 + Math.max(0, throttle) * 0.32) * dt);
+      // turn: tracks spin the hull on the spot; wheels need to be rolling
+      if (s.tracks) { if (hasFuel) this.heading += this.steer * 1.1 * dt * (vF < -0.5 ? -1 : 1); }
+      else this.heading += (vF * Math.tan(this.steer) / s.wheelbase) * dt * (input.handbrake ? 1.35 : 1);
+      // engineOn is false while you're out of it: a parked vehicle burns nothing
+      if (hasFuel && this.engineOn !== false) this.fuel = Math.max(0, this.fuel - (0.03 + Math.max(0, throttle) * 0.32) * s.burn * dt);
     }
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
     this.vel.x = nfx * vF + -nfz * vR;
     this.vel.z = nfz * vF + nfx * vR;
 
-    // Integrate horizontal position
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
-
-    // Buildings & trees
-    this.impact = 0;
-    const cols = this.chunks.collidersNear(this.pos.x, this.pos.z, RADIUS + 1, this._cols || (this._cols = []));
-    for (const c of cols) {
-      if (this.pos.y > c.top) continue;      // flew over it
-      if (c.bottom !== undefined && this.pos.y + 1.5 < c.bottom) continue;  // underneath it (bridge railings)
-      const qx = clamp(this.pos.x, c.x0, c.x1), qz = clamp(this.pos.z, c.z0, c.z1);
-      const dx = this.pos.x - qx, dz = this.pos.z - qz;
-      const dist = Math.hypot(dx, dz);
-      if (dist >= RADIUS) continue;
-      let nx, nz;
-      if (dist < 1e-4) {
-        // centre is inside the box: leave through the nearest side
-        const l = this.pos.x - c.x0, r = c.x1 - this.pos.x, t = this.pos.z - c.z0, bm = c.z1 - this.pos.z;
-        const m = Math.min(l, r, t, bm);
-        if (m === l) { nx = -1; nz = 0; this.pos.x = c.x0 - RADIUS; }
-        else if (m === r) { nx = 1; nz = 0; this.pos.x = c.x1 + RADIUS; }
-        else if (m === t) { nx = 0; nz = -1; this.pos.z = c.z0 - RADIUS; }
-        else { nx = 0; nz = 1; this.pos.z = c.z1 + RADIUS; }
-      } else {
-        nx = dx / dist; nz = dz / dist;
-        this.pos.x += nx * (RADIUS - dist);
-        this.pos.z += nz * (RADIUS - dist);
-      }
-      const vn = this.vel.x * nx + this.vel.z * nz;
-      if (vn < 0) {
-        this.vel.x -= nx * vn * 1.35;
-        this.vel.z -= nz * vn * 1.35;
-        this.vel.x *= 0.7; this.vel.z *= 0.7;
-        this.impact = Math.max(this.impact, -vn);
-        if (-vn > 12) this.health = Math.max(0, this.health - (-vn - 12) * 0.8);
-      }
-    }
+    this.collide(12, 0.8);
 
     // Vertical: follow the ground, but leave it if the ground falls away
     const ground = this.world.height(this.pos.x, this.pos.z);
@@ -298,8 +307,133 @@ export class Car {
       this.onGround = this.pos.y - ground < 0.05;
     }
     this.lastGround = ground;
+    this.wade(dt);
 
-    // Rivers: wading through water drags the car almost to a stop
+    // Body tilt from terrain under the wheels
+    if (this.onGround) {
+      const w = this.world, L = Math.min(1.5, s.wheelbase * 0.55);
+      const hf = w.height(this.pos.x + nfx * L, this.pos.z + nfz * L);
+      const hb = w.height(this.pos.x - nfx * L, this.pos.z - nfz * L);
+      const hr = w.height(this.pos.x - nfz * 1, this.pos.z + nfx * 1);
+      const hl = w.height(this.pos.x + nfz * 1, this.pos.z - nfx * 1);
+      // local +x is the car's left side; positive z-roll raises it
+      const tp = -Math.atan2(hf - hb, L * 2);
+      let tr = Math.atan2(hl - hr, 2);
+      // a motorbike leans into the turn (left turn = steer > 0 = left side down)
+      if (s.lean) tr -= clamp(this.steer * clamp(Math.abs(vF) / 12, 0, 1) * 1.6, -0.6, 0.6);
+      this.pitch += (tp - this.pitch) * Math.min(1, dt * 12);
+      this.roll += (tr - this.roll) * Math.min(1, dt * 12);
+    } else {
+      this.pitch += (0.15 - this.pitch) * dt * 0.8; // nose dips in the air
+    }
+    this.wheelSpin += vF * dt / 0.42;
+  }
+
+  // Helicopters. Rules: lift only once the rotor is up to speed; it hovers
+  // when you let go (the autopilot holds height); it won't climb above the
+  // ceiling; no power (no pilot, no fuel, wrecked) and it drops like a stone.
+  fly(dt, input) {
+    const s = this.spec;
+    const powered = this.health > 0 && this.fuel > 0 && this.engineOn !== false;
+    this.rotorSpeed = clamp(this.rotorSpeed + (powered ? HELI.spinUp : -0.35) * dt, 0, 1);
+    const ready = powered && this.rotorSpeed > 0.85;
+    const ground = this.world.height(this.pos.x, this.pos.z);
+    const agl = this.pos.y - ground;
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    let vF = this.vel.x * fx + this.vel.z * fz;
+    let vR = this.vel.x * -fz + this.vel.z * fx;
+    const throttle = ready && agl > 0.3 ? input.throttle : 0;
+    if (ready && agl > 0.3) {
+      vF += throttle * HELI.accel * (1 - clamp(Math.abs(vF) / HELI.top, 0, 1)) * dt;
+      this.heading += input.steer * HELI.yaw * dt;
+    }
+    // air drag, and sideways drift dies quickly (it's not a hovercraft)
+    vF *= Math.exp(-(this.onGround ? 4 : 0.35) * dt);
+    vR *= Math.exp(-(this.onGround ? 6 : 2.2) * dt);
+    const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
+    this.vel.x = nfx * vF - nfz * vR;
+    this.vel.z = nfz * vF + nfx * vR;
+    // vertical
+    if (ready) {
+      let want = (input.lift || 0) * HELI.climb;
+      if (agl > HELI.ceiling && want > 0) want = 0;
+      // the autopilot flares before touchdown: the last few metres come down
+      // slowly however hard you hold descend, so a powered landing never hurts
+      if (want < 0) want = Math.max(want, -(1.5 + agl * 0.9));
+      this.vy += (want - this.vy) * Math.min(1, dt * 3);
+    } else {
+      this.vy -= G * dt * (1 - this.rotorSpeed * 0.6);   // a winding-down rotor still holds a little
+    }
+    if (powered) this.fuel = Math.max(0, this.fuel - (0.05 + (agl > 0.3 ? 0.2 + Math.abs(throttle) * 0.15 : 0)) * s.burn * dt);
+
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    this.pos.y += this.vy * dt;
+    this.collide(6, 2.5);
+
+    const g2 = this.world.height(this.pos.x, this.pos.z);
+    if (this.pos.y <= g2) {
+      // landing: gentle is fine, heavy hurts, and a fall with no power is a crash
+      const hit = -this.vy;
+      if (hit > 16 && !powered) { this.crashed = true; this.health = 0; }
+      else if (hit > 7) { this.damage((hit - 7) * 6); this.impact = Math.max(this.impact, hit * 0.5); }
+      this.pos.y = g2; this.vy = 0;
+      this.onGround = true;
+    } else {
+      // TRAP: "within 5 cm" only counts as landed when it isn't falling fast:
+      // otherwise a crash can stop just above the ground and never be felt
+      this.onGround = this.pos.y - g2 < 0.05 && this.vy > -1;
+    }
+    this.wade(dt);
+    // tilt: the nose dips to fly forward, it banks into turns, sits level on its skids
+    const air = !this.onGround;
+    const tp = air ? throttle * 0.22 + clamp(vF / HELI.top, -1, 1) * 0.06 : 0;
+    const tr = air ? -input.steer * clamp(Math.abs(vF) / 20, 0.2, 1) * 0.3 : 0;
+    this.pitch += (tp - this.pitch) * Math.min(1, dt * 3);
+    this.roll += (tr - this.roll) * Math.min(1, dt * 3);
+    this.rotorAngle += this.rotorSpeed * 38 * dt;
+  }
+
+  // Buildings, trees, parked vehicles. Above a box's top you fly over it.
+  // `hard` = impact speed before it hurts; `k` = damage per m/s over that.
+  collide(hard, k) {
+    const R = this.spec.radius;
+    this.impact = 0;
+    const cols = this.chunks.collidersNear(this.pos.x, this.pos.z, R + 1, this._cols || (this._cols = []));
+    for (const c of cols) {
+      if (this.pos.y > c.top) continue;      // flew over it
+      if (c.bottom !== undefined && this.pos.y + 1.5 < c.bottom) continue;  // underneath it (bridge railings)
+      const qx = clamp(this.pos.x, c.x0, c.x1), qz = clamp(this.pos.z, c.z0, c.z1);
+      const dx = this.pos.x - qx, dz = this.pos.z - qz;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= R) continue;
+      let nx, nz;
+      if (dist < 1e-4) {
+        // centre is inside the box: leave through the nearest side
+        const l = this.pos.x - c.x0, r = c.x1 - this.pos.x, t = this.pos.z - c.z0, bm = c.z1 - this.pos.z;
+        const m = Math.min(l, r, t, bm);
+        if (m === l) { nx = -1; nz = 0; this.pos.x = c.x0 - R; }
+        else if (m === r) { nx = 1; nz = 0; this.pos.x = c.x1 + R; }
+        else if (m === t) { nx = 0; nz = -1; this.pos.z = c.z0 - R; }
+        else { nx = 0; nz = 1; this.pos.z = c.z1 + R; }
+      } else {
+        nx = dx / dist; nz = dz / dist;
+        this.pos.x += nx * (R - dist);
+        this.pos.z += nz * (R - dist);
+      }
+      const vn = this.vel.x * nx + this.vel.z * nz;
+      if (vn < 0) {
+        this.vel.x -= nx * vn * 1.35;
+        this.vel.z -= nz * vn * 1.35;
+        this.vel.x *= 0.7; this.vel.z *= 0.7;
+        this.impact = Math.max(this.impact, -vn);
+        if (-vn > hard) this.damage((-vn - hard) * k);
+      }
+    }
+  }
+
+  // Rivers: wading through water drags it almost to a stop
+  wade(dt) {
     const water = this.world.waterAt(this.pos.x, this.pos.z);
     this.inWater = water !== null && this.pos.y < water - 0.2;
     if (this.inWater) {
@@ -309,32 +443,23 @@ export class Car {
     } else {
       this.splashed = false;
     }
+  }
 
-    // Body tilt from terrain under the wheels
-    if (this.onGround) {
-      const w = this.world;
-      const hf = w.height(this.pos.x + nfx * 1.5, this.pos.z + nfz * 1.5);
-      const hb = w.height(this.pos.x - nfx * 1.5, this.pos.z - nfz * 1.5);
-      const hr = w.height(this.pos.x - nfz * 1, this.pos.z + nfx * 1);
-      const hl = w.height(this.pos.x + nfz * 1, this.pos.z - nfx * 1);
-      // local +x is the car's left side; positive z-roll raises it
-      const tp = -Math.atan2(hf - hb, 3), tr = Math.atan2(hl - hr, 2);
-      this.pitch += (tp - this.pitch) * Math.min(1, dt * 12);
-      this.roll += (tr - this.roll) * Math.min(1, dt * 12);
-    } else {
-      this.pitch += (0.15 - this.pitch) * dt * 0.8; // nose dips in the air
-    }
-
-    // Visuals
+  // Visuals
+  pose(dt) {
     this.root.position.copy(this.pos);
     this.root.rotation.set(0, this.heading, 0);
     this.body.rotation.set(this.pitch, 0, this.roll);
-    this.wheelSpin += vF * dt / 0.42;
     for (const wh of this.wheels) {
-      wh.spin.rotation.x = this.wheelSpin;
+      wh.spin.rotation.x = this.wheelSpin * 0.42 / wh.r;
       wh.pivot.rotation.y = wh.front ? this.steer : 0;
     }
-    this.turret.rotation.y = this.turretYaw;
+    if (this.turret) this.turret.rotation.y = this.turretYaw;
+    if (this.rotor) {
+      this.rotor.rotation.y = this.rotorAngle;
+      this.tail.rotation.x = this.rotorAngle * 2.3;
+      this.disc.visible = this.rotorSpeed > 0.5;
+    }
 
     if (this.cockpit.visible) {
       // dials sweep clockwise (as the driver sees them) from -2.3 to +2.3 rad
@@ -349,10 +474,19 @@ export class Car {
     }
   }
 
-  // In-car camera: hide the outside of the car, show the interior
+  // In-car camera: hide the outside of the car, show the interior.
+  // Only the car has an interior; everything else stays as it is.
   setCockpit(on) {
-    this.cockpit.visible = on;
-    this.exterior.visible = !on;
-    this.turret.visible = !on;
+    this.cockpitOn = on;
+    const inside = on && !!this.spec.cockpit;
+    this.cockpit.visible = inside;
+    this.exterior.visible = !inside;
+    if (this.turret) this.turret.visible = !inside;
   }
+}
+
+// where the rider sits on each open vehicle
+function riderFor(w, type) {
+  if (type === 'bike') riderModel(w, 0.9, -0.3, 1.06, 0.42, true);
+  else riderModel(w, 0.75, -0.7, 1.1, 0.35, false);
 }

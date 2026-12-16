@@ -19,6 +19,7 @@ const POI_LABEL = {
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
+const GUN_LABEL = { mg: 'AMMO', heavy: 'AMMO', chain: 'AMMO', cannon: 'SHELLS' };
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
 // Where is (x,z) relative to the car? right/fwd in metres from the driver's
@@ -46,7 +47,7 @@ export class HUD {
       fps: $('fps'), debug: $('debug'), place: $('place'),
       speed: $('speed'), fuel: $('fuel-bar'), health: $('health-bar'),
       ammo: $('ammo'), kills: $('kills'), msg: $('msg'),
-      bar1: $('bar1-label'), bar2: $('bar2-label'), ammoLabel: $('ammo-label'), cash: $('cash'),
+      bar1: $('bar1-label'), bar2: $('bar2-label'), ammoLabel: $('ammo-label'), cash: $('cash'), unit: $('speed-unit'),
     };
     this.footMode = null;
     this.map = $('minimap');
@@ -76,12 +77,16 @@ export class HUD {
     }
     const mph = Math.round(s.car.speed * 2.237);
     this.el.speed.textContent = mph;
+    // flying: height above the ground under you, next to the speed
+    const v = s.vehicle, alt = !s.onFoot && v.spec.fly ? Math.max(0, Math.round(v.altitude)) : null;
+    const unit = alt === null ? 'MPH' : `MPH · ${alt} M UP`;
+    if (this.el.unit.textContent !== unit) this.el.unit.textContent = unit;
     // On foot the dashboard shows you: your health, the car's armour (so you
     // know whether it's worth walking back to) and pistol rounds
     if (this.footMode !== s.onFoot) {
       this.footMode = s.onFoot;
       this.el.bar1.textContent = s.onFoot ? 'HEALTH' : 'PETROL';
-      this.el.bar2.textContent = s.onFoot ? 'CAR' : 'ARMOUR';
+      this.el.bar2.textContent = s.onFoot ? 'VEHICLE' : 'ARMOUR';
     }
     // on foot: the weapon in your hands and its ammo; in the car: the turret
     if (s.onFoot) {
@@ -89,7 +94,7 @@ export class HUD {
       this.el.ammoLabel.textContent = w;
       this.el.ammo.textContent = s.inv.ammo[t];
     } else {
-      this.el.ammoLabel.textContent = 'AMMO';
+      this.el.ammoLabel.textContent = GUN_LABEL[s.vehicle.spec.gun] || 'NO GUN';
     }
     this.el.cash.textContent = '£' + s.inv.cash;
     const b1 = s.onFoot ? s.car.health : s.car.fuel, b2 = s.onFoot ? s.vehicle.health : s.car.health;
@@ -97,7 +102,7 @@ export class HUD {
     this.el.fuel.style.background = s.onFoot ? (b1 < 30 ? '#ff3b3b' : '#3ce8ff') : (b1 < 20 ? '#ff3b3b' : '#ff9a3c');
     this.el.health.style.width = b2 + '%';
     this.el.health.style.background = b2 < 30 ? '#ff3b3b' : '#3cff7a';
-    if (!s.onFoot) this.el.ammo.textContent = s.car.ammo;
+    if (!s.onFoot) this.el.ammo.textContent = s.vehicle.spec.gun ? s.car.ammo : '–';
     this.el.kills.textContent = s.kills;
 
     this.placeT -= dt;
@@ -133,7 +138,7 @@ export class HUD {
       }
     }
     // on foot, your car is the most important place in the world
-    if (s.onFoot) all.push({ id: 'car', name: 'Your car', kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
+    if (s.onFoot) all.push({ id: 'car', name: 'Your ' + s.vehicle.spec.name.toLowerCase(), kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
     for (const g of s.gunShops) all.push({ id: g.id, name: g.name, kind: 'guns', x: g.x, z: g.z, arrive: 3 });
     for (const p of s.stations) all.push({ id: `p${Math.round(p.x)},${Math.round(p.z)}`, name: 'Petrol station', kind: 'petrol', x: p.x, z: p.z, arrive: 15 });
     for (const p of all) p.dist = Math.hypot(p.x - cx, p.z - cz);
@@ -326,6 +331,13 @@ export class HUD {
       if (z.state === 'dead') continue;
       const [x, y] = toMap(z.x, z.z);
       ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    // parked vehicles you could take: small squares in their own colour,
+    // helicopters and tanks bigger (they're worth a detour)
+    for (const v of s.vehicles) {
+      const [x, y] = toMap(v.x, v.z), big = v.type === 'heli' || v.type === 'gunship' || v.type === 'tank';
+      ctx.fillStyle = '#' + v.col.toString(16).padStart(6, '0');
+      ctx.fillRect(x - (big ? 2.5 : 1.5), y - (big ? 2.5 : 1.5), big ? 5 : 3, big ? 5 : 3);
     }
     // your parked car, when you're on foot
     if (s.onFoot) {

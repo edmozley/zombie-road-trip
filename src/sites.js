@@ -13,18 +13,20 @@
 import { rgb, SURF, circlePoly } from './geo.js';
 import { mulberry32, hash32, lerp } from './noise.js';
 import { CHUNK, STREET_HALF } from './world.js';
+import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 
 const C = {
   fence: rgb(0x8a8aa0), wall: rgb(0xc0c0d0), gate: rgb(0xffcc00), barrier: rgb(0xff3b3b),
   white: rgb(0xf0f0f4), yellow: rgb(0xffcc00), dimYellow: rgb(0xb08a00), green: rgb(0x3cff7a), red: rgb(0xff2a2a),
   terminal: rgb(0x00e5ff), hangar: rgb(0x7fd0ff), tower: rgb(0xf0f0ff), tank: rgb(0xd0d0e0),
   plane: rgb(0xe8f0ff), livery: [0xff3b3b, 0x3d8bff, 0xffcc00, 0x8a5cff, 0x3cff7a].map(rgb),
-  heli: [0xffd23c, 0xff4a2a, 0xe8f0ff, 0x5ce1ff].map(rgb),
   vab: rgb(0xd8dcff), stripe: rgb(0x3d8bff), launch: rgb(0xff4a2a), rocket: rgb(0xf4f4ff), booster: rgb(0xff8a00),
   army: rgb(0x9acd32), armyDark: rgb(0x6f9a2a), radar: rgb(0xc0c0d8),
   cooling: rgb(0xd0d4e0), hall: rgb(0x5ce1ff), boiler: rgb(0xb04dff), chimney: rgb(0xff4a2a), coal: rgb(0x606070),
   panel: rgb(0x3d6bff), frame: rgb(0x9090b0), turbine: rgb(0xf0f0ff), steel: rgb(0xb0b0c8),
 };
+
+const HELI_COLS = [0xffd23c, 0xff4a2a, 0xe8f0ff, 0x5ce1ff];
 
 export function siteItems(world, s) {
   if (!s.items) s.items = layoutSite(world, s);
@@ -37,6 +39,11 @@ export function buildSiteChunk(world, b, out, s, x0, z0) {
   const x1 = x0 + CHUNK, z1 = z0 + CHUNK;
   for (const it of items.list) {
     const [ax, az] = it.a;
+    if (it.vehicle) {
+      // a real vehicle you can take: drawn (with its collider) until you do
+      if (ax >= x0 && ax < x1 && az >= z0 && az < z1 && !TAKEN.has(it.vehicle.id)) bakeVehicle(b, out, world, { ...it.vehicle });
+      continue;
+    }
     if (ax >= x0 && ax < x1 && az >= z0 && az < z1) {
       if (it.draw) it.draw(b);
       if (it.pickup) out.pickups.push(it.pickup);
@@ -60,13 +67,19 @@ function toolkit(world, s, list) {
     const [ax, az] = W(u0, v0), [bx, bz] = W(u1, v1);
     return { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) };
   };
-  let pid = 0;
+  let pid = 0, vid = 0;
   const T = {
     W, P, aabb, gy, y0,
     add(item) { list.push(item); return item; },
     // something drawn by the chunk containing local point (u, v)
     at(u, v, draw, cols, extra = {}) { return T.add({ a: W(u, v), draw, cols, ...extra }); },
     col(u0, v0, u1, v1, top, bottom) { const c = aabb(u0, v0, u1, v1); c.top = top; if (bottom !== undefined) c.bottom = bottom; return c; },
+    // a parked vehicle at (u, v), nose pointing along `dir` (+1 = +v)
+    vehicle(type, u, v, dir, col = null, military = false) {
+      const [x, z] = W(u, v), [x2, z2] = W(u, v + dir);
+      const yaw = Math.atan2(x2 - x, z2 - z);
+      T.add({ a: [x, z], vehicle: makeVehicle(`site${s.i},${s.j}:v${vid++}`, type, x, z, yaw, col, military) });
+    },
     pickup(u, v, type) {
       const [x, z] = W(u, v);
       T.add({ a: [x, z], pickup: { id: `site${s.i},${s.j}:${pid++}`, x, z, type } });
@@ -292,7 +305,8 @@ function helipad(T, u, v, r, col) {
 }
 
 // =====================================================================
-// Vehicles (parked, so static wireframes)
+// Aircraft (parked, so static wireframes). Helicopters, tanks and lorries
+// are real vehicles now: see T.vehicle and vehicles.js
 // =====================================================================
 // Airliner. Local frame: nose at (u, v), fuselage along `dir` (+1 = +v).
 function airliner(T, u, v, dir, scale, livery) {
@@ -339,80 +353,6 @@ function airliner(T, u, v, dir, scale, livery) {
     // landing gear
     for (const [a, sd] of [[5, 0], [19, -2.5], [19, 2.5]]) b.line(Q(a * scale, 0, sd * scale), Q(a * scale, hc - R * 0.9, sd * scale), C.steel);
   }, [T.col(u - span / 2, Math.min(v, v + len * dir), u + span / 2, Math.max(v, v + len * dir), y + 6 * scale)]);
-}
-
-// Helicopter: cabin, tail boom, fin, skids and a parked 4-blade rotor.
-// Military ones get stub wings with rocket pods.
-function helicopter(T, u, v, dir, col, military = false) {
-  const y = T.y0;
-  const Q = (a, up, sd) => T.P(u + sd, y + up, v + a * dir);
-  T.at(u, v, (b) => {
-    // cabin: a tapered box (nose narrower)
-    const lo = [Q(-3, 0.9, -1.2), Q(-3, 0.9, 1.2), Q(2.5, 0.9, 1.2), Q(2.5, 0.9, -1.2)];
-    const hi = [Q(-2.2, 3.0, -0.8), Q(-2.2, 3.0, 0.8), Q(2.2, 3.0, 0.8), Q(2.2, 3.0, -0.8)];
-    b.ring(lo, col); b.ring(hi, col);
-    for (let i = 0; i < 4; i++) { b.line(lo[i], hi[i], col); b.quad(lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]); }
-    b.quad(hi[0], hi[1], hi[2], hi[3]);
-    // tail boom to fin + tail rotor
-    b.line(Q(2.5, 2.4, 0.4), Q(9, 2.8, 0.1), col); b.line(Q(2.5, 2.4, -0.4), Q(9, 2.8, -0.1), col);
-    b.line(Q(2.5, 1.6, 0), Q(9, 2.4, 0), col);
-    b.ring([Q(8.4, 2.6, 0), Q(9.4, 2.6, 0), Q(9.6, 4.6, 0), Q(9, 4.6, 0)], col);
-    b.ring(circlePoly(0, 0, 1.1, 8).map(([a, c]) => Q(9.2 + a * 0.1, 3.4 + c, 0.25)), col);
-    // skids
-    for (const sd of [-1.3, 1.3]) {
-      b.line(Q(-3.4, 0, sd), Q(3, 0, sd), C.steel);
-      b.line(Q(-1.8, 0, sd), Q(-1.6, 0.9, sd * 0.9), C.steel); b.line(Q(1.6, 0, sd), Q(1.4, 0.9, sd * 0.9), C.steel);
-    }
-    // mast + parked rotor blades
-    b.line(Q(0, 3, 0), Q(0, 3.6, 0), C.steel);
-    const rot = 0.4;
-    for (let k = 0; k < 4; k++) {
-      const t = rot + k * Math.PI / 2;
-      b.line(Q(0, 3.6, 0), Q(Math.cos(t) * 6, 3.55, Math.sin(t) * 6), C.steel);
-    }
-    if (military) {
-      for (const sd of [-1, 1]) {
-        b.line(Q(0, 1.6, sd * 1.2), Q(0, 1.6, sd * 2.8), col);
-        b.ring(circlePoly(0, 0, 0.35, 6).map(([a, c]) => Q(-0.8, 1.4 + c, sd * 2.8 + a)), col);
-        b.line(Q(-0.8, 1.4, sd * 2.8), Q(0.8, 1.4, sd * 2.8), col);
-      }
-    }
-  }, [T.col(u - 1.6, Math.min(v - 3.5 * dir, v + 9.6 * dir), u + 1.6, Math.max(v - 3.5 * dir, v + 9.6 * dir), y + 4)]);
-}
-
-function tank(T, u, v, dir) {
-  const y = T.y0;
-  const Q = (a, up, sd) => T.P(u + sd, y + up, v + a * dir);
-  T.at(u, v, (b) => {
-    const hull = [Q(-3.5, 0.5, -1.7), Q(-3.5, 0.5, 1.7), Q(3.5, 0.5, 1.7), Q(3.5, 0.5, -1.7)];
-    const deck = [Q(-3.2, 1.7, -1.6), Q(-3.2, 1.7, 1.6), Q(2.6, 1.7, 1.6), Q(2.6, 1.7, -1.6)];
-    b.ring(hull, C.army); b.ring(deck, C.army);
-    for (let i = 0; i < 4; i++) { b.line(hull[i], deck[i], C.army); b.quad(hull[i], hull[(i + 1) % 4], deck[(i + 1) % 4], deck[i]); }
-    b.quad(deck[0], deck[1], deck[2], deck[3]);
-    for (const sd of [-1.7, 1.7]) b.line(Q(-3.8, 0.3, sd), Q(3.8, 0.3, sd), C.armyDark);   // tracks
-    const tl = [Q(-1.6, 1.7, -1.3), Q(-1.6, 1.7, 1.3), Q(1.2, 1.7, 1.3), Q(1.2, 1.7, -1.3)];
-    const th = [Q(-1.4, 2.6, -1.1), Q(-1.4, 2.6, 1.1), Q(1.0, 2.6, 1.1), Q(1.0, 2.6, -1.1)];
-    b.ring(tl, C.army); b.ring(th, C.army);
-    for (let i = 0; i < 4; i++) { b.line(tl[i], th[i], C.army); b.quad(tl[i], tl[(i + 1) % 4], th[(i + 1) % 4], th[i]); }
-    b.quad(th[0], th[1], th[2], th[3]);
-    b.line(Q(1.0, 2.2, 0), Q(6.2, 2.3, 0), C.army);                                          // gun barrel
-  }, [T.col(u - 1.9, Math.min(v - 3.6 * dir, v + 3.6 * dir), u + 1.9, Math.max(v - 3.6 * dir, v + 3.6 * dir), y + 2.7)]);
-}
-
-function truck(T, u, v, dir) {
-  const y = T.y0;
-  const Q = (a, up, sd) => T.P(u + sd, y + up, v + a * dir);
-  T.at(u, v, (b) => {
-    const r1 = T.aabb(u - 1.2, Math.min(v - 4 * dir, v - 1.6 * dir), u + 1.2, Math.max(v - 4 * dir, v - 1.6 * dir));
-    b.box(r1.x0, y + 0.6, r1.z0, r1.x1, y + 2.8, r1.z1, C.armyDark);                          // cab
-    const r2 = T.aabb(u - 1.25, Math.min(v - 1.3 * dir, v + 4 * dir), u + 1.25, Math.max(v - 1.3 * dir, v + 4 * dir));
-    b.box(r2.x0, y + 0.8, r2.z0, r2.x1, y + 1.5, r2.z1, C.armyDark);                          // bed
-    for (const a of [-1.2, 0.6, 2.4, 4]) {                                                  // canvas hoops
-      const pts = Array.from({ length: 6 }, (_, i) => { const t = i / 5 * Math.PI; return Q(a, 1.5 + Math.sin(t) * 1.6, Math.cos(t) * 1.25); });
-      for (let i = 0; i < 5; i++) b.line(pts[i], pts[i + 1], C.army);
-    }
-    b.line(Q(-1.2, 3.1, 0), Q(4, 3.1, 0), C.army);
-  }, [T.col(u - 1.3, Math.min(v - 4 * dir, v + 4 * dir), u + 1.3, Math.max(v - 4 * dir, v + 4 * dir), y + 3.1)]);
 }
 
 // Arched hangar; doors on the face towards `doorDir` (-1 = towards small v)
@@ -511,7 +451,7 @@ function airport(T, s, rnd) {
   for (let k = 0; k < 3; k++) {
     const hu = L - 120 + k * 40, hv = 128;
     helipad(T, hu, hv, 9, C.yellow);
-    if (k < 2 || rnd() < 0.5) helicopter(T, hu, hv, rnd() < 0.5 ? 1 : -1, C.heli[Math.floor(rnd() * C.heli.length)]);
+    if (k < 2 || rnd() < 0.5) T.vehicle('heli', hu, hv, rnd() < 0.5 ? 1 : -1, HELI_COLS[Math.floor(rnd() * HELI_COLS.length)]);
   }
   // fuel farm near the gate, inside a bund wall
   for (let k = 0; k < 3; k++) {
@@ -726,11 +666,14 @@ function military(T, s, rnd) {
   const pg0 = hqLeft ? gateU + 20 : gateU - 110;
   T.rectLines(pg0, 100, pg0 + 90, 150, 0.15, C.white);
   T.line(pg0 + 45, 100, pg0 + 45, 150, 0.15, C.white);
-  // vehicle park: a row of tanks and a row of trucks either side of the road
+  // vehicle park: a row of tanks and a row of lorries either side of the
+  // road, all fuelled and armed (it's the army). Rule: every fourth bay in
+  // the lorry row holds an armoured car instead.
+  let bay = 0;
   for (let u = 35; u <= L - 35; u += 14) {
     if (Math.abs(u - gateU) < 14) continue;
-    tank(T, u, 222, -1);
-    truck(T, u, 248, -1);
+    T.vehicle('tank', u, 222, -1, null, true);
+    T.vehicle(bay++ % 4 === 3 ? 'armoured' : 'truck', u, 248, -1, null, true);
   }
   T.pickup(gateU + 25, 235, 'ammo');
   // hangars at the back, helipads in front of them
@@ -740,7 +683,7 @@ function military(T, s, rnd) {
     hangar(T, u0, 300, u0 + hw, D - 25, C.armyDark, -1);
     const hu = u0 + hw / 2;
     helipad(T, hu, 270, 9, C.white);
-    if (k < 2) helicopter(T, hu, 270, -1, C.army, true);
+    if (k < 2) T.vehicle('gunship', hu, 270, -1, null, true);
   }
   T.pickup(80, 285, 'repair');
   // radar on a lattice tower (the dish spins), comms mast, ammo bunkers
