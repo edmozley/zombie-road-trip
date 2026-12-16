@@ -275,6 +275,8 @@ function roadAlong(world, b, out, vertical, c, v0, kind) {
     urban[k] = dens(0, v) >= ZONE.SUBURB;
     // Rule: town streets stop at the riverbank (only highways get bridges)
     if (kind === 'st' && urban[k] && world.wet(X(0, v), Z(0, v), half + 4)) urban[k] = false;
+    // and no town street runs through a government district (it's one great space)
+    if (kind === 'st' && urban[k] && world.govAt(X(0, v), Z(0, v), 3)) urban[k] = false;
     acc[k] = kind === 'st' && !!world.accessAt(vertical, c, v);
     if (kind === 'st' && !exists(k) && (k === 0 || !exists(k - 1))) continue;
     for (let o = 0; o < offs.length; o++) {

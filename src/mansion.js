@@ -25,13 +25,13 @@ const K = {
   stone: rgb(0xf4e6c8), trim: rgb(0xfffaf0), slate: rgb(0x8a8ab8), gold: rgb(0xffd23c),
   frame: rgb(0xffe0b0), dark: rgb(0x9a8a70), marble: rgb(0xf0f0ff), lamp: rgb(0xfff0b0),
 };
-const FH = 4.5;                  // floor height
+export const FH = 4.5;           // floor height
 const LIT = 0.75;                // share of windows lit
 
 // ---------------------------------------------------------------- wall frames
 // The four faces of an axis-aligned rectangle in (u, v): o = start corner,
 // d = along the wall, n = out of the wall
-function faces(u0, v0, u1, v1) {
+export function faces(u0, v0, u1, v1) {
   return {
     front: { o: [u0, v0], d: [1, 0], n: [0, -1], len: u1 - u0 },
     back: { o: [u1, v1], d: [-1, 0], n: [0, 1], len: u1 - u0 },
@@ -40,12 +40,12 @@ function faces(u0, v0, u1, v1) {
   };
 }
 // point on a wall: a metres along, height y, out metres in front of it
-const at = (T, F, a, y, out = 0.05) => T.P(F.o[0] + F.d[0] * a + F.n[0] * out, y, F.o[1] + F.d[1] * a + F.n[1] * out);
-function rect(b, T, F, a0, a1, y0, y1, out, col) {
+export const at = (T, F, a, y, out = 0.05) => T.P(F.o[0] + F.d[0] * a + F.n[0] * out, y, F.o[1] + F.d[1] * a + F.n[1] * out);
+export function rect(b, T, F, a0, a1, y0, y1, out, col) {
   b.ring([at(T, F, a0, y0, out), at(T, F, a1, y0, out), at(T, F, a1, y1, out), at(T, F, a0, y1, out)], col);
 }
 // a box standing out from the wall (o0..o1 out), faces optional
-function slab(b, T, F, a0, a1, y0, y1, o0, o1, col, solid = true) {
+export function slab(b, T, F, a0, a1, y0, y1, o0, o1, col, solid = true) {
   const lo = [at(T, F, a0, y0, o0), at(T, F, a1, y0, o0), at(T, F, a1, y0, o1), at(T, F, a0, y0, o1)];
   const hi = [at(T, F, a0, y1, o0), at(T, F, a1, y1, o0), at(T, F, a1, y1, o1), at(T, F, a0, y1, o1)];
   b.ring(lo, col); b.ring(hi, col);
@@ -55,7 +55,7 @@ function slab(b, T, F, a0, a1, y0, y1, o0, o1, col, solid = true) {
   }
   if (solid) b.quad(hi[0], hi[1], hi[2], hi[3]);
 }
-function glass(b, T, F, a0, a1, y0, y1) {
+export function glass(b, T, F, a0, a1, y0, y1) {
   b.mat = SURF.LIT;
   b.quad(at(T, F, a0, y0, 0.07), at(T, F, a1, y0, 0.07), at(T, F, a1, y1, 0.07), at(T, F, a0, y1, 0.07));
   b.mat = SURF.NONE;
@@ -63,7 +63,7 @@ function glass(b, T, F, a0, a1, y0, y1) {
 
 // a sash window: lit glass, glazing bars (six over six), a moulded surround,
 // a sill, and (piano nobile) a pediment: 'tri' or 'seg'
-function sash(b, T, F, a, w, y0, y1, lit, ped) {
+export function sash(b, T, F, a, w, y0, y1, lit, ped) {
   const a0 = a - w / 2, a1 = a + w / 2;
   if (lit) glass(b, T, F, a0, a1, y0, y1);
   const fc = lit ? K.lamp : K.frame;
@@ -97,7 +97,7 @@ function bays(len, bay, margin) {
 // One face of a block: rustication, string courses, quoins, windows,
 // cornice and dentils, the roof balustrade with urns.
 // skip(a, floor) leaves a window out (the portico, a door).
-function facade(b, T, F, y, floors, rnd, o = {}) {
+export function facade(b, T, F, y, floors, rnd, o = {}) {
   const top = y + floors * FH, L = F.len;
   // rusticated ground floor: deep horizontal joints
   for (let k = 1; k * 0.6 < FH - 0.3; k++) b.line(at(T, F, 0, y + k * 0.6, 0.04), at(T, F, L, y + k * 0.6, 0.04), K.dark);
@@ -144,7 +144,7 @@ function facade(b, T, F, y, floors, rnd, o = {}) {
   }
 }
 
-function urn(b, x, z, y, col = K.trim, s = 1) {
+export function urn(b, x, z, y, col = K.trim, s = 1) {
   b.prism(circlePoly(x, z, 0.18 * s, 6), y, y + 0.15 * s, col);
   b.cone(x, y + 0.15 * s, z, 0.3 * s, 0.35 * s, 6, col);
   b.prism(circlePoly(x, z, 0.3 * s, 6), y + 0.15 * s, y + 0.5 * s, col);
@@ -152,7 +152,7 @@ function urn(b, x, z, y, col = K.trim, s = 1) {
 }
 
 // a hipped roof over a (u, v) rectangle: ridge along the long side
-function hipped(b, T, u0, v0, u1, v1, y, rise, col, dormers = 0) {
+export function hipped(b, T, u0, v0, u1, v1, y, rise, col, dormers = 0) {
   const alongU = u1 - u0 >= v1 - v0, h = (alongU ? v1 - v0 : u1 - u0) / 2;
   const c = [T.P(u0, y, v0), T.P(u1, y, v0), T.P(u1, y, v1), T.P(u0, y, v1)];
   const r0 = alongU ? T.P(u0 + h, y + rise, (v0 + v1) / 2) : T.P((u0 + u1) / 2, y + rise, v0 + h);
@@ -193,7 +193,7 @@ function hipped(b, T, u0, v0, u1, v1, y, rise, col, dormers = 0) {
   }
 }
 
-function chimney(b, T, u, v, y, n = 3) {
+export function chimney(b, T, u, v, y, n = 3) {
   const [x, z] = [T.P(u, 0, v)[0], T.P(u, 0, v)[2]];
   const w = 0.5 * n + 0.3;
   b.box(x - w / 2, y, z - 0.6, x + w / 2, y + 3, z + 0.6, K.stone);
@@ -254,7 +254,7 @@ export function grandHouse(T, mu, rnd) {
 }
 
 // a triangular pediment on a face, from a0 to a1, base at yb, rising `rise`
-function pediment(b, T, F, a0, a1, yb, rise, out) {
+export function pediment(b, T, F, a0, a1, yb, rise, out) {
   const l = at(T, F, a0, yb, out), r = at(T, F, a1, yb, out), tp = at(T, F, (a0 + a1) / 2, yb + rise, out);
   const lb = at(T, F, a0, yb, 0), rb = at(T, F, a1, yb, 0), tb = at(T, F, (a0 + a1) / 2, yb + rise, 0);
   b.ring([l, r, tp], K.trim); b.tri(l, r, tp);
@@ -342,7 +342,7 @@ function portico(b, T, mu, P0, P1, y, cols) {
 
 // a dome: a drum of 16 sides with pilasters and lit windows, a ribbed dome,
 // a lantern on top and a gold ball
-function dome(b, T, u, v, y) {
+export function dome(b, T, u, v, y) {
   const [cx, , cz] = T.P(u, 0, v), R = 5.5, n = 16, dh = 4.5;
   const ring = (r, yy) => circlePoly(cx, cz, r, n).map(([x, z]) => [x, yy, z]);
   b.prism(circlePoly(cx, cz, R + 0.4, n), y - 0.5, y, K.trim);
@@ -385,14 +385,14 @@ function dome(b, T, u, v, y) {
   b.line([cx, ly + 4.45, cz], [cx, ly + 5.6, cz], K.gold);
 }
 
-function ball(b, x, y, z, r, col) {
+export function ball(b, x, y, z, r, col) {
   for (const k of [-0.5, 0, 0.5]) b.ring(circlePoly(x, z, r * Math.sqrt(1 - k * k), 8).map(([p, q]) => [p, y + k * r, q]), col);
   const rr = circlePoly(0, 0, r, 8);
   for (let i = 0; i < 8; i += 2) b.ring(rr.map(([p, q]) => [x + p * Math.cos(i / 8 * Math.PI) , y + q, z + p * Math.sin(i / 8 * Math.PI)]), col);
 }
 
 // a lantern: a lit box with a gold frame and cap
-function lantern(b, x, z, y, s = 0.3) {
+export function lantern(b, x, z, y, s = 0.3) {
   b.mat = SURF.LIT;
   b.box(x - s, y, z - s, x + s, y + s * 2.2, z + s, K.lamp);
   b.mat = SURF.NONE;

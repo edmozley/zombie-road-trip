@@ -85,6 +85,28 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Capitals and their government districts
+
+Every country has a capital, and every capital has a government district built for scale. Think of Capitol Hill, the Mall in London or the Champs-Élysées. At home it's in Dunbridge, the city you start in, just west of the centre. A **white square on the minimap** marks it, and it's in NEARBY as "Dunbridge Houses of Parliament".
+
+- **The layout:** a 750 m axis running out from the city centre beside a highway. The seat of government is at the city end on its grounds, with flags and fountains in front. Then comes the mall: a lawn with a long reflecting pool, avenues of trees, gold lamps and flags, and three great ministries down each side. A monument stands in a circle at the far end.
+- **The architecture changes from country to country:**
+  - **Gothic Revival** at home (Albion): a parliament with buttresses, pinnacles and pointed windows, a clock tower with lit faces, a great tower and a lantern spire; Victorian Gothic ministries; a column with a statue, guarded by lions.
+  - **Neoclassical:** a domed capitol with a columned portico and wings, porticoed ministries, and a 120 m obelisk in a ring of flags.
+  - **Brutalist:** an inverted ziggurat on huge columns with a drum for the chamber, slab ministries on stilts with deep concrete fins, and a three-sided concrete needle with an eternal flame.
+  - **Beaux-Arts:** a palace with a great glass dome and mansard roofs, Haussmann ministries with iron balconies, and a **triumphal arch you can drive through**.
+  - **Art Deco:** a stepped tower capitol with a gold dome, ministries with vertical piers and gold bands, and a deco needle.
+  - **Modernist:** a long plinth you can walk up onto, with a dome and an upturned bowl on its roof and twin towers behind, glass slab ministries, and a 100 m flagpole flying a giant flag.
+- **Which city is the capital:** the city nearest the middle of the country that has room for the district (dry, back from the sea, and level enough; inland cities among the hills often aren't). At home it's the city nearest the start.
+
+![Dunbridge Houses of Parliament (Gothic Revival)](docs/images/gov-gothic.png)
+![A Neoclassical capitol](docs/images/gov-neoclassical.png)
+![Brutalist](docs/images/gov-brutalist.png)
+![Art Deco](docs/images/gov-deco.png)
+![Modernist](docs/images/gov-modernist.png)
+![Beaux-Arts](docs/images/gov-beaux.png)
+![The triumphal arch](docs/images/gov-arch.png)
+
 ## Close-up detail on town and city buildings
 
 Drive into town and the buildings grow finer as you get near:

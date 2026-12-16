@@ -15,6 +15,7 @@ import { mulberry32, hash32, lerp } from './noise.js';
 import { CHUNK, STREET_HALF } from './world.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { grandHouse, lampPost, statue, balustrade, poolTemple } from './mansion.js';
+import { govLayout } from './capitol.js';
 
 const C = {
   fence: rgb(0x8a8aa0), wall: rgb(0xc0c0d0), gate: rgb(0xffcc00), barrier: rgb(0xff3b3b),
@@ -399,7 +400,7 @@ function layoutSite(world, s) {
   const T = toolkit(world, s, list);
   const rnd = mulberry32(hash32(s.i, s.j, world.seed * 13 + 77));
   const out = { list, turbines: [] };
-  ({ airport, spaceport, military, power, solar, wind, estate })[s.type](T, s, rnd, out, world);
+  ({ airport, spaceport, military, power, solar, wind, estate, gov: govLayout })[s.type](T, s, rnd, out, world);
   return out;
 }
 

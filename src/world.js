@@ -58,6 +58,9 @@ const SUFFIX = ['ford', 'ham', 'ton', 'bury', 'field', 'wick', 'by', 'stead', 'w
   'well', 'gate', 'dale', 'moor', 'port', 'chester', 'ley'];
 // a billionaire's estate is "<Town> Hall", "<Town> Park"...
 const ESTATE_NAMES = ['Hall', 'Park', 'Manor', 'Court', 'House', 'Towers', 'Abbey', 'Grange'];
+// a government district's architecture, per country (see capitol.js);
+// Gothic Revival is home's own, so abroad it's one of the others
+const GOV_STYLES = ['neoclassical', 'brutalist', 'beaux', 'deco', 'modernist'];
 
 export class World {
   constructor(seed = 1337) {
@@ -101,6 +104,8 @@ export class World {
       drive: home ? 'left' : 'right',
       names: home ? null : ABROAD[Math.floor(r(8) * ABROAD.length)],
       ridge: r(9) * Math.PI,                 // the direction its mountain spine runs
+      // its architecture of state (home: Gothic Revival, like Westminster)
+      style: home ? 'gothic' : GOV_STYLES[Math.floor(r(10) * GOV_STYLES.length)],
     };
     this.continents.set(key, c);
     return c;
@@ -199,6 +204,9 @@ export class World {
   siteAt(x, z) { return this.siteForCell(Math.floor(x / HIGHWAY), Math.floor(z / HIGHWAY)); }
 
   planSite(i, j) {
+    // a capital's government district takes its cell before anything else
+    const gov = this.govSiteFor(i, j);
+    if (gov) return gov;
     const rnd = mulberry32(hash32(i, j, this.seed * 17 + 3));
     const first = rnd();
     // Rule: billionaire ESTATES only take cells that no industry wanted (the
@@ -297,6 +305,98 @@ export class World {
       return this.finishSite(site, rnd);
     }
     return fallback ? this.finishSite(fallback, rnd) : null;
+  }
+
+  // ---- Capitals and government districts ------------------------------------
+  // Rules:
+  //  - every country's capital is a city: the one nearest the middle of the
+  //    country (at home, nearest the start) that has room for its government
+  //    district - level enough, dry, back from the sea
+  //  - its government district starts at the city centre and runs 750 m out
+  //    beside one of the highways that cross there, 280 m wide: the seat of
+  //    government at the city end, the mall, a monument at the far end
+  //  - to fit, it tries all eight ways out of the centre (four highways,
+  //    either side) in a seeded order
+  capitalOf(c) {
+    if (c._capital !== undefined) return c._capital;
+    c._capital = null;                                  // guard: no recursion
+    const [tx, tz] = c.home ? [0, 0] : [c.cx, c.cz];
+    const ci = Math.round(tx / HIGHWAY), cj = Math.round(tz / HIGHWAY);
+    // the country's cities, nearest the middle first (home: nearest the start)
+    const cities = [];
+    for (let i = ci - 30; i <= ci + 30; i++) for (let j = cj - 30; j <= cj + 30; j++) {
+      const st = this.settlementAt(i, j);
+      if (st && st.kind === 'city') cities.push([Math.hypot(st.x - tx, st.z - tz), st]);
+    }
+    cities.sort((p, q) => p[0] - q[0]);
+    // Rule: the capital is the first of them with room for its government
+    // district (inland cities among the hills often have none)
+    for (const [, st] of cities) {
+      if (this.countryAt(st.x, st.z) !== c) continue;
+      const site = this.govSite(st, c);
+      if (site) { c._capital = { s: st, site }; break; }
+    }
+    return c._capital;
+  }
+
+  govSiteFor(i, j) {
+    const H = HIGHWAY, c = this.countryAt(i * H + H / 2, j * H + H / 2);
+    if (!c) return null;
+    const cap = this.capitalOf(c);
+    return cap && cap.site && cap.site.i === i && cap.site.j === j ? cap.site : null;
+  }
+
+  // Is (x, z) inside a government district (m metres in from its edge)?
+  govAt(x, z, m = 0) {
+    const s = this.siteAt(x, z);
+    return !!s && s.type === 'gov' && x > s.x0 + m && x < s.x1 - m && z > s.z0 + m && z < s.z1 - m;
+  }
+
+  govSite(st, c) {
+    const L = 280, D = 752, near = 24;
+    const ways = [];
+    for (const dir of ['E', 'W', 'S', 'N']) for (const side of [1, -1]) ways.push([dir, side]);
+    const rnd = mulberry32(hash32(st.i, st.j, this.seed * 7 + 41));
+    for (let k = ways.length - 1; k > 0; k--) { const m = Math.floor(rnd() * (k + 1)); [ways[k], ways[m]] = [ways[m], ways[k]]; }
+    for (const [dir, side] of ways) {
+      // the axis leaves the centre going `dir`; the district sits on `side` of that highway
+      let x0, x1, z0, z1, g;
+      const band = side > 0 ? [near, near + L] : [-near - L, -near];
+      if (dir === 'E' || dir === 'W') {
+        [x0, x1] = dir === 'E' ? [st.x + near, st.x + near + D] : [st.x - near - D, st.x - near];
+        [z0, z1] = [st.z + band[0], st.z + band[1]];
+        g = dir === 'E' ? 'w' : 'e';                     // the gate (the city end) faces the centre
+      } else {
+        [z0, z1] = dir === 'S' ? [st.z + near, st.z + near + D] : [st.z - near - D, st.z - near];
+        [x0, x1] = [st.x + band[0], st.x + band[1]];
+        g = dir === 'S' ? 'n' : 's';
+      }
+      let ok = true, lo = Infinity, hi = -Infinity, sum = 0, n = 0;
+      for (let a = 0; a <= 1.001 && ok; a += 0.125) for (let b = 0; b <= 1.001; b += 0.25) {
+        const x = lerp(x0, x1, a), z = lerp(z0, z1, b);
+        if (this.wet(x, z, 15) || this.coast(x, z) < 150) { ok = false; break; }
+        const h = this.baseHeight(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; n++;
+      }
+      if (!ok || hi - lo > 35) continue;
+      const vertical = g === 'n' || g === 's';
+      // the "access road": just the street end at the city-centre end, so
+      // NEARBY takes you to the foot of the mall
+      const c0 = Math.round(((vertical ? x0 + x1 : z0 + z1) / 2) / BLOCK) * BLOCK;
+      const gateEdge = g === 'w' ? x0 : g === 'e' ? x1 : g === 'n' ? z0 : z1;
+      const out = g === 'w' || g === 'n' ? -1 : 1;
+      const access = { vertical, c: c0, a: Math.min(gateEdge, gateEdge + out * 20), b: Math.max(gateEdge, gateEdge + out * 20), hw: gateEdge + out * 20, dir: -out };
+      const names = {
+        gothic: `${st.name} Houses of Parliament`, neoclassical: `${st.name} Capitol`, brutalist: `${c.name} Palace of the People`,
+        beaux: `${st.name} Palace of State`, deco: `${c.name} State Capitol`, modernist: `${c.name} National Congress`,
+      };
+      const s = {
+        i: Math.floor((x0 + x1) / 2 / HIGHWAY), j: Math.floor((z0 + z1) / 2 / HIGHWAY), type: 'gov', g, x0, z0, x1, z1, L, D,
+        flat: true, paved: true, h0: sum / n, access, gateU: L / 2, style: c.style, country: c.name, capital: st.name,
+        name: names[c.style], cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, items: null,
+      };
+      return s;
+    }
+    return null;
   }
 
   // site + 40m buffer clear of towns, flat enough, and dry
@@ -689,6 +789,9 @@ export class World {
     const c = this.coast(x, z), country = this._who;
     if (c < -1500) return 'The Open Sea';
     if (c < 0) return `Off the coast of ${country.name}`;
+    // a government district is named, not "city centre"
+    const gs = this.siteAt(x, z);
+    if (gs && gs.type === 'gov' && this.siteOutside(gs, x, z) < 10) return gs.name;
     const { d, s } = this.densityInfo(x, z);
     const zone = this.zoneName(d);
     if (zone && s) return `${s.name} — ${zone}`;
