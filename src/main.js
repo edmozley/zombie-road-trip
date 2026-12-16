@@ -218,10 +218,12 @@ const ROAD_START = (spec, type) => !spec.boat && !spec.jet && type !== 'cart';
   // TRAP: you start on the highway, so only bring back what belongs on a road (or can lift off one):
   // a saved boat, fighter jet or golf cart sat on the tarmac making no sense - you get the car instead
   if (!params.get('vehicle') && !ROAD_START(SPECS[type], type)) return;
-  const num = (n, d) => (Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : d);
   car.setSpec(type, Number.isFinite(v.col) && v.type === type ? v.col : null);
   car.ammo = v.type === type && Number.isFinite(v.ammo) ? Math.max(0, Math.floor(v.ammo)) : car.spec.ammo;
-  if (v.type === type) { car.fuel = num(v.fuel, 100); car.health = Math.max(25, num(v.health, 100)); }
+  // TRAP: a new visit starts fuelled up and repaired (Ed, 16 Dec: "sometimes when you start a game you
+  // start with no petrol"): the save kept the tank and armour as they were when you left - empty,
+  // if it had run dry - and you were stranded on the highway before you'd started
+  car.fuel = 100; car.health = 100;
 })();
 
 // ---------------------------------------------------------------- input
