@@ -460,7 +460,9 @@ export class World {
   }
 
   finishSite(s, rnd) {
-    const P = PREFIX[Math.floor(rnd() * PREFIX.length)], S2 = SUFFIX[Math.floor(rnd() * SUFFIX.length)];
+    // Rule: named like the towns round it - abroad, in that country's own style
+    const c = this.countryAt((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2), pool = (c && c.names) || [PREFIX, SUFFIX];
+    const P = pool[0][Math.floor(rnd() * pool[0].length)], S2 = pool[1][Math.floor(rnd() * pool[1].length)];
     const town = P + S2;
     s.name = {
       airport: `${town} International Airport`, spaceport: `${P} Point Spaceport`,

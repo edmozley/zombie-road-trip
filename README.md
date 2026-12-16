@@ -85,6 +85,25 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Flights
+
+Every airport has a lit cyan **DEPARTURES** door in the middle of its terminal front. Walk up to it and press **E** for the departures board, pick a destination, and you fly there in an airliner. It's a real flight, not a teleport: the plane pushes back from the gate, taxis out, takes off, climbs up through the clouds, cruises above them, comes back down and lands. Then it taxis to the gate, and you walk out of the terminal's front door at the other end.
+
+![Above the cloud deck](docs/images/flight-cruise.png)
+
+- **Where you can go:** up to four airports in your own country 15-40 km away (spread round you: the nearest to a point 25 km off in each of eight directions), your own capital's airport, and the capital airports of the neighbouring countries within 90 km. Foreign airports are named in their country's own style, like its towns.
+- **Fares:** £40 plus £2 a km, to the nearest £5: a domestic hop is about £90, a flight abroad about £150.
+- **How long it takes:** about 5 minutes gate to gate at home and about 6 minutes abroad. The plane really flies the whole way:
+  - **Speeds:** it lifts off at 70 m/s, cruises at 250 m/s (560 mph), and on longer trips speeds up to 400 m/s above the clouds.
+  - **Height:** it cruises 900 m up, with a cloud deck 260 m below it.
+  - **Landing:** it comes in at 90 m/s on a four-degree approach and brakes hard on the 540 m runway.
+  - **Fast-forward:** hold **Space** to run time four times as fast, except during take-off and landing.
+- **On board:** **C** cycles the cameras: chase, a window seat, the cockpit, and a flyby from beside the runway or the route. The cabin crew keep you posted. Your car stays at the airport you left.
+- **Your plane** uses each airport's middle gate, which is always kept free for it. It's drawn only while you're on it, so it costs nothing the rest of the time.
+
+![The departures board](docs/images/flight-departures.png)
+![The final approach](docs/images/flight-final.png)
+
 ## Amphitheatres: robots v zombies
 
 Crowds pack amphitheatres to watch robots fight zombies:
@@ -291,6 +310,8 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | O | aim setting on foot: mouse / assisted / auto (also on the start screen) |
 | On foot: Q, mouse wheel, 1-5 | switch weapon (in the car 1-3 still set the quality) |
 | E at a red GUNS door | go into the gun shop |
+| E at an airport's cyan DEPARTURES door | the departures board: 1-7 buys a ticket |
+| On a flight: C, hold Space | camera: chase / window / cockpit / flyby; speed time up (not during take-off or landing) |
 | M | inside a compound: its job board (elsewhere: what your job needs next) |
 | E at a station | at the lift's street door: up to the platform; on the platform: board the train when it's in (or, by the lift, back down); on the train at a stop: get off |
 | C | camera: chase / far / close / drone / cockpit (the cockpit is the car's only) |
@@ -323,6 +344,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/dragon.js` | the dragon: when it comes, how it chases and breathes fire, being shot down, its wireframe |
 | `src/compounds.js` | walled compounds and food depots (built into chunks) and the compounds' turrets |
 | `src/missions.js` | the job board and the jobs: food runs, passengers, rescues |
+| `src/flights.js` | flights: the departures board, where you can fly, the route gate to gate, the airliner and its cameras |
 | `src/seaside.js` | the seaside: promenades with hotels and shops, harbours, clifftop viewpoints |
 | `src/boatyards.js` | where boatyards go on the rivers, and what's in one |
 | `src/rail.js` | railways: the network, the viaduct's height profile, stations, trains and their timetable |
@@ -333,7 +355,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/fx.js` | pickups, tracers, target marker |
 | `src/buildings.js` | tower styles, rooftops, walls, street furniture |
 | `src/sites.js` | industrial site layouts: airports, spaceports, military bases, power stations, solar and wind farms |
-| `src/sky.js` | gradient sky dome and wrapping wireframe clouds |
+| `src/sky.js` | gradient sky dome and wrapping wireframe clouds (plus the cloud deck a flight cruises over) |
 | `src/hud.js` | dashboard and minimap |
 
 - **Settlements** sit on highway intersections (every 800 m), so roads always connect them.
@@ -363,6 +385,8 @@ Each 800 m highway square can hold one site. `world.js` decides where it goes an
 - every site has an access road from the nearest highway to its gate, on the 50 m street grid, meeting the highway at a T-junction
 
 **Layout:** each site is laid out front (the gate) to back, with the big, noisy or dangerous parts at the back: runways, launch pads, cooling towers.
+
+**Airports** keep their middle stand free for [flights](#flights), and their terminal has a lit DEPARTURES door.
 
 **Vehicles:** the helicopters on the airport's pads and the military base's tanks, lorries, armoured cars and helicopters are real vehicles you can take.
 

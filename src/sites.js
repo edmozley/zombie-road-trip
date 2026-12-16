@@ -18,12 +18,13 @@ import { grandHouse, lampPost, statue, balustrade, poolTemple } from './mansion.
 import { govLayout } from './capitol.js';
 import { raceLayout, derbyLayout } from './arena.js';
 import { amphiLayout } from './amphi.js';
+import { airlinerModel } from './flights.js';
 
 const C = {
   fence: rgb(0x8a8aa0), wall: rgb(0xc0c0d0), gate: rgb(0xffcc00), barrier: rgb(0xff3b3b),
   white: rgb(0xf0f0f4), yellow: rgb(0xffcc00), dimYellow: rgb(0xb08a00), green: rgb(0x3cff7a), red: rgb(0xff2a2a),
   terminal: rgb(0x00e5ff), hangar: rgb(0x7fd0ff), tower: rgb(0xf0f0ff), tank: rgb(0xd0d0e0),
-  plane: rgb(0xe8f0ff), livery: [0xff3b3b, 0x3d8bff, 0xffcc00, 0x8a5cff, 0x3cff7a].map(rgb),
+  plane: rgb(0xe8f0ff), dep: rgb(0x00e5ff), livery: [0xff3b3b, 0x3d8bff, 0xffcc00, 0x8a5cff, 0x3cff7a].map(rgb),
   vab: rgb(0xd8dcff), stripe: rgb(0x3d8bff), launch: rgb(0xff4a2a), rocket: rgb(0xf4f4ff), booster: rgb(0xff8a00),
   army: rgb(0x9acd32), armyDark: rgb(0x6f9a2a), radar: rgb(0xc0c0d8),
   cooling: rgb(0xd0d4e0), hall: rgb(0x5ce1ff), boiler: rgb(0xb04dff), chimney: rgb(0xff4a2a), coal: rgb(0x606070),
@@ -322,50 +323,13 @@ function helipad(T, u, v, r, col) {
 // are real vehicles now: see T.vehicle and vehicles.js
 // =====================================================================
 // Airliner. Local frame: nose at (u, v), fuselage along `dir` (+1 = +v).
+// The model itself is flights.js airlinerModel: the one you fly in is the same plane.
 function airliner(T, u, v, dir, scale, livery) {
-  const y = T.y0;
-  const len = 40 * scale, span = 36 * scale, R = 2.3 * scale, hc = 3.4 * scale;
+  const y = T.y0, len = 40 * scale, span = 36 * scale;
   // point in plane coords: a = along from nose, up, s = sideways (+u)
   const Q = (a, up, sd) => T.P(u + sd, y + up, v + a * dir);
-  T.at(u, v + len * 0.5 * dir, (b) => {
-    // fuselage: rings of an 8-sided tube, tapering at both ends
-    const rings = [[1.2, 0.35], [4, 0.85], [8, 1], [30, 1], [36, 0.6], [len / scale, 0.15]].map(([a, k]) => [a * scale, k]);
-    const ring = (a, k) => Array.from({ length: 8 }, (_, i) => {
-      const t = (i / 8) * Math.PI * 2;
-      return Q(a, hc + Math.sin(t) * R * k + (a > 30 * scale ? (a - 30 * scale) * 0.12 : 0), Math.cos(t) * R * k);
-    });
-    let prev = null;
-    for (const [a, k] of rings) {
-      const r = ring(a, k);
-      b.ring(r, C.plane);
-      if (prev) for (let i = 0; i < 8; i++) { b.line(prev[i], r[i], C.plane); b.quad(prev[i], prev[(i + 1) % 8], r[(i + 1) % 8], r[i]); }
-      prev = r;
-    }
-    const nose = Q(0, hc - 0.2 * scale, 0), first = ring(rings[0][0], rings[0][1]);
-    for (let i = 0; i < 8; i++) { b.line(nose, first[i], C.plane); b.tri(nose, first[i], first[(i + 1) % 8]); }
-    // livery stripe + cockpit windows
-    b.line(Q(4 * scale, hc + 0.5 * scale, R * 0.95), Q(30 * scale, hc + 0.5 * scale, R * 0.95), livery);
-    b.line(Q(4 * scale, hc + 0.5 * scale, -R * 0.95), Q(30 * scale, hc + 0.5 * scale, -R * 0.95), livery);
-    // wings (swept)
-    for (const sd of [-1, 1]) {
-      const w = [Q(13 * scale, hc - 1 * scale, 0), Q(21 * scale, hc - 1 * scale, 0), Q(27 * scale, hc - 0.2 * scale, sd * span / 2), Q(24 * scale, hc - 0.2 * scale, sd * span / 2)];
-      b.ring(w, C.plane); b.quad(w[0], w[1], w[2], w[3]);
-      // engine nacelle under the wing
-      const ea = 15 * scale, es = sd * 7 * scale, er = 1.1 * scale, ey = hc - 2.6 * scale;
-      const e0 = Array.from({ length: 6 }, (_, i) => { const t = i / 6 * Math.PI * 2; return Q(ea, ey + Math.sin(t) * er, es + Math.cos(t) * er); });
-      const e1 = Array.from({ length: 6 }, (_, i) => { const t = i / 6 * Math.PI * 2; return Q(ea + 5 * scale, ey + Math.sin(t) * er, es + Math.cos(t) * er); });
-      b.ring(e0, C.plane); b.ring(e1, C.plane);
-      for (let i = 0; i < 6; i += 2) b.line(e0[i], e1[i], C.plane);
-      // tailplane
-      const t = [Q(35 * scale, hc + 0.6 * scale, 0), Q(39 * scale, hc + 0.8 * scale, 0), Q(40 * scale, hc + 1 * scale, sd * 7 * scale), Q(38 * scale, hc + 1 * scale, sd * 7 * scale)];
-      b.ring(t, C.plane); b.quad(t[0], t[1], t[2], t[3]);
-    }
-    // tail fin in livery colour
-    const fin = [Q(31 * scale, hc + 1.5 * scale, 0), Q(39.5 * scale, hc + 1.5 * scale, 0), Q(40 * scale, hc + 9 * scale, 0), Q(36 * scale, hc + 9 * scale, 0)];
-    b.ring(fin, livery); b.quad(fin[0], fin[1], fin[2], fin[3]);
-    // landing gear
-    for (const [a, sd] of [[5, 0], [19, -2.5], [19, 2.5]]) b.line(Q(a * scale, 0, sd * scale), Q(a * scale, hc - R * 0.9, sd * scale), C.steel);
-  }, [T.col(u - span / 2, Math.min(v, v + len * dir), u + span / 2, Math.max(v, v + len * dir), y + 6 * scale)]);
+  T.at(u, v + len * 0.5 * dir, (b) => airlinerModel(b, Q, scale, livery),
+    [T.col(u - span / 2, Math.min(v, v + len * dir), u + span / 2, Math.max(v, v + len * dir), y + 6 * scale)]);
 }
 
 // Arched hangar; doors on the face towards `doorDir` (-1 = towards small v)
@@ -432,7 +396,17 @@ function airport(T, s, rnd) {
     b.box(r.x0, y + 15, r.z0, r.x1, y + 19, r.z1, C.yellow);
     for (let k = 1; k <= 2; k++) b.line(T.P(L / 2 - 14, y + 15 + k * 1.3, 46.3), T.P(L / 2 + 14, y + 15 + k * 1.3, 46.3), C.yellow);
   });
-  // stands: jet bridges + airliners, a smaller regional jet at one end
+  // the departures door, lit up in the middle of the terminal's front (the
+  // desk is just outside it: flights.js)
+  T.at(L / 2, 47.8, (b) => {
+    const [ax, az] = T.W(L / 2 - 3, 47.8), [bx, bz] = T.W(L / 2 + 3, 47.8);
+    b.ring([[ax, y, az], [bx, y, bz], [bx, y + 4.2, bz], [ax, y + 4.2, az]], C.dep);
+    b.line(T.P(L / 2, y, 47.8), T.P(L / 2, y + 4.2, 47.8), C.dep);
+    b.ring([T.P(L / 2 - 4.5, y + 5, 47.7), T.P(L / 2 + 4.5, y + 5, 47.7), T.P(L / 2 + 4.5, y + 6.6, 47.7), T.P(L / 2 - 4.5, y + 6.6, 47.7)], C.dep);
+    for (let k = 0; k < 6; k++) b.line(T.P(L / 2 - 3.6 + k * 1.44, y + 5.4, 47.6), T.P(L / 2 - 3.1 + k * 1.44, y + 6.2, 47.6), C.dep);   // DEPARTURES, near enough
+  });
+  // stands: jet bridges + airliners, a smaller regional jet at one end. Rule:
+  // the middle stand is kept free - it's the gate your own flight uses
   const stands = [L / 2 - 85, L / 2, L / 2 + 85];
   stands.forEach((su, k) => {
     T.at(su, 98, (b) => {
@@ -441,7 +415,8 @@ function airport(T, s, rnd) {
       b.line(T.P(su, y, 104), T.P(su, y + 4, 104), C.steel);
     });
     const scale = k === 2 ? 0.7 : 0.95 + rnd() * 0.1;
-    airliner(T, su, 110, 1, scale, C.livery[Math.floor(rnd() * C.livery.length)]);
+    const livery = C.livery[Math.floor(rnd() * C.livery.length)];     // (rolled even for the free stand, so nothing after it moves)
+    if (k !== 1) airliner(T, su, 110, 1, scale, livery);
     T.line(su, 160, su, 180, 0.15, C.yellow);                       // lead-in line
   });
   // control tower (beside the terminal, well clear of the runway)

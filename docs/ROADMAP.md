@@ -45,6 +45,8 @@ _Last updated: 2026-12-16_
 
 33. Amphitheatres (16 Dec, Ed's idea): `amphi.js` + `shows.js`. Robot pits in town blocks (`pit` place, r 0.03-0.04 of the block roll, so no compound or depot moved) and a national arena per capital (site `amphi`, 230 x 200, fitted by `govSite` in a different corner of the centre from the district); outer wall per style; 22 tiers of crowd; robots v zombie waves within 220 m
 
+34. Flights (16 Dec, Ed's idea: "board a plane... it actually flies there rather than a teleport... people could cope with 5 minutes"): `flights.js`. A DEPARTURES door on every terminal; destinations by rule (domestic 15-40 km in 8 directions, your capital, neighbours' capitals within 90 km); the whole trip planned gate to gate as samples (pushback, taxi, take-off roll, climb-out, one Bezier onto a 4 km final, landing roll, taxi in) with speed limits and forward/backward passes, heights (climb, cruise, descent, ground clearance), pitch and bank; the plane in the FX buffer; 4 cameras; a cloud deck in `sky.js`; streaming only below 520 m. The middle stand is kept free (its rolls still made). Sites abroad are named in the country's style. About 5 min at home, 6 abroad; Space speeds up
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.
@@ -66,6 +68,7 @@ _Last updated: 2026-12-16_
 - **Missions:** the active job isn't saved (reload and it's gone; the cash you earned stays). Passengers aren't drawn in the vehicle. Job pay is a first guess.
 - **Estates and farms:** the bunker can't be entered (the portal is solid; the stash waits at the door); the stash only stays taken until you reload; the pool is a decal (you can drive over it); estate rooms are solid like every building. Animals can't be hurt (shots and cars pass through them), zombies ignore them, and they have no colliders; a field's fence is drawn but doesn't stop you.
 - **Amphitheatres:** the show ignores you (you can walk onto the floor; its zombies and robots don't react, and the real zombies wandering in don't join the show); you can't bet on it; the crowd is still (only camera flashes move); no sound.
+- **Flights:** you're a passenger (you can't fly the airliner yourself); no other planes move (the parked airliners are scenery, and no flight ever lands while you watch); runway direction follows the trip, not the wind; the plane flies through anything in its way except the ground (a tower by a runway end could be clipped); destinations are worked out when the board opens (about 0.3 s the first time at a new airport, while the neighbouring capitals are found); a flight isn't saved (reload mid-flight and you're back at the start); no sound.
 - **Racing and derby:** rivals and wreckers are drawn, not solid (bumps are worked out by distance); rivals never crash or spin; there's one circuit design (each track the same shape); no lap records are kept; you can't bet or pay an entry fee.
 - **Government districts:** the buildings are solid (no interiors); the arch's attic has no collider (you can't land on it); a district can be far from where you are - abroad, the capital is the nearest city with room, which can be some way from the middle.
 - **Forts and naval bases:** the carrier, submarines and cannons are scenery (they don't sail, dive or fire); no road leads to a naval base (drive across country to its gate); a car spawned on the reclaimed platform by a test can end up under it; the first fort chunk takes ~12-17 ms while the browser compiles the new code (6.6 ms after).
@@ -74,7 +77,7 @@ _Last updated: 2026-12-16_
 ## Ideas: next steps (agreed or likely)
 - **Player figure polish** (noticed in screenshots, 16 Dec): an 8-sided head instead of a box; a forward lean and arm pump when running; a slumped dead pose instead of tipping flat; check the figure against the night sky. A level crosshair passes just over zombie heads at range (the camera is 2.05 m up) - fine with mouse aim, worth a look.
 - **More neon signs:** the stroke font in `buildings.js` only has G, U, N and S.
-- **Vehicle follow-ups:** cockpit views for the others (the tank's periscope, the helicopter's bubble); boats on the big rivers; NEARBY listing the nearest helicopter; the airliners stay scenery (a flyable plane needs a runway take-off model).
+- **Vehicle follow-ups:** cockpit views for the others (the tank's periscope, the helicopter's bubble); boats on the big rivers; NEARBY listing the nearest helicopter; the airliners you can ride but not fly (flying one yourself would need a take-off and landing model a person can steer).
 - **Car upgrades in shops:** turret ammo, armour, a better turret (garages rather than gun shops?).
 - **On foot loose ends:** you can't enter buildings (they're solid).
 - **Sound:** engine pitch from speed, gunfire, zombie groans, splashes, radio static.

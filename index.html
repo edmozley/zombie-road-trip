@@ -48,6 +48,7 @@
       <b>E</b> get out / get in &nbsp; on foot: <b>W A S D</b> walk, <b>Shift</b> run, <b>Space</b> jump, <b>mouse</b> aim<br>
       <b>E</b> next to any parked vehicle takes it: motorbikes, vans, buggies, tanks, helicopters<br>
       <b>M</b> in a walled <span style="color:#3cff7a">compound</span>: the job board (food runs, passengers)<br>
+      <b>E</b> at an airport's lit <span style="color:#00e5ff">DEPARTURES</span> door: fly somewhere (C camera, hold Space to speed up)<br>
       Helicopter: <b>W / S</b> fly forward / back, <b>A / D</b> turn, <b>Space</b> climb, <b>Shift</b> descend; <b>E</b> in the air = parachute<br>
       <b>O</b> aim setting: mouse / assisted / auto<br>
       On foot: <b>Q</b> / wheel / <b>1-5</b> switch weapon &nbsp; <b>E</b> at a red <span style="color:#ff2a2a">GUNS</span> door: shop<br>
@@ -101,6 +102,17 @@
       </header>
       <div id="board-list"></div>
       <footer>1-3 take a job · stop in the right place, in a vehicle, for each step · M or Esc to leave</footer>
+    </div>
+  </div>
+
+  <div id="departures" class="hidden">
+    <div class="shop-glass board-glass dep-glass">
+      <header>
+        <div class="shop-brand"><small>ZOMBIE AIR · DEPARTURES</small><h1 id="dep-name">Airport</h1></div>
+        <button id="dep-close" data-act="close">Leave</button>
+      </header>
+      <div id="dep-list"></div>
+      <footer>1-7 buy a ticket · the plane leaves from the middle gate · on board: C camera, hold Space to speed up · E or Esc to leave</footer>
     </div>
   </div>
 

@@ -188,3 +188,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .job button { margin-top: 8px; padding: 7px 18px; background: linear-gradient(180deg, #3cff7a, #1fa64c); color: #031; border: 0; font-weight: 700; }
 .job.on button { background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); }
 .board-glass footer { padding: 12px 24px 16px; font-size: 12px; color: rgba(255, 255, 255, 0.45); border-top: 1px solid rgba(255, 255, 255, 0.06); }
+
+/* ---- airport departures: the job board's glass, in airport cyan ---- */
+#departures { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 5;
+  background: radial-gradient(ellipse at center, rgba(5, 25, 35, 0.75), rgba(0, 0, 0, 0.92)); font-family: 'Segoe UI', system-ui, sans-serif; }
+.dep-glass .shop-brand h1 { background: linear-gradient(90deg, #fff, #9af4ff 60%, #00e5ff); -webkit-background-clip: text; background-clip: text; }
+#dep-close { padding: 9px 20px; background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); }
+#dep-list { padding: 6px 24px 10px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.job.flight .pay { color: #00e5ff; text-shadow: 0 0 12px rgba(0, 229, 255, 0.4); }
+.job.flight .fit.yes { color: #00e5ff; }
+.job.flight button { position: absolute; right: 18px; bottom: 12px; margin: 0; background: linear-gradient(180deg, #00e5ff, #0090b0); color: #012; }
+.job.flight button[disabled] { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.4); cursor: default; }

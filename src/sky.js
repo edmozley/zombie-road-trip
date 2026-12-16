@@ -110,6 +110,40 @@ export class Sky {
     this.clouds.renderOrder = -999;
     scene.add(this.clouds);
     this.drift = 0;
+    this.deck = null;        // the cloud deck an airliner cruises over: built the first time you fly
+    this.deckY = null;
+    this.deckFade = 0;
+  }
+
+  // The cloud deck (flights.js): flat, close-packed puffs in a layer at
+  // height y, wrapping round the camera like the sky's clouds. Only drawn
+  // while you're on a flight (setDeck(null) fades it away).
+  buildDeck() {
+    const pos = [], centre = [], rnd = mulberry(777), FIELD = 2400;
+    const blob = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1, 0), 1).attributes.position.array;
+    const m = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+    for (let c = 0; c < 150; c++) {
+      const cx = (rnd() - 0.5) * FIELD, cz = (rnd() - 0.5) * FIELD, size = 40 + rnd() * 50;
+      for (let p = 0, n = 4 + Math.floor(rnd() * 4); p < n; p++) {
+        const s = size * (0.5 + rnd() * 0.6);
+        m.compose(v.set(cx + (rnd() - 0.5) * size * 2.4, (rnd() - 0.5) * 14, cz + (rnd() - 0.5) * size * 2.4), q.setFromAxisAngle(Y, rnd() * 6.28), new THREE.Vector3(s, s * 0.28, s));
+        for (let i = 0; i < blob.length; i += 3) { v.set(blob[i], blob[i + 1], blob[i + 2]).applyMatrix4(m); pos.push(v.x, v.y, v.z); centre.push(cx, cz); }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('centre', new THREE.Float32BufferAttribute(centre, 2));
+    this.deckUniforms = { ...this.cloudUniforms, alpha: { value: 0 }, offset: { value: new THREE.Vector2() }, field: { value: FIELD } };
+    this.deck = new THREE.LineSegments(g, this.clouds.material.clone());
+    this.deck.material.uniforms = this.deckUniforms;
+    this.deck.frustumCulled = false;
+    this.deck.renderOrder = -998;
+    this.scene.add(this.deck);
+  }
+  setDeck(y) {
+    if (y !== null && !this.deck) this.buildDeck();
+    this._deckOn = y !== null;
+    if (y !== null) this.deckY = y;
   }
 
   setMode(name) {
@@ -136,6 +170,14 @@ export class Sky {
     this.clouds.position.set(cx, 0, cz);
     this.cloudUniforms.offset.value.set(this.drift - cx, -cz);
     this.cloudUniforms.fadeFar.value = camera.far * 0.95;
+    if (this.deck) {
+      // fades in over a few seconds when a flight sets it, out when it's cleared
+      this.deckFade = Math.max(0, Math.min(1, this.deckFade + (this.deckY !== null && this._deckOn ? dt : -dt) / 4));
+      this.deck.visible = this.deckFade > 0 && this.clouds.visible;
+      this.deck.position.set(cx, this.deckY ?? 0, cz);
+      this.deckUniforms.offset.value.set(this.drift * 2 - cx, -cz);
+      this.deckUniforms.alpha.value = this.cloudUniforms.alpha.value * 1.2 * this.deckFade;
+    }
   }
 }
 

@@ -44,6 +44,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `amphi.js` | Amphitheatres: town robot pits (`buildPit`, a `pit` place from `world.placeForBlock`) and each capital's national arena (`amphiLayout`, site `amphi` from `govSite`), styled per country; both record their floor in `out.shows` |
 | `shows.js` | The robots v zombies shows: waves, three robot kinds, effects, crowd flashes; simulated and drawn into the FX buffer only near you |
 | `arena.js` | Racetrack and derby stadium layouts (sites `race`, `derby`): the Catmull-Rom circuit sampled every 3 m with speed limits per point (`s.track`), the arena ellipse (`s.arena`) |
+| `flights.js` | Flights: the DEPARTURES desk (`Flights`: `deskAt`, the board, `buy`), where you can fly (`destinations`: domestic in 8 directions, capitals by `capitalAirport`), the whole trip as samples (`planFlight`: path, `speeds` passes, `heights`, `attitude`), the flight at runtime (`Flight`: sampled by time, drawn into the FX buffer, 4 cameras, `streamAt`), and the airliner model shared with the parked ones (`airlinerModel`). Relies on the airport layout numbers in `AIRPORT` |
 | `events.js` | The races and derbies themselves: offer + E to start, AI rivals/wreckers drawn into the FX buffer, progress along the track, prizes |
 | `capitol.js` | Government districts (a `gov` site per capital, planned in `world.js` `capitalOf`/`govSite`): the layout and six architectures (`BUILD[style]`: seat, ministry, monument), each drawn in a local frame and `place`d (turned/scaled through the `Xf` builder) |
 | `detail.js` | Close-up detail for town/city buildings: built from records the buildings leave (`buildings.js` `record`, `detailTarget`), only for chunks near you (`ChunkManager.updateDetail`/`addDetail`), faded in by distance (`ground.js`: dithered faces, alpha lines). ADD-ONLY: never change the base |
@@ -53,7 +54,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |
-| `sky.js` | Sky dome and wrapping clouds |
+| `sky.js` | Sky dome and wrapping clouds, plus the cloud deck flights cruise over (`setDeck`) |
 | `noise.js` | Seeded hash, PRNG and simplex noise |
 
 ### Height layers (`world.js`): use the right one

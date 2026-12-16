@@ -27,6 +27,7 @@ import { linesNear, trainAt, nextAt, drawTrain, railPos, trackPos, railY, statio
 import { Animals } from './animals.js';
 import { Events } from './events.js';
 import { Shows } from './shows.js';
+import { Flights, FLIGHT_CAMS, destinations } from './flights.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -139,6 +140,9 @@ zombies.onKill = (z) => { player.inv.cash += z.runner ? KILL_CASH.runner : KILL_
 // compounds' turrets, and the jobs on their boards
 const turrets = new Turrets(chunks, zombies, fx);
 const missions = new Missions(world);
+// the airports' departures desks, and the flight you're on (flights.flight)
+const flights = new Flights(world);
+let flightCam = 0;
 // the compound whose walls (x, z) is inside, if its chunk is loaded
 function compoundAt(x, z) {
   for (const ch of chunks.chunks.values()) for (const c of ch.compounds) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return c;
@@ -184,22 +188,26 @@ addEventListener('keydown', (e) => {
   // the shop page has the keyboard while it's open
   if (shop.open) { e.preventDefault(); if (!e.repeat) shop.key(e.code); return; }
   if (missions.open) { e.preventDefault(); if (!e.repeat) missions.key(e.code); return; }
+  if (flights.open) { e.preventDefault(); if (!e.repeat) flights.key(e.code); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) hud.cyclePOI(e.shiftKey ? -1 : 1); return; }
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'Enter' && !started) start();
-  if (e.code === 'KeyR' && !gameOver) respawn();
+  if (e.code === 'KeyR' && !gameOver) { if (flights.flight) hud.message('Not on a plane, you don’t', 1.5); else respawn(); }
   if (e.code === 'KeyE' && started && !gameOver) {
-    if (riding) { const st = trainAt(riding.line, time); if (st.end !== null) leaveTrain({ line: riding.line, end: st.end }); else hud.message('Wait for the next stop', 1); }
+    if (flights.flight) hud.message(flights.flight.phase === 'boarding' ? 'The doors are closed' : 'Please remain seated until the plane is at the gate', 1.8);
+    else if (riding) { const st = trainAt(riding.line, time); if (st.end !== null) leaveTrain({ line: riding.line, end: st.end }); else hud.message('Wait for the next stop', 1); }
     else if (!onFoot && events.offer && !events.ev) events.start({ car, player, hud });
     else if (onFoot && nearShop) openShop();
+    else if (onFoot && nearDesk) openDepartures();
     else if (stationSpot()) stationKey(stationSpot());
     else toggleVehicle();
   }
   if (e.code === 'KeyQ' && onFoot) cycleWeapon(1);
   if (e.code === 'KeyM' && started && !gameOver) openBoard();
   if (e.code === 'KeyO') setAim(AIM_MODES[(AIM_MODES.indexOf(aimMode) + 1) % AIM_MODES.length], true);
+  if (e.code === 'KeyC' && flights.flight) { flightCam = (flightCam + 1) % FLIGHT_CAMS.length; hud.message('Camera: ' + FLIGHT_CAMS[flightCam], 1); }
   if (e.code === 'KeyC' && !onFoot) { camMode = (camMode + 1) % CAMS.length; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
   if (e.code === 'KeyV' && !onFoot) {
     if (!car.spec.cockpit) { hud.message(`No cockpit view in the ${car.spec.name.toLowerCase()}`, 1.2); return; }
@@ -459,6 +467,65 @@ function openShop() {
     if (!player.inv.owned.size && !player.inv.ammo.grenades) hud.message('Unarmed. Bold.', 2);
   };
   shop.show(nearShop, player.inv);
+}
+
+// ---- flights: the departures door at the front of every airport terminal ----
+let nearDesk = null;
+function findDesk() {
+  nearDesk = !flights.flight && onFoot && player.onGround && player.health > 0 ? flights.deskAt(player.pos.x, player.pos.z) : null;
+}
+function openDepartures() {
+  unlockMouse();
+  mouseFire = false;
+  keys.clear();
+  flights.show(nearDesk, player.inv);
+}
+// you're on: the plane has you now (main loop: fly)
+flights.onBuy = (f) => {
+  if (!onFoot) { onFoot = true; car.engineOn = false; }
+  player.active = false;
+  flightCam = 0;
+  saveGame();
+  hud.message(`Welcome aboard Zombie Air flight ZA${f.number} to ${f.dest.site.name}`, 4);
+};
+// the cabin crew, at each stage of the flight
+function cabin(phase, f) {
+  const place = f.dest.site.name.replace(' International Airport', '');
+  const say = {
+    pushback: 'Cabin crew, doors to automatic',
+    'take-off': 'Cabin crew, seats for take-off',
+    cruising: 'We’ve reached our cruising altitude. The zombies can’t get you up here',
+    descending: `We’re starting our descent into ${place}. Seat backs upright, please`,
+    landing: `Welcome to ${f.dest.country.name}. Please stay in your seat until we’re at the gate`,
+    arrived: 'Thank you for flying Zombie Air',
+  }[phase];
+  if (say) hud.message(say, 3.5);
+}
+// in the plane: you go where it goes (hold Space to speed up, except while
+// it's close to the ground and moving fast - the world has to keep up)
+function fly(dt) {
+  const f = flights.flight, o = f.pose;
+  const fast = keys.has('Space') && (o.agl > 500 || (!o.air && o.kind !== 'roll' && o.kind !== 'land'));
+  const ph = f.update(dt * (fast ? 4 : 1));
+  if (ph) cabin(ph, f);
+  player.pos.set(o.x, o.y + 4, o.z);
+  player.vel.set(0, 0, 0); player.vy = 0; player.onGround = true;
+  if (f.done) arrive(f);
+}
+// off the plane, through the terminal, out of the front door
+function arrive(f) {
+  const d = flights.doorOf(f.dest.site);
+  flights.flight = null;
+  player.active = true;
+  player.pos.set(d.x, world.height(d.x, d.z), d.z);
+  player.vel.set(0, 0, 0); player.vy = 0; player.onGround = true;
+  player.heading = d.heading; player.pitch = -0.05;
+  hud.message(`${f.dest.site.name} · your ${name(car.type)} is back at ${f.from.name.replace(' International Airport', '')}`, 4);
+  lockMouse();
+}
+function flightCamera(dt) {
+  if (wasCockpit !== 'flight') { wasCockpit = 'flight'; car.setCockpit(false); camera.fov = 68; camera.near = 0.3; camera.updateProjectionMatrix(); }
+  flights.flight.camera(camera, flightCam, dt, _look, _eye, _up);
 }
 
 // The run's score: kills, distance and time since the start (or the last resurrection)
@@ -731,6 +798,7 @@ function footCamera(dt) {
 const _camCols = [];
 
 function updateCamera(dt) {
+  if (flights.flight) return flightCamera(dt);
   if (riding) return trainCamera(dt);
   if (onFoot) return footCamera(dt);
   const cockpit = camMode === COCKPIT && !!car.spec.cockpit;
@@ -796,7 +864,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 // ('door'), or up on the platform ('platform', with `lift` true when you're
 // by the lift's top)
 function stationSpot() {
-  if (!onFoot || riding || !player.onGround) return null;
+  if (!onFoot || riding || flights.flight || !player.onGround) return null;
   const x = player.pos.x, y = player.pos.y, z = player.pos.z;
   for (const ch of chunks.chunks.values()) for (const p of ch.platforms) {
     const r = p.plat;
@@ -874,8 +942,9 @@ function frame() {
     if (!started) { input.throttle = 0; input.steer = 0; input.fire = false; }
     car.update(dt, onFoot ? parked : input);
     if (riding) ride(dt);
+    else if (flights.flight) fly(dt);
     else if (onFoot) player.update(dt, footInput);
-    if (started) events.update(dt, { car, onFoot, player, hud });
+    if (started && !flights.flight) events.update(dt, { car, onFoot, player, hud });
     const who = onFoot ? player : car;
     saveT += dt;
     if (saveT > 15) { saveT = 0; saveGame(); }
@@ -900,7 +969,7 @@ function frame() {
 
     // on foot: ammo crates fill the pistol, repair kits patch you up, and
     // jerry cans stay where they are (too heavy to carry)
-    if (riding) { /* nothing to pick up on a train */ }
+    if (riding || flights.flight) { /* nothing to pick up on a train or a plane */ }
     else if (onFoot) {
       for (const p of fx.collect(player, (q) => q.type !== 'fuel')) {
         if (p.type === 'ammo') {
@@ -918,8 +987,9 @@ function frame() {
       if (p.type === 'cash') { player.inv.cash += p.amount; hud.message(`THE BUNKER STASH! +£${p.amount}`, 3); }
     }
 
-    if (started && !riding) shoot(dt);
-    zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
+    if (started && !riding && !flights.flight) shoot(dt);
+    // up in the air, the zombies are left behind (they'd only spawn and vanish under you)
+    if (!flights.flight || flights.flight.pose.agl < 300) zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
     fx.waypoint = hud.selected;
     // grenades: blasts kill everything nearby - and hurt you if you're close
     // a helicopter with nobody flying it (or no fuel) hits the ground and goes up
@@ -938,9 +1008,9 @@ function frame() {
     if (mt && (!hud.selected || hud.selected.id !== 'mission' || hud.selected.name !== mt.name)) hud.selected = mt;
     else if (!mt && hud.selected && hud.selected.id === 'mission') hud.selected = null;
     // the dragon: it counts how long you've been up, chases, burns, leaves
-    const aloft = started && (onFoot ? !player.onGround && player.pos.y - player.floor() > 4 : !!car.spec.fly && car.altitude > 4);
+    const aloft = started && !flights.flight && (onFoot ? !player.onGround && player.pos.y - player.floor() > 4 : !!car.spec.fly && car.altitude > 4);
     const burned = dragon.update(dt, onFoot ? player : car, aloft);
-    if (burned > 0) {
+    if (burned > 0 && !flights.flight) {
       if (onFoot) player.health = Math.max(0, player.health - DRAGON.burnFoot * burned);
       else car.damage(DRAGON.burn * burned);
       shake = Math.max(shake, 0.12);
@@ -965,6 +1035,7 @@ function frame() {
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
       player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
+      if (flights.flight) flights.flight.draw(f, time);
       shows.update(dt, who.pos.x, who.pos.z, f, time);   // the amphitheatres' shows near you
       // the farm animals near you: they wander, graze, and run from you
       animals.update(dt, onFoot ? { x: player.pos.x, z: player.pos.z, vehicle: false, speed: 0 }
@@ -999,14 +1070,16 @@ function frame() {
     } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
     else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || gameOver || shop.open || missions.open || player.health <= 0);
-  findShop();
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || !!flights.flight || gameOver || shop.open || missions.open || player.health <= 0);
+  if (!flights.flight) findShop(); else nearShop = null;
+  findDesk();
   const promptEl = document.getElementById('prompt');
-  const nearCar = onFoot && player.onGround && !nearShop && player.health > 0 && !gameOver ? vehicleNearby() : null;
-  const here = started && !gameOver && !riding ? compoundAt(focusPos().x, focusPos().z) : null;
+  const nearCar = onFoot && !flights.flight && player.onGround && !nearShop && !nearDesk && player.health > 0 && !gameOver ? vehicleNearby() : null;
+  const here = started && !gameOver && !riding && !flights.flight ? compoundAt(focusPos().x, focusPos().z) : null;
   const plat = started && !gameOver ? platformNearby() : null;
-  promptEl.classList.toggle('hidden', (!nearShop && !nearCar && !here && !plat && !riding && !events.prompt) || shop.open || missions.open);
-  if (events.prompt) promptEl.innerHTML = events.prompt;   // a race or derby on, or one on offer here
+  promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
+  if (flights.flight) promptEl.innerHTML = flights.prompt();
+  else if (events.prompt) promptEl.innerHTML = events.prompt;   // a race or derby on, or one on offer here
   else if (riding) {
     const st = riding.st || trainAt(riding.line, time), L = riding.line;
     promptEl.innerHTML = st.end !== null ? `<b>E</b> get off at ${L.names[st.end]} · leaves in ${Math.ceil(st.leaves)} s`
@@ -1017,6 +1090,7 @@ function frame() {
       : st.end === plat.end ? `<b>E</b> board the train to ${plat.dest}`
       : spot.lift ? `<b>E</b> lift down · train to ${plat.dest} in ${due}` : `Train to ${plat.dest} in ${due}`;
   } else if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
+  else if (nearDesk) promptEl.innerHTML = `<b>E</b> departures · ${nearDesk.name}`;
   else if (nearCar) promptEl.innerHTML = nearCar.from === 'parked' ? `<b>E</b> take the ${name(nearCar.rec.type)}` : `<b>E</b> get in`;
   else if (here) promptEl.innerHTML = `<b>M</b> ${here.name} job board`;
   // the job you're on, under the place name
@@ -1029,11 +1103,15 @@ function frame() {
   }
   document.getElementById('hurt').style.opacity = onFoot ? Math.min(0.7, (100 - player.health) / 140 + (zombies.attackers ? 0.25 : 0)) : 0;
   const focus = onFoot ? player : car;
+  // on a flight the world loads round the plane only while it's low enough
+  // to see the ground (up above the cloud deck there's nothing to load)
+  const at = flights.flight ? flights.flight.streamAt() : focus.pos;
   const tLoad = performance.now();
-  const pending = chunks.update(focus.pos.x, focus.pos.z, 5);
+  const pending = at ? chunks.update(at.x, at.z, 5) : 0;
   // close-up building detail gets what loading left of ~7 ms (but anything
   // about to fade in is always built - see updateDetail)
-  chunks.updateDetail(focus.pos.x, focus.pos.z, Math.max(0.5, 7 - (performance.now() - tLoad)));
+  if (at) chunks.updateDetail(at.x, at.z, Math.max(0.5, 7 - (performance.now() - tLoad)));
+  sky.setDeck(flights.flight ? flights.flight.plan.deckY : null);
   sky.update(dt, camera);
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
@@ -1096,7 +1174,22 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { animals, events, shows, saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
+window.zrt = { animals, events, shows, flights,
+  // testing: fly from the airport nearest you to its destination i (on the house)
+  fly: (i = 0) => {
+    let A = null, bd = Infinity;
+    const p = focusPos(), ci = Math.floor(p.x / HIGHWAY), cj = Math.floor(p.z / HIGHWAY);
+    for (let a = ci - 4; a <= ci + 4; a++) for (let b = cj - 4; b <= cj + 4; b++) {
+      const s = world.siteForCell(a, b);
+      if (s && s.type === 'airport' && Math.hypot(s.cx - p.x, s.cz - p.z) < bd) { bd = Math.hypot(s.cx - p.x, s.cz - p.z); A = s; }
+    }
+    flights.site = A; flights.inv = player.inv; flights.dests = destinations(world, A);
+    player.inv.cash += 1000;
+    flights.buy(i);
+    return flights.flight;
+  },
+  flightCam: (m) => { flightCam = m; },
+  saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
   fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard,
   rail: { lines: () => railLines, refresh: () => { railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }, platformNearby, boardTrain, stationSpot, stationKey, leaveTrain, riding: () => riding, time: () => time, setTime: (t) => { time = t; } }, setFoot: (v) => { onFoot = v; player.active = v; },
   // testing: settle the camera at once (headless Chrome draws very few frames)
