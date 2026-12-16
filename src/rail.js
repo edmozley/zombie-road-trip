@@ -17,8 +17,11 @@
 //  - Pillars only at block midpoints (multiples of 50 m plus 25), never
 //    where a side street crosses.
 //  - A station at each end, 200 m out from the city's junction (so not in
-//    the junction), with a lift tower straight down from the platform to
-//    the pavement. Named after the city and the side: "Dunbridge North".
+//    the junction). Named after the city and the side: "Dunbridge North".
+//    You get up to the road-side platform by the steps at its town end
+//    (25 cm risers: low enough to walk up like any slope) or the lift (E at
+//    its street door); you wait on the platform and board when the train's
+//    in (E). Getting off puts you on the platform at the other end.
 //  - One train per line shuttles back and forth to a timetable: up to 70 m/s
 //    (about 157 mph), smooth acceleration and braking, 20 s at each end. Its
 //    position is worked out from the clock, so it's always where it should
@@ -30,7 +33,7 @@
 // buffers: lines, and black faces so they're solid (one draw call for all of
 // them). South is +z and east +x.
 import { rgb } from './geo.js';
-import { HIGHWAY, HIGHWAY_HALF } from './world.js';
+import { CHUNK, HIGHWAY, HIGHWAY_HALF } from './world.js';
 import { rand2 } from './noise.js';
 
 export const RAIL = {
@@ -181,11 +184,18 @@ export function railClearance(world, X0, Z0, X1, Z1) {
 }
 
 // ---------------------------------------------------------------- track geometry
-// Called for the chunk that owns the highway centreline (x0 or z0 on it).
+// Called for the chunk the railway stands in: the one just west of a
+// north-south highway (its east edge is the road's centre line), or just
+// north of an east-west one.
+// TRAP: collision lookups only search chunks within ~8 m, so the track's
+// pillars, platforms, steps and lift must be registered by the chunk they
+// stand in. Built from the highway's own chunk (as it first was, when the
+// track ran over the road) they were 14 m away in the wrong chunk - and
+// solid to nothing.
 export function buildRail(world, b, out, x0, z0) {
   const md = (v) => ((v % HIGHWAY) + HIGHWAY) % HIGHWAY;
-  if (md(x0) === 0) trackChunk(world, b, out, railLine(world, true, x0 / HIGHWAY, Math.floor(z0 / HIGHWAY)), z0);
-  if (md(z0) === 0) trackChunk(world, b, out, railLine(world, false, z0 / HIGHWAY, Math.floor(x0 / HIGHWAY)), x0);
+  if (md(x0 + CHUNK) === 0) trackChunk(world, b, out, railLine(world, true, (x0 + CHUNK) / HIGHWAY, Math.floor(z0 / HIGHWAY)), z0);
+  if (md(z0 + CHUNK) === 0) trackChunk(world, b, out, railLine(world, false, (z0 + CHUNK) / HIGHWAY, Math.floor(x0 / HIGHWAY)), x0);
 }
 
 function trackChunk(world, b, out, line, v0) {
@@ -224,6 +234,11 @@ function trackChunk(world, b, out, line, v0) {
     const a = P(s, -1.2, 0), c = P(s, 1.2, 1.2);
     b.box(Math.min(a[0], c[0]), a[1], Math.min(a[2], c[2]), Math.max(a[0], c[0]) + 0.01, c[1], Math.max(a[2], c[2]) + 0.01, C.nose);
   }
+  // station floors and steps, in whichever chunks they stand in
+  for (const end of [0, 1]) {
+    const sc = end ? line.s1 : line.s0;
+    if (sc + 66 + 30 > v0 && sc - 66 - 30 < v0 + 100) stationFloors(world, b, out, line, end, v0);
+  }
   // stations
   for (const end of [0, 1]) {
     const sc = end ? line.s1 : line.s0;
@@ -244,6 +259,12 @@ function station(world, b, out, line, end, sc, P) {
     // canopy on columns
     for (let s = sc - half + 6; s <= sc + half - 6; s += 12) b.line(P(s, sd * 5.2, 1), P(s, sd * 5.2, 5.2), C.canopy);
   }
+  // the road-side platform is a floor you stand on (its far twin is just
+  // scenery); its floor and the steps are registered piece by piece by the
+  // chunks they stand in (stationFloors)
+  const top = P(sc, 0, 1)[1];
+  const pa = railPos(line, sc - half, -(HIGHWAY_HALF + 5.3)), pb = railPos(line, sc + half, -(HIGHWAY_HALF + 2.4));
+  const plat = { x0: Math.min(pa[0], pb[0]), z0: Math.min(pa[1], pb[1]), x1: Math.max(pa[0], pb[0]), z1: Math.max(pa[1], pb[1]) };
   const ca = P(sc - half + 4, -5.8, 5.2), cc = P(sc + half - 4, 5.8, 5.6);
   b.box(Math.min(ca[0], cc[0]), ca[1], Math.min(ca[2], cc[2]), Math.max(ca[0], cc[0]), cc[1], Math.max(ca[2], cc[2]), C.canopy);
   // the station sign hanging under the canopy, both ends
@@ -254,7 +275,7 @@ function station(world, b, out, line, end, sc, P) {
   // the lift tower, straight down from the platform's road-side edge to the pavement
   const u0 = -(HIGHWAY_HALF + 3.4), u1 = -(HIGHWAY_HALF + 6.0);
   const [ax, az] = railPos(line, sc - 1.6, u0), [bx, bz] = railPos(line, sc + 1.6, u1);
-  const g = world.height((ax + bx) / 2, (az + bz) / 2) - 0.5, top = P(sc, 0, 1)[1];
+  const g = world.height((ax + bx) / 2, (az + bz) / 2) - 0.5;
   const r = { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) };
   b.box(r.x0, g, r.z0, r.x1, top, r.z1, C.lift);
   for (let y = g + 3; y < top; y += 3) b.rect(r.x0, y, r.z0, r.x1, r.z1, C.lift);
@@ -262,7 +283,58 @@ function station(world, b, out, line, end, sc, P) {
   // the door at the bottom, facing along the pavement
   const [dx, dz] = stationDoor(line, end);
   b.line([dx, g + 0.5, dz], [dx, g + 2.8, dz], C.edge);
-  out.platforms.push({ id: line.id + ':' + end, line, end, name: line.names[end], dest: line.names[1 - end], x: dx, z: dz });
+  const lift = railPos(line, sc + 3, -(HIGHWAY_HALF + 3.9));
+  out.platforms.push({ id: line.id + ':' + end, line, end, name: line.names[end], dest: line.names[1 - end], x: dx, z: dz, top, plat, lift });
+}
+
+// Steps from the pavement up to the platform, at its town end (towards the
+// city's junction), in line with it, with handrails both sides. Rules: 35 cm
+// treads, and risers of 25 cm where there's room, steeper (up to 45 cm) for a
+// tall station - side streets cross the highway at multiples of 50 m, so the
+// steps get 74 treads (26 m) before the next one. Any rise up to 0.6 m is
+// walked like a slope (player.js), and the lift serves anything taller.
+// TRAP: colliders are only found in chunks within ~8 m of where you are, so
+// a 132 m platform and steps 66-92 m from the station's middle must be
+// registered by the chunk each piece stands in - not all by the station's
+// chunk - or you walk straight through them.
+function stationFloors(world, b, out, line, end, v0) {
+  const sc = end ? line.s1 : line.s0, half = 66, top = railY(world, line, sc) + 1;
+  const lo = Math.max(v0, sc - half), hi = Math.min(v0 + 100, sc + half);
+  if (lo < hi) {
+    const pa = railPos(line, lo, -(HIGHWAY_HALF + 5.3)), pb = railPos(line, hi, -(HIGHWAY_HALF + 2.4));
+    out.colliders.push({ x0: Math.min(pa[0], pb[0]), z0: Math.min(pa[1], pb[1]), x1: Math.max(pa[0], pb[0]), z1: Math.max(pa[1], pb[1]), top, bottom: top - 2, floor: true, stair: true });   // the steps' top landing
+  }
+  steps(world, b, out, line, end, sc, half, top, v0);
+}
+
+function steps(world, b, out, line, end, sc, half, top, v0) {
+  // how high the steps climb: measured where a full flight would land (74
+  // treads out), plus a little, so the bottom step meets the pavement
+  const [fx, fz] = railPos(line, sc + (end ? 1 : -1) * (half + 74 * 0.35), -(HIGHWAY_HALF + 3.8));
+  const H = top - world.height(fx, fz) + 0.5;
+  const dir = end ? 1 : -1, rise = Math.min(0.45, Math.max(0.25, H / 74)), tread = 0.35, u0 = -(HIGHWAY_HALF + 5.0), u1 = -(HIGHWAY_HALF + 2.6);
+  const R = (s, u, y) => { const [x, z] = railPos(line, s, u); return [x, y, z]; };
+  const edge = [[], []];
+  for (let i = 1; i <= 74; i++) {
+    const sa = sc + dir * (half + (i - 1) * tread), sb = sa + dir * tread, y = top - i * rise;
+    const [mx, mz] = railPos(line, (sa + sb) / 2, (u0 + u1) / 2);
+    const g = world.height(mx, mz);
+    if (y <= g + 0.05) break;
+    if ((sa + sb) / 2 < v0 || (sa + sb) / 2 >= v0 + 100) continue;          // another chunk's step
+    const a = R(sa, u0, y), c = R(sa, u1, y), a2 = R(sb, u0, y), c2 = R(sb, u1, y);
+    b.quad(a, c, c2, a2);                                                    // the tread
+    b.quad(R(sa, u0, y + rise), R(sa, u1, y + rise), c, a);                  // the riser
+    b.line(a, c, C.platform);
+    edge[0].push(a, a2); edge[1].push(c, c2);
+    const x0 = Math.min(a[0], c2[0]), z0 = Math.min(a[2], c2[2]), x1 = Math.max(a[0], c2[0]), z1 = Math.max(a[2], c2[2]);
+    out.colliders.push({ x0, z0, x1, z1, top: y, floor: true, stair: true });
+  }
+  // stringers and handrails along both sides (each chunk draws its own steps' share)
+  for (const e of edge) for (let k = 0; k + 1 < e.length; k++) {
+    if (k % 2 === 1 && Math.hypot(e[k][0] - e[k + 1][0], e[k][2] - e[k + 1][2]) > 0.5) continue;   // the gap at a chunk edge
+    b.line(e[k], e[k + 1], C.platform);
+    b.line([e[k][0], e[k][1] + 1, e[k][2]], [e[k + 1][0], e[k + 1][1] + 1, e[k + 1][2]], C.edge);
+  }
 }
 
 // ---------------------------------------------------------------- trains

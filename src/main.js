@@ -187,7 +187,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && started && !gameOver) {
     if (riding) { const st = trainAt(riding.line, time); if (st.end !== null) leaveTrain({ line: riding.line, end: st.end }); else hud.message('Wait for the next stop', 1); }
     else if (onFoot && nearShop) openShop();
-    else if (platformNearby()) boardTrain(platformNearby());
+    else if (stationSpot()) stationKey(stationSpot());
     else toggleVehicle();
   }
   if (e.code === 'KeyQ' && onFoot) cycleWeapon(1);
@@ -785,11 +785,33 @@ const focusPos = () => (onFoot ? player.pos : car.pos);
 // ---- trains: the lines near you, whether you're riding one
 let railLines = [], railT = 0, riding = null;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-// the station door you're standing at (on foot, on the pavement)
-function platformNearby() {
+// Where you are at a station, if you're at one: at the lift's street door
+// ('door'), or up on the platform ('platform', with `lift` true when you're
+// by the lift's top)
+function stationSpot() {
   if (!onFoot || riding || !player.onGround) return null;
-  for (const ch of chunks.chunks.values()) for (const p of ch.platforms) if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 3.2) return p;
+  const x = player.pos.x, y = player.pos.y, z = player.pos.z;
+  for (const ch of chunks.chunks.values()) for (const p of ch.platforms) {
+    const r = p.plat;
+    if (r && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && Math.abs(y - p.top) < 0.5) return { p, where: 'platform', lift: Math.hypot(p.lift[0] - x, p.lift[1] - z) < 3 };
+    if (Math.hypot(p.x - x, p.z - z) < 3.2 && y < p.top - 3) return { p, where: 'door' };
+  }
   return null;
+}
+const platformNearby = () => { const s = stationSpot(); return s && s.p; };
+// the lift: up from the street door to the platform, or back down
+function lift(p, up) {
+  if (up) { player.pos.set(p.lift[0], p.top, p.lift[1]); hud.message(`${p.name} - trains to ${p.dest}`, 2); }
+  else { player.pos.set(p.x, world.height(p.x, p.z), p.z); hud.message('Ground floor', 1.2); }
+  player.vel.set(0, 0, 0); player.vy = 0; player.onGround = true;
+}
+// E at a station: lift up, board, or lift down
+function stationKey(spot) {
+  const p = spot.p, st = trainAt(p.line, time);
+  if (spot.where === 'door') return lift(p, true);
+  if (st.end === p.end) return boardTrain(p);
+  if (spot.lift) return lift(p, false);
+  hud.message(`The train to ${p.dest} is due in ${mmss(nextAt(p.line, p.end, time))}`, 2.5);
 }
 function boardTrain(p) {
   const st = trainAt(p.line, time);
@@ -800,12 +822,16 @@ function boardTrain(p) {
   mouseFire = false;
   hud.message(`All aboard for ${p.dest}`, 2.5);
 }
+// off onto the platform: the steps or the lift take you down to the street
 function leaveTrain(st) {
-  const [x, z] = stationDoor(st.line || riding.line, st.end);
+  const L = st.line || riding.line, sc = st.end ? L.s1 : L.s0;
+  const [x, z] = railPos(L, sc - 6 * (st.end ? 1 : -1), -9.8 /* the road-side platform, 9.8 m out from the road's centre line */), y = railY(world, L, sc) + 1;
   riding = null;
   player.active = true;
-  player.place(x, z, player.heading);
-  hud.message('Mind the gap', 1.5);
+  player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.vy = 0; player.onGround = true;
+  player.heading = Math.atan2(...(L.vertical ? [0, st.end ? 1 : -1] : [st.end ? 1 : -1, 0]));
+  player.pitch = -0.05;
+  hud.message('Mind the gap - the steps and the lift go down to the street', 2.5);
   lockMouse();
 }
 // on the train: you go where it goes
@@ -971,8 +997,10 @@ function frame() {
     promptEl.innerHTML = st.end !== null ? `<b>E</b> get off at ${L.names[st.end]} · leaves in ${Math.ceil(st.leaves)} s`
       : `Next stop ${L.names[st.dir > 0 ? 1 : 0]} · ${mmss(st.arrives)} · ${Math.round(st.speed * 2.237)} mph`;
   } else if (plat) {
-    const st = trainAt(plat.line, time);
-    promptEl.innerHTML = st.end === plat.end ? `<b>E</b> board the train to ${plat.dest}` : `Train to ${plat.dest} in ${mmss(nextAt(plat.line, plat.end, time))}`;
+    const spot = stationSpot(), st = trainAt(plat.line, time), due = mmss(nextAt(plat.line, plat.end, time));
+    promptEl.innerHTML = spot.where === 'door' ? `<b>E</b> lift up to the platform · train to ${plat.dest} ${st.end === plat.end ? 'is in' : 'in ' + due}`
+      : st.end === plat.end ? `<b>E</b> board the train to ${plat.dest}`
+      : spot.lift ? `<b>E</b> lift down · train to ${plat.dest} in ${due}` : `Train to ${plat.dest} in ${due}`;
   } else if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
   else if (nearCar) promptEl.innerHTML = nearCar.from === 'parked' ? `<b>E</b> take the ${name(nearCar.rec.type)}` : `<b>E</b> get in`;
   else if (here) promptEl.innerHTML = `<b>M</b> ${here.name} job board`;
@@ -1037,7 +1065,7 @@ addEventListener('resize', () => {
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
 window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
   fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard,
-  rail: { lines: () => railLines, refresh: () => { railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }, platformNearby, boardTrain, riding: () => riding, time: () => time, setTime: (t) => { time = t; } }, setFoot: (v) => { onFoot = v; player.active = v; },
+  rail: { lines: () => railLines, refresh: () => { railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }, platformNearby, boardTrain, stationSpot, stationKey, leaveTrain, riding: () => riding, time: () => time, setTime: (t) => { time = t; } }, setFoot: (v) => { onFoot = v; player.active = v; },
   // testing: settle the camera at once (headless Chrome draws very few frames)
   settle: () => { car.pose(0); for (let i = 0; i < 4; i++) updateCamera(1); },
   // testing: one shot of the vehicle's gun now

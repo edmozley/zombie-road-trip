@@ -130,6 +130,11 @@ export class Player {
     // walls: push out along the shortest way, keep sliding along them
     for (const c of this.chunks.collidersNear(this.pos.x, this.pos.z, RADIUS + 0.5, this._cols)) {
       if (this.pos.y > c.top - 0.3) continue;      // standing on / jumping over it
+      // TRAP: a floor you can step up onto is never a wall - and on a
+      // staircase nor are steps up to 1 m above you: with steep risers the
+      // step after next is 0.6 m+ up and inside your own width, and it would
+      // stop you dead. Your feet still climb one step at a time (floorAt).
+      if (c.floor && c.top <= this.pos.y + (c.stair ? 1.0 : 0.6)) continue;
       if (c.bottom !== undefined && this.pos.y + 1.8 < c.bottom) continue;
       const qx = clamp(this.pos.x, c.x0, c.x1), qz = clamp(this.pos.z, c.z0, c.z1);
       const dx = this.pos.x - qx, dz = this.pos.z - qz;

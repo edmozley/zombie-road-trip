@@ -976,12 +976,13 @@ export class ChunkManager {
 
   // The highest roof under (x, z) that you could be standing on at height y:
   // the top of any box wider than `min` both ways (roofs - not lamp posts,
-  // tree trunks or bridge railings), no higher than a step above y.
+  // tree trunks or bridge railings), no higher than a step above y. Boxes
+  // marked `floor` always count, however narrow (a station's steps).
   // -Infinity if there's none: the ground is then just world.height().
   floorAt(x, z, y, min = 3) {
     let best = -Infinity;
     for (const c of this.collidersNear(x, z, 0.01, this._floor || (this._floor = []))) {
-      if (c.bottom !== undefined || c.x1 - c.x0 < min || c.z1 - c.z0 < min) continue;
+      if (!c.floor && (c.bottom !== undefined || c.x1 - c.x0 < min || c.z1 - c.z0 < min)) continue;
       if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1 || c.top > y + 0.6) continue;
       if (c.top > best) best = c.top;
     }
