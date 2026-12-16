@@ -252,8 +252,13 @@ export function grandHouse(T, mu, rnd, o = {}) {
     });
   }
 
-  // the portico
-  T.at(mu, 134, (b) => portico(b, T, mu, P0, P1, y, cols, nCols), null);
+  // the portico. TRAP: its colliders are made HERE, not inside the draw
+  // callback - T.at only stores that callback (it runs when the chunk is
+  // built), so colliders pushed from inside it arrived after T.add had
+  // already gone through an empty list: you walked through the steps and
+  // the columns, and there was no floor up to the front door
+  porticoCols(T, mu, P0, P1, y, cols, nCols);
+  T.at(mu, 134, (b) => portico(b, T, mu, P0, P1, y, nCols), null);
   for (const c of cols) T.add(c);
 }
 
@@ -273,19 +278,36 @@ export function pediment(b, T, F, a0, a1, yb, rise, out) {
 // bases and capitals, an entablature (architrave, frieze, cornice with
 // dentils), a pediment with a gold roundel, urns at its corners and peak,
 // and the front door - double, gold, under a lit fanlight.
-function portico(b, T, mu, P0, P1, y, cols, n = 6) {
-  const v0 = 126, v1 = 140, pod = 1.2, steps = 4, sv = 1.0;
-  // steps up to the podium (each a floor you can walk up)
+const PORTICO = { v0: 126, v1: 140, pod: 1.2, steps: 4, sv: 1.0, ch: 9.6 };
+// a step's footprint: its tread at the front, then back under the steps
+// above it to the house (the top step is the podium you walk to the door on)
+const stepBox = (P0, P1, k) => { const { v0, v1, steps, sv } = PORTICO, w = 1 + (steps - k) * 0.3; return [P0 - w, v0 + k * sv, P1 + w, v1]; };
+const columnU = (P0, P1, k, n) => lerp(P0 + 0.9, P1 - 0.9, k / (n - 1));
+// What you bump into and stand on: each step a floor (stair: you can climb
+// it), and the six columns
+function porticoCols(T, mu, P0, P1, y, cols, n = 6) {
+  const { v0, pod, steps, sv, ch } = PORTICO, ey = y + pod + ch, cv = v0 + steps * sv + 1.2;
   for (let k = 0; k < steps; k++) {
-    const vv = v0 + k * sv, top = y + (k + 1) * (pod / steps);
-    const r = T.aabb(P0 - 1 - (steps - k) * 0.3, vv, P1 + 1 + (steps - k) * 0.3, v1);
-    b.box(r.x0, y - 0.3, r.z0, r.x1, top, r.z1, K.trim);
-    cols.push({ a: T.W(mu, vv + 0.5), cols: [Object.assign(T.col(P0 - 1 - (steps - k) * 0.3, vv, P1 + 1 + (steps - k) * 0.3, vv + sv, top), { floor: true, stair: true })] });
+    const top = y + (k + 1) * (pod / steps);
+    cols.push({ a: T.W(mu, v0 + k * sv + 0.5), cols: [Object.assign(T.col(...stepBox(P0, P1, k), top), { floor: true, stair: true })] });
   }
-  const fy = y + pod, ch = 9.6, ey = fy + ch;
+  for (let k = 0; k < n; k++) {
+    const u = columnU(P0, P1, k, n), [x, z] = T.W(u, cv);
+    cols.push({ a: [x, z], cols: [T.col(u - 0.7, cv - 0.7, u + 0.7, cv + 0.7, ey)] });
+  }
+}
+function portico(b, T, mu, P0, P1, y, n = 6) {
+  const { v0, v1, pod, steps, sv, ch } = PORTICO;
+  // steps up to the podium (their colliders: porticoCols)
+  for (let k = 0; k < steps; k++) {
+    const top = y + (k + 1) * (pod / steps);
+    const r = T.aabb(...stepBox(P0, P1, k));
+    b.box(r.x0, y - 0.3, r.z0, r.x1, top, r.z1, K.trim);
+  }
+  const fy = y + pod, ey = fy + ch;
   const cv = v0 + steps * sv + 1.2;
   for (let k = 0; k < n; k++) {
-    const u = lerp(P0 + 0.9, P1 - 0.9, k / (n - 1));
+    const u = columnU(P0, P1, k, n);
     const [x, , z] = T.P(u, 0, cv);
     b.prism(circlePoly(x, z, 0.85, 8), fy, fy + 0.35, K.trim);                  // base
     b.prism(circlePoly(x, z, 0.7, 8), fy + 0.35, fy + 0.6, K.trim);
@@ -296,7 +318,6 @@ function portico(b, T, mu, P0, P1, y, cols, n = 6) {
       const pts = circlePoly(0, 0, 0.28, 8).map(([p, q]) => T.P(u + sd * 0.75 + p * 0.2, ey - 0.62 + q, cv - 0.9));
       b.ring(pts, K.trim);
     }
-    cols.push({ a: [x, z], cols: [T.col(u - 0.7, cv - 0.7, u + 0.7, cv + 0.7, ey)] });
   }
   // entablature over the columns, back to the house
   const E = faces(P0, cv - 1.1, P1, v1);

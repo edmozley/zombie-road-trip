@@ -194,10 +194,15 @@ function spawnAt(x, z, heading) {
 }
 // ?x=&z=&heading= override the start point (handy for testing)
 spawnAt(parseFloat(params.get('x') ?? 3), parseFloat(params.get('z') ?? -520), parseFloat(params.get('heading') ?? 0));
+// which vehicles make sense parked on the highway where a visit starts
+const ROAD_START = (spec, type) => !spec.boat && !spec.jet && type !== 'cart';
 // back in the vehicle you had (?vehicle=tank etc overrides it, for testing)
 (function restoreVehicle() {
   const v = savedVehicle || {}, type = params.get('vehicle') || v.type;
   if (!SPECS[type] || type === 'car') return;
+  // TRAP: you start on the highway, so only bring back what belongs on a road (or can lift off one):
+  // a saved boat, fighter jet or golf cart sat on the tarmac making no sense - you get the car instead
+  if (!params.get('vehicle') && !ROAD_START(SPECS[type], type)) return;
   const num = (n, d) => (Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : d);
   car.setSpec(type, Number.isFinite(v.col) && v.type === type ? v.col : null);
   car.ammo = v.type === type && Number.isFinite(v.ammo) ? Math.max(0, Math.floor(v.ammo)) : car.spec.ammo;

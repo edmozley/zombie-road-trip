@@ -78,7 +78,7 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 
 **The dragon:** the sky belongs to it. Stay in the air for a minute - in a helicopter or under a parachute - and it comes for you: faster than any helicopter, making passes and breathing fire whenever it's lined up behind you. Land and it loses interest after 8 seconds. Or shoot it down for £500: vehicle guns lock on to it first, and shots and grenades on foot hit it. It shows on the minimap as a flashing red diamond, pinned to the edge when it's further away so you know which way it's coming from.
 
-The kind of vehicle you're in is saved with your kit, so you start the next visit in it.
+The kind of vehicle you're in is saved with your kit, so you start the next visit in it (a boat, fighter jet or golf cart gives you the car instead: you start on the highway).
 
 ## The sea, the coast and other countries
 
