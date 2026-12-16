@@ -89,6 +89,37 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Getting around
+
+**Where do you want to begin?** The start screen offers eight starts, 1-8 or a click:
+
+- drive into town
+- play golf (on the first tee)
+- robots v zombies (a seat in the national arena)
+- catch a flight (at the departures door)
+- fly a fighter jet (lined up on the runway)
+- go racing (on the start line)
+- a demolition derby
+- a billionaire's estate
+
+Enter just drives.
+
+![The start screen](docs/images/nav-start.png)
+
+**The sat nav (N)** searches everything within 100 km by name: every town and village, golf club, airport, arena, racetrack, estate, government district, base and power station, plus what's nearby (petrol, gun shops, compounds, robot pits). Filter by category, then pick one:
+
+- **Go:** a big arrow at the top of the screen points the way, with the distance, until you arrive.
+- **Teleport:** takes you there, and never anywhere daft. You arrive on a road (a site's gate, a town's central crossroads), on dry land, outside every building, never on a roof. If you're in a vehicle, it comes with you.
+
+The index fills in as you play, about 15 seconds to reach 100 km.
+
+![Searching for golf](docs/images/nav-satnav-golf.png)
+![The big arrow](docs/images/nav-arrow.png)
+
+**Watching the robots:** walk up to any national arena or robot pit and press **E** to take a seat high in the stands. A/D look round, and E leaves.
+
+**Zombies: hunt you, or run away.** A setting on the start screen, and **Z** in the game. With "run away" they flee from you and never bite, for exploring in peace.
+
 ## Flights
 
 Every airport has a lit cyan **DEPARTURES** door in the middle of its terminal front. Walk up to it and press **E** for the departures board, pick a destination, and you fly there in an airliner. It's a real flight, not a teleport: the plane pushes back from the gate, taxis out, takes off, climbs up through the clouds, cruises above them, comes back down and lands. Then it taxis to the gate, and you walk out of the terminal's front door at the other end.
@@ -368,6 +399,9 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | E at a red GUNS door | go into the gun shop |
 | E at an airport's cyan DEPARTURES door | the departures board: 1-7 buys a ticket |
 | E on a golf tee | play the hole: hold click (or Space) to swing back, let go, click in the green; wheel / [ ] / 1-8 club; A D or mouse aim; E walk off |
+| N | the sat nav: type to search, Tab category, Enter go (big arrow), Shift+Enter teleport, Esc close |
+| Z | zombies: hunt you / run away |
+| E at an arena or robot pit | take a seat in the stands (A D look round, E leave) |
 | On a flight: C, hold Space | camera: chase / window / cockpit / flyby; speed time up (not during take-off or landing) |
 | Jet: W / S, A / D, Space / Shift | throttle up / down (it stays put), roll, nose up / down; pull up past 160 mph to take off |
 | Jet: L, E, V | autoland at the nearest airport (again: take back control); eject; cockpit view |
@@ -416,6 +450,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/buildings.js` | tower styles, rooftops, walls, street furniture |
 | `src/sites.js` | industrial site layouts: airports, spaceports, military bases, power stations, solar and wind farms |
 | `src/golf.js`, `golfcourse.js`, `golfplay.js` | golf: the courses (where, the layout, levelling the greens) and the game (clubs, the swing, the ball) |
+| `src/satnav.js` | the sat nav: the 100 km index, search and categories, safe teleports |
 | `src/far.js` | the far view: a coarse version of the land out to 14 km, seen from high up |
 | `src/sky.js` | gradient sky dome and wrapping wireframe clouds (plus the cloud deck a flight cruises over) |
 | `src/hud.js` | dashboard and minimap |

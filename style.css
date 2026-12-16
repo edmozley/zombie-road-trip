@@ -17,9 +17,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #minimap { position: absolute; top: 12px; right: 12px; border: 1px solid #00e5ff;
   border-radius: 50%; box-shadow: 0 0 12px rgba(0, 229, 255, 0.35); }
 
-#waypoint { position: absolute; top: 198px; right: 12px; width: 180px; text-align: center; font-size: 11px;
-  line-height: 1.3; text-shadow: 0 0 3px #000, 0 0 6px #000; }
-#waypoint b { display: block; font-size: 15px; }
+#waypoint { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); min-width: 220px; text-align: center; font-size: 13px;
+  line-height: 1.2; text-shadow: 0 0 3px #000, 0 0 8px #000; color: #fff; }
+/* the sat nav's big arrow: which way (relative to where you face), how far, where */
+#waypoint .big-arrow { display: block; width: 64px; height: 64px; margin: 0 auto; font-size: 60px; line-height: 64px; transition: transform 0.08s linear;
+  filter: drop-shadow(0 0 8px currentColor); }
+#waypoint b { display: block; font-size: 24px; letter-spacing: 1px; }
+#waypoint .wp-name { display: block; font-size: 13px; color: rgba(255, 255, 255, 0.8); }
 
 #poi { position: absolute; right: 12px; bottom: 14px; width: 280px; pointer-events: auto;
   background: rgba(0, 0, 0, 0.6); border: 1px solid #00e5ff; box-shadow: 0 0 12px rgba(0, 229, 255, 0.25); }
@@ -57,7 +61,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #help b { color: #ffe23c; }
 .hidden { display: none !important; }
 
-#start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+#start { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.9)); cursor: pointer; text-align: center; }
 #start h1 { font-size: 72px; line-height: 0.95; margin: 0; color: #ff2a2a; letter-spacing: 8px;
   text-shadow: 0 0 18px rgba(255, 42, 42, 0.7); }
@@ -216,3 +220,41 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #golf .g-labels span:last-child { transform: translateX(-100%); }
 #g-say { min-height: 18px; margin-top: 6px; font-size: 15px; color: #ffe23c; }
 #golf .g-help { margin-top: 4px; font-size: 11px; color: rgba(223, 255, 230, 0.5); }
+
+/* ---- the sat nav (N): search, categories, the list ---- */
+#satnav { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 6;
+  background: radial-gradient(ellipse at center, rgba(5, 15, 35, 0.75), rgba(0, 0, 0, 0.92)); font-family: 'Segoe UI', system-ui, sans-serif; }
+.nav-glass { width: min(860px, 95vw); max-height: 92vh; }
+.nav-glass .shop-brand h1 { background: linear-gradient(90deg, #fff, #9af4ff 60%, #00e5ff); -webkit-background-clip: text; background-clip: text; }
+#satnav header button { padding: 9px 20px; background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; cursor: pointer; }
+.nav-bar { display: flex; align-items: center; gap: 14px; padding: 4px 24px 8px; }
+#nav-q { flex: 1; font: inherit; font-size: 18px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(0, 229, 255, 0.5); background: rgba(0, 0, 0, 0.45); color: #fff; outline: none; }
+#nav-q:focus { box-shadow: 0 0 12px rgba(0, 229, 255, 0.5); }
+#nav-status { font-size: 12px; color: rgba(200, 240, 255, 0.6); white-space: nowrap; }
+#nav-cats { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 24px 10px; }
+#nav-cats button { font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 14px; cursor: pointer; background: rgba(255, 255, 255, 0.06); color: #cde; border: 1px solid rgba(255, 255, 255, 0.15); }
+#nav-cats button.on { background: rgba(0, 229, 255, 0.2); color: #fff; border-color: #00e5ff; }
+#nav-list { padding: 0 24px 10px; overflow-y: auto; max-height: 56vh; }
+.nav-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: #e8f6ff; cursor: pointer; }
+.nav-row.sel { background: rgba(0, 229, 255, 0.14); outline: 1px solid rgba(0, 229, 255, 0.5); }
+.nav-row .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.nav-row .name { flex: 1; font-size: 15px; }
+.nav-row .name small { display: block; font-size: 11px; color: rgba(200, 230, 255, 0.55); }
+.nav-row .dist { width: 70px; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+.nav-row .arrow { width: 18px; text-align: center; color: #00e5ff; }
+.nav-row button { font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 8px; cursor: pointer; border: 0; font-weight: 700; }
+.nav-row button[data-go] { background: linear-gradient(180deg, #00e5ff, #0090b0); color: #012; }
+.nav-row button[data-tp] { background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); }
+.nav-empty { padding: 20px; color: rgba(200, 230, 255, 0.6); text-align: center; }
+/* ---- the start screen: where do you want to begin? ---- */
+#begin { margin-top: 22px; font-size: 12px; letter-spacing: 3px; color: #ffe23c; text-align: center; }
+.begin-grid { display: grid; grid-template-columns: repeat(4, 190px); gap: 10px; margin-top: 10px; letter-spacing: 0; }
+.begin-grid button { font: inherit; text-align: left; padding: 10px 12px; border-radius: 10px; cursor: pointer; background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; transition: border-color 0.15s, background 0.15s; }
+.begin-grid button:hover { border-color: #ffe23c; background: rgba(255, 226, 60, 0.12); }
+.begin-grid button b { display: block; font-size: 14px; }
+.begin-grid button small { display: block; font-size: 11px; color: rgba(255, 255, 255, 0.55); margin-top: 2px; }
+.begin-grid button i { float: right; font-style: normal; color: rgba(255, 226, 60, 0.7); font-size: 11px; }
+#zombie-pick { margin-top: 12px; font-size: 12px; letter-spacing: 3px; color: #ff4f6a; cursor: default; }
+#zombie-pick button { font: inherit; letter-spacing: 1px; margin-left: 8px; padding: 5px 12px; cursor: pointer; background: transparent; color: #aaa; border: 1px solid #555; border-radius: 4px; }
+#zombie-pick button.on { border-color: #ff4f6a; color: #ff4f6a; box-shadow: 0 0 8px rgba(255, 79, 106, 0.5); }

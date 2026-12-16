@@ -156,6 +156,7 @@ export class HUD {
     for (const p of s.stations) all.push({ id: `p${Math.round(p.x)},${Math.round(p.z)}`, name: 'Petrol station', kind: 'petrol', x: p.x, z: p.z, arrive: 15 });
     for (const p of all) p.dist = Math.hypot(p.x - cx, p.z - cz);
     all.sort((a, b) => a.dist - b.dist);
+    this.poiAll = all;            // everything nearby, for the sat nav (satnav.js)
     // a mix: at most the 2 nearest petrol stations, then the closest towns
     // and sites out to ~6km
     let fuel = 0;
@@ -171,6 +172,8 @@ export class HUD {
     if (this.selected && !list.some((p) => p.id === this.selected.id)) list.push(this.selected);
     return list;
   }
+
+  colour(kind) { return POI_COL[kind] || '#ffffff'; }
 
   select(id) {
     if (this.selected && this.selected.id === id) { this.selected = null; }
@@ -212,7 +215,8 @@ export class HUD {
         this.renderPOI();
       } else {
         this.wpEl.classList.remove('hidden');
-        this.wpEl.innerHTML = `<b style="color:${POI_COL[sel.kind]}"><span style="display:inline-block;transform:rotate(${r.angle}rad)">&#9650;</span> ${fmtDist(r.dist)}</b>${sel.name}`;
+        // the big arrow at the top of the screen: which way, how far, where
+        this.wpEl.innerHTML = `<span class="big-arrow" style="color:${POI_COL[sel.kind] || '#fff'};transform:rotate(${r.angle}rad)">&#9650;</span><b>${fmtDist(r.dist)}</b><span class="wp-name">${sel.name}</span>`;
       }
     }
     if (!this.selected) this.wpEl.classList.add('hidden');

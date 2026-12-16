@@ -58,6 +58,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `golfcourse.js` | A golf course's plan, pure (only noise.js, so world.js can use it): `courseOf` (9 holes from the site + seed), `surfaceAt`, `golfGrade` (levels greens/tees, digs ponds - called by `world.graded`), `pondLevel` |
 | `golf.js` | Golf course rules and drawing: `golfLayout` (clubhouse, carts, fairways, greens with flags, bunkers, ponds, trees); re-exports the plan |
 | `golfplay.js` | The golf game: `CLUBS`, `SWING`, lies, the `Golf` class (hold/let go/click swing, ball physics, prediction, scoring, prizes, camera, the #golf panel) |
+| `satnav.js` | The sat nav (N): `SatNav` (a generator indexing settlements and sites a ring of cells at a time out to 100 km; the window: search, categories, Go/Teleport), `safeSpot` (teleports land on a road, dry, outside colliders, not on a roof), `nearestSite`, `siteGate`. main.js has `teleportTo`, `begin` (the start screen's choices), the arena seat and the zombie setting |
 | `far.js` | The far view: what you see from high up - 2 km tiles of land, sea, coast, highways and town lights out to 16 km, built nearest-first into fixed slots of one line and one face buffer (2 draw calls), a hole where the chunks are loaded; main.js draws the fog back with height |
 | `sky.js` | Sky dome and wrapping clouds, plus the cloud deck flights cruise over (`setDeck`) |
 | `noise.js` | Seeded hash, PRNG and simplex noise |

@@ -131,13 +131,18 @@ export class Zombies {
         continue;
       }
       // Close enough to claw at the car, or to bite you
-      if (dist < (player ? 1.25 : 2.3) && Math.abs(who.pos.y - z.y) < (player ? 1.6 : 2.5)) attackers++;
+      if (!this.flee && dist < (player ? 1.25 : 2.3) && Math.abs(who.pos.y - z.y) < (player ? 1.6 : 2.5)) attackers++;
 
-      // AI
-      if (dist < sense) z.state = 'chase';
-      else if (z.state === 'chase' && dist > sense * 1.5) z.state = 'wander';
+      // AI. The setting (main.js, Z): they hunt you, or - for exploring in
+      // peace - they run from you instead, and never bite
+      if (dist < sense) z.state = this.flee ? 'flee' : 'chase';
+      else if ((z.state === 'chase' || z.state === 'flee') && dist > sense * 1.5) z.state = 'wander';
+      if (this.flee && z.state === 'chase') z.state = 'flee';
       let tx, tz, spd;
-      if (z.state === 'chase') {
+      if (z.state === 'flee') {
+        z.yaw = Math.atan2(-dx, -dz);
+        spd = z.speed * 1.15;
+      } else if (z.state === 'chase') {
         z.yaw = Math.atan2(dx, dz);
         spd = dist < (player ? 0.9 : 1.6) ? 0 : z.speed;
       } else {
