@@ -36,6 +36,8 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **Compounds**: survivors behind walls, turrets on the corners | **Jobs**: food runs and passengers, paid by the crate or the head |
 | ![A high-speed train on its viaduct beside the highway](docs/images/train-viaduct.png) | ![Riding the train at 117 mph](docs/images/train-ride.png) |
 | **Railways** run on viaducts beside the highways between cities | **Ride the train** at up to 157 mph |
+| ![A boatyard on the river](docs/images/boatyard.png) | ![A speedboat at speed on the river](docs/images/speedboat.png) |
+| **Boatyards** about every kilometre of river | **Speedboats**: take one and open it up |
 
 ![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
@@ -58,6 +60,7 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 | Tank | military bases | crawls, turns on the spot, armour 6, a cannon whose shells blow up whole groups |
 | Helicopter | airport helipads | flies |
 | Army helicopter | military base helipads | flies, armour 2, a chain gun under the nose |
+| Speedboat | boatyards on the rivers | water only; needs speed to turn, slides through corners |
 
 **Where they're left follows rules:** the busier the town, the fuller its car parks; half the petrol stations have a vehicle at the pump (someone was filling up when it all started), a buggy in the desert; the army keeps its vehicles fuelled and armed, while anything civilian has whatever was left in the tank. Parked vehicles show on the minimap in their own colour.
 
@@ -68,6 +71,10 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 **The dragon:** the sky belongs to it. Stay in the air for a minute - in a helicopter or under a parachute - and it comes for you: faster than any helicopter, making passes and breathing fire whenever it's lined up behind you. Land and it loses interest after 8 seconds. Or shoot it down for £500: vehicle guns lock on to it first, and shots and grenades on foot hit it. It shows on the minimap as a flashing red diamond, pinned to the edge when it's further away so you know which way it's coming from.
 
 The kind of vehicle you're in is saved with your kit, so you start the next visit in it.
+
+## Boatyards and speedboats
+
+About every kilometre along the rivers, out in the countryside, there's a boatyard: a boathouse on the bank, a gangway down to a floating jetty, and a speedboat or two moored alongside - cyan diamonds on the minimap. Walk down the jetty and take one. Boats only go on water: run aground on the bank and you stop dead (it hurts at speed). The rudder needs water flowing past it, so a boat won't turn until it's moving, and it slides through corners; the bow lifts as you open it up and it leaves a wake. Stop by the jetty's pump to refuel, and step off onto a jetty or the bank. Rivers run under the highway bridges, so a boat is a way through the country the roads don't take.
 
 ## Compounds and missions
 
@@ -155,7 +162,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 - `?sky=dusk|day|night`: sky
 - `?x=..&z=..&heading=..`: start position
 - `?foot=1`: start on foot; `?aim=mouse|assist|auto`: the aim setting
-- `?vehicle=bike|hatch|van|buggy|truck|armoured|tank|heli|gunship`: start in that vehicle
+- `?vehicle=bike|hatch|van|buggy|truck|armoured|tank|heli|gunship|boat`: start in that vehicle
 - `?dragon=N`: the dragon comes after N seconds in the air (normally 60)
 - `?demo=N`: auto-start and drive for N seconds (on foot: keep firing); `?horde=N` drops N zombies ahead; `?nav=N` preselects the Nth nearby place; `?cam=0-4` picks the camera (testing)
 
@@ -170,6 +177,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/dragon.js` | the dragon: when it comes, how it chases and breathes fire, being shot down, its wireframe |
 | `src/compounds.js` | walled compounds and food depots (built into chunks) and the compounds' turrets |
 | `src/missions.js` | the job board and the jobs: food runs, passengers, rescues |
+| `src/boatyards.js` | where boatyards go on the rivers, and what's in one |
 | `src/rail.js` | railways: the network, the viaduct's height profile, stations, trains and their timetable |
 | `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
 | `src/weapons.js` | the five weapons: stats, prices, ammo, wireframe models; thrown grenades |

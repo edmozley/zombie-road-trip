@@ -38,6 +38,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `zombies.js` | Spawning, AI and the batched rendering |
 | `compounds.js` | Walled compounds and food depots (geometry, in a local frame that turns to face the gate's street) and the compounds' `Turrets` (FX buffer, only near you). Where they go: `world.placeForBlock` |
 | `missions.js` | The job board (M in a compound) and jobs: food runs, passengers, rescues; cargo and seats come from `SPECS` |
+| `boatyards.js` | Boatyards on the rivers (`boatyardFor`: ~1 per km, pure, spaced by a hash contest; `buildBoatyard`; `nearBoatyard` keeps trees off). Speedboats are a vehicle (`SPECS.boat`, `Car.sail`) |
 | `rail.js` | Railways: lines between cities along highways (`railLine`), the track 14 m beside the road (`trackPos`), town blocks set back for it (`railClearance`), the deck height profile per line (`railY`: clearance, 4% slopes, level stations), viaduct/stations geometry (`buildRail`), trains to a timetable (`trainAt`, `drawTrain`, solid via FX faces) |
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
