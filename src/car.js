@@ -238,7 +238,9 @@ export class Car {
   damage(n) { this.health = Math.max(0, this.health - n / this.spec.armour); }
 
   get flying() { return !!this.spec.fly && !this.onGround; }
-  get altitude() { return this.pos.y - this.world.height(this.pos.x, this.pos.z); }
+  // height above whatever's below: the ground, or a roof (helicopters land on roofs)
+  get altitude() { return this.pos.y - this.floor(); }
+  floor() { return Math.max(this.world.height(this.pos.x, this.pos.z), this.chunks.floorAt(this.pos.x, this.pos.z, this.pos.y)); }
 
   forward(out = new THREE.Vector3()) { return out.set(Math.sin(this.heading), 0, Math.cos(this.heading)); }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
@@ -337,8 +339,7 @@ export class Car {
     const powered = this.health > 0 && this.fuel > 0 && this.engineOn !== false;
     this.rotorSpeed = clamp(this.rotorSpeed + (powered ? HELI.spinUp : -0.35) * dt, 0, 1);
     const ready = powered && this.rotorSpeed > 0.85;
-    const ground = this.world.height(this.pos.x, this.pos.z);
-    const agl = this.pos.y - ground;
+    const agl = this.altitude;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     let vF = this.vel.x * fx + this.vel.z * fz;
     let vR = this.vel.x * -fz + this.vel.z * fx;
@@ -371,7 +372,7 @@ export class Car {
     this.pos.y += this.vy * dt;
     this.collide(6, 2.5);
 
-    const g2 = this.world.height(this.pos.x, this.pos.z);
+    const g2 = this.floor();          // the ground, or the roof you're coming down on
     if (this.pos.y <= g2) {
       // landing: gentle is fine, heavy hurts, and a fall with no power is a crash
       const hit = -this.vy;
@@ -401,7 +402,9 @@ export class Car {
     this.impact = 0;
     const cols = this.chunks.collidersNear(this.pos.x, this.pos.z, R + 1, this._cols || (this._cols = []));
     for (const c of cols) {
-      if (this.pos.y > c.top) continue;      // flew over it
+      // TRAP: sitting exactly on a roof (helicopters land on them) counts as
+      // above it - with a plain `> c.top` it gets pushed off the edge
+      if (this.pos.y > c.top - 0.05) continue;      // flew over it (or landed on its roof)
       if (c.bottom !== undefined && this.pos.y + 1.5 < c.bottom) continue;  // underneath it (bridge railings)
       const qx = clamp(this.pos.x, c.x0, c.x1), qz = clamp(this.pos.z, c.z0, c.z1);
       const dx = this.pos.x - qx, dz = this.pos.z - qz;

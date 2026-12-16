@@ -20,6 +20,7 @@ import { Player } from './player.js';
 import { WEAPONS, WEAPON_ORDER, AMMO, KILL_CASH, Grenades, owns, inventoryToSave, inventoryFromSave } from './weapons.js';
 import { Shop } from './shop.js';
 import { SPECS, GUNS, TAKEN, Fleet } from './vehicles.js';
+import { Dragon, DRAGON } from './dragon.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -97,6 +98,9 @@ chunks.extra = fleet.colliders;
 const player = new Player(world, chunks);
 let onFoot = false;
 const grenades = new Grenades(world, chunks);
+// stay in the air too long and this comes for you (?dragon=N: after N seconds, for testing)
+const dragon = new Dragon(world, chunks);
+if (params.has('dragon')) dragon.after = parseFloat(params.get('dragon')) || 5;
 const shop = new Shop();
 
 // ---- saving your kit (cash, weapons, ammo) between visits ----
@@ -268,6 +272,7 @@ function respawn() {
   else spawnAt(x, Z0 - 3, Math.PI / 2);
   zombies.kills = 0;
   zombies.list.length = 0;
+  dragon.reset();
   deadShown = false;
   hud.message('Back on the road', 2);
 }
@@ -340,7 +345,7 @@ function toggleVehicle() {
   const side = s.radius + 0.5, end = Math.max(-s.size[1], s.size[3]) + 1.2;
   const spots = [[rx * side, rz * side], [-rx * side, -rz * side], [-fx * end, -fz * end], [fx * end, fz * end]];
   for (const [dx, dz] of spots) {
-    if (player.place(car.pos.x + dx, car.pos.z + dz, car.heading)) {
+    if (player.place(car.pos.x + dx, car.pos.z + dz, car.heading, car.pos.y)) {
       onFoot = true;
       player.active = true;
       car.engineOn = false;
@@ -446,6 +451,7 @@ function resurrect() {
   // clear the crowd round the car so you don't die again on the spot
   zombies.list = zombies.list.filter((z) => Math.hypot(z.x - car.pos.x, z.z - car.pos.z) > 40);
   resetRun();
+  dragon.reset();
   deadShown = false;
   hud.message('Resurrected. Maybe stay in the car.', 3);
 }
@@ -501,6 +507,11 @@ function footShoot(dt) {
   else if (aimMode === 'auto') target = zombies.findTarget(player, Math.min(w.range, 70), 0.7);
   else if (aimMode === 'assist') target = zombies.nearestToRay(_o, _d, w.range);
   else target = null;
+  // the dragon trumps zombies for the aim assists: it's the thing trying to kill you
+  if (aimMode !== 'mouse' && w.kind !== 'throw' && dragon.alive && dragon.pos.distanceTo(_o) < w.range) {
+    _v.subVectors(dragon.pos, _o).normalize();
+    if (aimMode === 'auto' || _v.dot(_d) > Math.cos(0.3)) target = dragon;
+  }
   if (target && !canSee(_o, target)) target = null;     // no locking on through walls
   fireCooldown -= dt;
   ammoMsgT -= dt;
@@ -531,6 +542,7 @@ function footShoot(dt) {
     // the laser burns through everything in line - up to the first wall
     const reach = chunks.rayBlock(_o, _c, w.range);
     for (const h of zombies.rayHitAll(_o, _c, reach)) zombies.hit(h.z, w.damage, _c.x * 4, 3, _c.z * 4);
+    if (dragon.rayHit(_o, _c, reach) !== null) dragon.hit(w.damage);
     _end.copy(_o).addScaledVector(_c, reach);
     fx.tracer(_muzzle, _end, LASER, 0.14);
     return;
@@ -540,7 +552,11 @@ function footShoot(dt) {
     jitter(_c, w.spread, _p);
     const reach = chunks.rayBlock(_o, _p, w.range);       // shots stop at buildings
     const hit = zombies.rayHit(_o, _p, reach);
-    if (hit) {
+    const dh = dragon.rayHit(_o, _p, reach);
+    if (dh !== null && (!hit || dh < hit.t)) {
+      dragon.hit(w.damage);
+      _end.copy(_o).addScaledVector(_p, dh);
+    } else if (hit) {
       const k = w.knock || 6;
       zombies.hit(hit.z, hit.head ? w.head : w.damage, _p.x * k, 2 + Math.random() * 2, _p.z * k);
       _end.set(hit.x, hit.y, hit.z2);
@@ -562,11 +578,12 @@ function shoot(dt) {
     if (input.fire && ammoMsgT <= 0 && !DEMO) { hud.message(`The ${name(car.type)} has no gun`, 1.2); ammoMsgT = 1.5; }
     return;
   }
-  target = zombies.findTarget(car, g.range);
   // the gun's pivot in the world: it can't lock on to zombies behind buildings
   const ch = Math.cos(car.heading), sh = Math.sin(car.heading), [tx, ty, tz] = s.turret;
   _o.set(car.pos.x + tx * ch + tz * sh, car.pos.y + ty + 0.3, car.pos.z - tx * sh + tz * ch);
-  if (target && !canSee(_o, target)) target = null;
+  // a dragon in range is target number one; otherwise the best zombie ahead
+  target = dragon.alive && dragon.pos.distanceTo(_o) < g.range && canSee(_o, dragon) ? dragon : zombies.findTarget(car, g.range);
+  if (target && target !== dragon && !canSee(_o, target)) target = null;
   // swing the turret towards the target
   let want = 0;
   if (target) {
@@ -601,7 +618,10 @@ function shoot(dt) {
     car.impact = Math.max(car.impact, 4);
     return;
   }
-  if (target) {
+  if (target === dragon) {
+    _end.set(dragon.pos.x + (Math.random() - 0.5) * 1.5, dragon.pos.y + (Math.random() - 0.5) * 1.5, dragon.pos.z + (Math.random() - 0.5) * 1.5);
+    dragon.hit(g.damage);
+  } else if (target) {
     _end.set(target.x + (Math.random() - 0.5) * 0.3, target.y + 1.1 + Math.random() * 0.5, target.z);
     zombies.hit(target, g.damage, dx * 9, 3 + Math.random() * 3, dz * 9);
   } else {
@@ -771,17 +791,33 @@ function frame() {
       hud.message(onFoot ? 'Well. It was nice while it lasted.' : 'CRASHED — press R, or E to get out', onFoot ? 2.5 : 9999);
       deadShown = !onFoot;
     }
-    const shellNear = (x, y, z) => zombies.list.some((q) => q.state !== 'dead' && Math.abs(q.x - x) < 1.3 && Math.abs(q.z - z) < 1.3 && y < q.y + 2.2);
+    // the dragon: it counts how long you've been up, chases, burns, leaves
+    const aloft = started && (onFoot ? !player.onGround && player.pos.y - player.floor() > 4 : !!car.spec.fly && car.altitude > 4);
+    const burned = dragon.update(dt, onFoot ? player : car, aloft);
+    if (burned > 0) {
+      if (onFoot) player.health = Math.max(0, player.health - DRAGON.burnFoot * burned);
+      else car.damage(DRAGON.burn * burned);
+      shake = Math.max(shake, 0.12);
+    }
+    for (const e of dragon.events) {
+      if (e.type === 'arrive') hud.message('A DRAGON! Land, or shoot it down', 3.5);
+      if (e.type === 'leave') hud.message('The dragon has lost interest. For now.', 2.5);
+      if (e.type === 'killed') { player.inv.cash += DRAGON.bounty; hud.message(`DRAGON DOWN! +£${DRAGON.bounty}`, 3); }
+      if (e.type === 'crash') grenades.explode(e.x, e.y, e.z, 12);
+    }
+    dragon.events.length = 0;
+    const shellNear = (x, y, z) => dragon.near(x, y, z, 3) || zombies.list.some((q) => q.state !== 'dead' && Math.abs(q.x - x) < 1.3 && Math.abs(q.z - z) < 1.3 && y < q.y + 2.2);
     for (const b of grenades.update(dt, shellNear)) {
       const R = b.r;
       zombies.blast(b.x, b.y, b.z, R);
+      dragon.blast(b.x, b.y, b.z, R);
       const dp = Math.hypot(player.pos.x - b.x, player.pos.z - b.z, player.pos.y - b.y);
       if (onFoot && dp < R) player.health = Math.max(0, player.health - 120 * (1 - dp / R));
       const dc = Math.hypot(car.pos.x - b.x, car.pos.z - b.z, car.pos.y - b.y);
       if (dc < R) car.damage(45 * (1 - dc / R));
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
-    fx.update(dt, time, who, target, viewDist(), (f) => { player.draw(f); grenades.draw(f); });
+    fx.update(dt, time, who, target, viewDist(), (f) => { player.draw(f); grenades.draw(f); dragon.draw(f); });
     updateCamera(dt);
 
     if (onFoot) {
@@ -815,7 +851,7 @@ function frame() {
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles,
+    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, dragon: dragon.active ? dragon.pos : null,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
@@ -846,7 +882,7 @@ addEventListener('resize', () => {
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
 window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
-  fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, setFoot: (v) => { onFoot = v; player.active = v; },
+  fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, setFoot: (v) => { onFoot = v; player.active = v; },
   // testing: settle the camera at once (headless Chrome draws very few frames)
   settle: () => { car.pose(0); for (let i = 0; i < 4; i++) updateCamera(1); },
   // testing: one shot of the vehicle's gun now

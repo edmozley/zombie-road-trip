@@ -11,11 +11,15 @@
 //    people stop against walls, cars bounce off them.
 //  - You can jump onto nothing taller than you can step: colliders always
 //    block unless you're above their top (a low wall, a jump over a crate).
+//  - Roofs are floors: you can stand on anything wider than 3 m (roofs, not
+//    lamp posts or tree trunks) - ChunkManager.floorAt.
 //  - Parachute (jumping out of a helicopter): a static line opens it 0.7 s
 //    after you leave, as paratroopers' do - if there's room (2.5 m+). A
 //    square canopy always flies forward: W faster, S slower, A/D slip
-//    sideways, the mouse turns. You can't land on a roof (you slide off the
-//    edge). Landing hard without one hurts - that's falls in general.
+//    sideways, the mouse turns. Land on a roof and you bundle it up again:
+//    step off the edge and it opens again (base jumping). It's only spent
+//    when you land on the ground. Landing hard without one hurts - that's
+//    falls in general.
 import * as THREE from 'three';
 import { rgb } from './geo.js';
 import { clamp } from './noise.js';
@@ -48,7 +52,9 @@ export class Player {
     this.recoil = 0;
     this._cols = [];
     this.chute = 0;          // 0..1 how open the parachute is
-    this.chuteState = null;  // 'packed' (just jumped), 'open', 'down' (collapsing after landing)
+    this.chuteState = null;  // null, 'open', or 'down' (collapsing after landing)
+    this.hasChute = false;   // carrying one (from a helicopter; kept after a roof landing)
+    this.onRoof = false;
     this.airT = 0;
   }
 
@@ -60,17 +66,26 @@ export class Player {
     this.heading = heading;
     this.pitch = -0.25;
     this.onGround = false;
-    this.chuteState = 'packed';
+    this.hasChute = true;
+    this.chuteState = null;
     this.chute = 0;
     this.airT = 0;
   }
 
+  // the floor under you: the ground, or a roof
+  floor(x = this.pos.x, z = this.pos.z) { return Math.max(this.world.height(x, z), this.chunks.floorAt(x, z, this.pos.y)); }
+
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
 
   // Stand at (x, z) facing `heading`. Returns false if that spot is inside something.
-  place(x, z, heading) {
-    if (this.blockedAt(x, z)) return false;
-    this.pos.set(x, this.world.height(x, z), z);
+  // `from`: the height you're stepping out at (a helicopter on a roof), so you
+  // land on that roof - and never step off its edge into thin air.
+  place(x, z, heading, from = null) {
+    const terrain = this.world.height(x, z);
+    const y = from === null ? terrain : Math.max(terrain, this.chunks.floorAt(x, z, from + 0.5));
+    if (from !== null && from - y > 1.5) return false;
+    if (this.blockedAt(x, z, y)) return false;
+    this.pos.set(x, y, z);
     this.vel.set(0, 0, 0);
     this.vy = 0;
     this.heading = heading;
@@ -78,13 +93,12 @@ export class Player {
     return true;
   }
 
-  blockedAt(x, z) {
-    const y = this.world.height(x, z);
+  blockedAt(x, z, y = this.world.height(x, z)) {
     for (const c of this.chunks.collidersNear(x, z, RADIUS + 0.3, this._cols)) {
-      if (y > c.top || (c.bottom !== undefined && y + 1.8 < c.bottom)) continue;
+      if (y > c.top - 0.3 || (c.bottom !== undefined && y + 1.8 < c.bottom)) continue;
       if (x > c.x0 - RADIUS && x < c.x1 + RADIUS && z > c.z0 - RADIUS && z < c.z1 + RADIUS) return true;
     }
-    return this.world.wet(x, z, 1);
+    return y < this.world.height(x, z) + 0.5 && this.world.wet(x, z, 1);
   }
 
   // input: moveF, moveR (-1..1), sprint, jump
@@ -136,15 +150,15 @@ export class Player {
     }
 
     // vertical: gravity, a jump, and stepping down slopes without flying off them
-    const ground = this.world.height(this.pos.x, this.pos.z);
+    const terrain = this.world.height(this.pos.x, this.pos.z);
+    const ground = Math.max(terrain, this.chunks.floorAt(this.pos.x, this.pos.z, this.pos.y));
     if (input.jump && this.onGround && !dead && !this.inWater) { this.vy = 6.5; this.onGround = false; }
     // an open canopy takes your weight (gravity fades out as it opens)
     this.vy -= G * dt * (this.chuteState === 'open' ? 1 - this.chute : 1);
-    // the static line: open the canopy a moment after leaving, if there's room
-    if (this.chuteState === 'packed' && !this.onGround) {
-      this.airT += dt;
-      if (this.airT > CHUTE.line && this.pos.y - ground > 2.5) this.chuteState = 'open';
-    }
+    // the static line: open the canopy a moment after leaving (a helicopter, or
+    // a roof's edge), if there's room
+    this.airT = this.onGround ? 0 : this.airT + dt;
+    if (this.hasChute && this.chuteState !== 'open' && this.airT > CHUTE.line && this.pos.y - ground > 2.5) this.chuteState = 'open';
     if (this.chuteState === 'open') {
       this.chute = Math.min(1, this.chute + dt / CHUTE.open);
       this.vy += (-CHUTE.sink - this.vy) * Math.min(1, dt * 3 * this.chute);
@@ -157,9 +171,12 @@ export class Player {
       const hit = -this.vy;
       if (!this.onGround && hit > HARD_LANDING && !dead) this.health = Math.max(0, this.health - (hit - HARD_LANDING) * 9);
       if (this.chuteState) this.chuteState = this.chute > 0 ? 'down' : null;
+      // a roof landing: bundle the canopy up for the next jump; the ground spends it
+      this.onRoof = ground > terrain + 2;
+      if (!this.onRoof) this.hasChute = false;
       this.pos.y = ground; this.vy = 0; this.onGround = true;
     }
-    else if (this.onGround && this.pos.y - ground < 0.6 && this.vy <= 0) { this.pos.y = ground; this.vy = 0; }
+    else if (this.onGround && this.pos.y - ground < 0.6 && this.vy <= 0) { this.pos.y = ground; this.vy = 0; this.onRoof = ground > terrain + 2; }
     else this.onGround = false;
 
     this.phase += dt * Math.min(this.speed, SPRINT) * 2.1;

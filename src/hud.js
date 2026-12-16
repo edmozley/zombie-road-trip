@@ -339,6 +339,15 @@ export class HUD {
       ctx.fillStyle = '#' + v.col.toString(16).padStart(6, '0');
       ctx.fillRect(x - (big ? 2.5 : 1.5), y - (big ? 2.5 : 1.5), big ? 5 : 3, big ? 5 : 3);
     }
+    // the dragon: a big red diamond, pinned to the edge of the map when it's
+    // further off, so you always know which way it's coming from
+    if (s.dragon) {
+      let [x, y] = toMap(s.dragon.x, s.dragon.z);
+      const r = Math.hypot(x, y), edge = W / 2 - 8;
+      if (r > edge) { x *= edge / r; y *= edge / r; }
+      ctx.fillStyle = (performance.now() / 250 | 0) % 2 ? '#ff2a2a' : '#ffe23c';
+      ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.fill();
+    }
     // your parked car, when you're on foot
     if (s.onFoot) {
       const [x, y] = toMap(s.vehicle.pos.x, s.vehicle.pos.z);
