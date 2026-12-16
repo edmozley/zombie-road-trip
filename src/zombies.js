@@ -174,7 +174,9 @@ export class Zombies {
     }
     this.attackers = attackers;
     this.pick(px, pz);
-    this.draw(car, viewDist);
+    // TRAP: round YOU, not your vehicle: after ejecting from a jet that glided
+    // on for miles, every zombie round you was invisible (a 'ghost town') - and could still bite
+    this.draw(who, viewDist);
   }
 
   // Level of detail: the nearest (up to ZDETAIL.max, within `near`) get a real
@@ -198,7 +200,8 @@ export class Zombies {
     }
   }
 
-  draw(car, viewDist) {
+  draw(who, viewDist) {
+    const car = who;          // (the centre the horde is drawn round: you on foot, or your vehicle)
     const P = this.pos, Cc = this.col;
     let v = 0;
     const cut = viewDist * viewDist;

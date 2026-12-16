@@ -65,11 +65,30 @@ export class Part {
 // Rigid parts are in metres from their origin; limbs run along y from 0 (the
 // joint they hang from) to 1 (the next joint), with real radii.
 
+// hair: short (a cap over the crown), a bob (to the jaw), a ponytail, or none
+function hair(P, pal, kind, y0) {
+  if (!kind || kind === 'none') return;
+  const H = pal.hair || pal.face, n = 10;
+  if (kind === 'short') {
+    const r = [P.ring(n, y0 + 0.19, 0.103, 0.11, 0, 0.005), P.ring(n, y0 + 0.235, 0.08, 0.087, 0, 0.0)];
+    P.loft(r, H, [1, 0], 2); P.cap(r[1], 0, y0 + 0.265, 0);
+  } else if (kind === 'bob') {
+    const r = [P.ring(n, y0 + 0.05, 0.118, 0.12, 0, -0.01), P.ring(n, y0 + 0.17, 0.118, 0.128, 0, 0.0), P.ring(n, y0 + 0.245, 0.07, 0.08, 0, 0.0)];
+    P.loft(r, H, [1, 0, 0], 2); P.cap(r[2], 0, y0 + 0.27, 0);
+  } else if (kind === 'ponytail') {
+    const r = [P.ring(n, y0 + 0.18, 0.106, 0.113, 0, 0.004), P.ring(n, y0 + 0.24, 0.078, 0.085, 0, 0.0)];
+    P.loft(r, H, [1, 0], 2); P.cap(r[1], 0, y0 + 0.265, 0);
+    P.path([[0, y0 + 0.2, -0.115], [0, y0 + 0.17, -0.15], [0, y0 + 0.08, -0.16], [0, y0 + 0.0, -0.13]], H);
+    P.path([[0.02, y0 + 0.17, -0.14], [0.015, y0 + 0.06, -0.155]], H); P.path([[-0.02, y0 + 0.17, -0.14], [-0.015, y0 + 0.06, -0.155]], H);
+  }
+}
+
 // torso: from the jacket hem at the hips up to the collar, with a zip, chest
 // pockets and side seams; origin at the hips
-function torso() {
-  const P = new Part(), C = FIG.body, n = 12;
-  const rings = [[0, 0.165, 0.105], [0.1, 0.158, 0.1], [0.25, 0.19, 0.115], [0.4, 0.222, 0.125], [0.5, 0.245, 0.115], [0.56, 0.2, 0.1], [0.6, 0.085, 0.075]]
+function torso(pal = FIG, o = {}) {
+  const P = new Part(), C = pal.body, n = 12;
+  const rings = (o.female ? [[0, 0.175, 0.11], [0.12, 0.135, 0.095], [0.25, 0.16, 0.11], [0.38, 0.19, 0.13], [0.5, 0.21, 0.105], [0.56, 0.175, 0.095], [0.6, 0.08, 0.07]]
+    : [[0, 0.165, 0.105], [0.1, 0.158, 0.1], [0.25, 0.19, 0.115], [0.4, 0.222, 0.125], [0.5, 0.245, 0.115], [0.56, 0.2, 0.1], [0.6, 0.085, 0.075]])
     .map(([y, rx, rz]) => P.ring(n, y, rx, rz));
   P.loft(rings, C, [1, 0, 0, 1, 0, 0, 0], 0);
   // seams: down each side and the back (ring point 0 = left side, 3 = front, 6 = right, 9 = back)
@@ -78,7 +97,7 @@ function torso() {
   P.loft(col, C, [0, 1], 3);
   // the zip, and two chest pockets with flaps
   P.path([[0, 0.02, 0.106], [0, 0.25, 0.117], [0, 0.4, 0.127], [0, 0.55, 0.104]], C);
-  for (const s of [-1, 1]) {
+  for (const s of o.female ? [] : [-1, 1]) {
     const z = 0.128, x0 = s * 0.05, x1 = s * 0.15;
     P.path([[x0, 0.31, z - 0.004], [x1, 0.31, z - 0.012], [x1, 0.42, z - 0.008], [x0, 0.42, z], [x0, 0.31, z - 0.004]], C);
     P.path([[x0, 0.4, z + 0.006], [x1, 0.4, z - 0.004]], C);
@@ -87,23 +106,31 @@ function torso() {
 }
 
 // hips and seat of the trousers, the belt with its buckle and pouches
-function hips() {
-  const P = new Part(), T = FIG.trousers, n = 12;
-  const r = [[0.01, 0.168, 0.108], [-0.06, 0.165, 0.11], [-0.14, 0.15, 0.1]].map(([y, rx, rz]) => P.ring(n, y, rx, rz));
+function hips(pal = FIG, o = {}) {
+  const P = new Part(), T = pal.trousers, n = 12;
+  const w = o.female ? 1.08 : 1;
+  const r = [[0.01, 0.168 * w, 0.108], [-0.06, 0.165 * w, 0.11], [-0.14, 0.15 * w, 0.1]].map(([y, rx, rz]) => P.ring(n, y, rx, rz));
   P.loft(r, T, [0, 0, 1], 0);
   P.cap(r[2], 0, -0.16, 0);
+  if (o.skirt) {
+    // a skirt to just above the knee
+    const k = [P.ring(n, 0.01, 0.18 * w, 0.115), P.ring(n, -0.4, 0.24, 0.17)];
+    P.loft(k, T, [1, 1], 3);
+    return P;
+  }
+  if (!o.belt) { P.outline(P.ring(n, 0.0, 0.172 * w, 0.112), T); return P; }
   const b = [P.ring(n, 0.0, 0.172, 0.112), P.ring(n, -0.045, 0.172, 0.112)];        // the belt
-  P.loft(b, FIG.belt, [1, 1], 0);
-  P.box(-0.025, -0.04, 0.11, 0.025, -0.005, 0.118, FIG.buckle);
-  for (const s of [-1, 1]) P.box(s * 0.12, -0.075, -0.06, s * 0.18, -0.005, 0.03, FIG.boot);   // pouches
-  P.box(-0.06, -0.08, -0.125, 0.06, -0.005, -0.105, FIG.boot);                                // and one at the back
+  P.loft(b, pal.belt, [1, 1], 0);
+  P.box(-0.025, -0.04, 0.11, 0.025, -0.005, 0.118, pal.buckle);
+  for (const s of [-1, 1]) P.box(s * 0.12, -0.075, -0.06, s * 0.18, -0.005, 0.03, pal.boot);   // pouches
+  P.box(-0.06, -0.08, -0.125, 0.06, -0.005, -0.105, pal.boot);                                // and one at the back
   return P;
 }
 
 // the head: a rounded, slightly long head with a face, ears, and goggles
 // pushed up on a strap; origin at the bottom of the neck
-function head() {
-  const P = new Part(), F = FIG.face, n = 10, y0 = 0.07;
+function head(pal = FIG, o = {}) {
+  const P = new Part(), F = pal.face, n = 10, y0 = 0.07;
   const neck = [P.ring(8, 0, 0.055, 0.055), P.ring(8, y0 + 0.02, 0.055, 0.055)];
   P.loft(neck, F, [0, 0], 0);
   const rings = [[0, 0.06, 0.065], [0.045, 0.085, 0.095], [0.1, 0.1, 0.11], [0.16, 0.105, 0.116], [0.21, 0.09, 0.1], [0.245, 0.05, 0.056]]
@@ -112,17 +139,19 @@ function head() {
   P.cap(rings[5], 0, y0 + 0.26, 0.012);
   P.cap(rings[0], 0, y0 - 0.005, 0.01);
   // the face: eyes, a nose, a mouth
-  for (const s of [-1, 1]) P.path([[s * 0.025, y0 + 0.13, 0.126], [s * 0.058, y0 + 0.13, 0.12]], FIG.eye);
+  for (const s of [-1, 1]) P.path([[s * 0.025, y0 + 0.13, 0.126], [s * 0.058, y0 + 0.13, 0.12]], pal.eye);
   P.path([[0, y0 + 0.135, 0.128], [0, y0 + 0.095, 0.142], [0.012, y0 + 0.085, 0.13]], F);
   P.path([[-0.03, y0 + 0.055, 0.108], [0.03, y0 + 0.055, 0.108]], F);
   // ears
   for (const s of [-1, 1]) P.path([[s * 0.1, y0 + 0.14, 0.02], [s * 0.112, y0 + 0.13, 0.005], [s * 0.11, y0 + 0.085, 0.0], [s * 0.098, y0 + 0.075, 0.015]], F);
+  hair(P, pal, o.hair, y0);
+  if (o.goggles === false) return P;
   // the goggles: a strap round the head and two lenses up on the forehead
   const strap = P.ring(n, y0 + 0.175, 0.109, 0.12, 0, 0.012);
-  P.outline(strap, FIG.pack);
+  P.outline(strap, pal.pack);
   for (const s of [-1, 1]) {
     const l = Array.from({ length: 8 }, (_, i) => { const t = (i / 8) * Math.PI * 2; return P.v(s * 0.047 + Math.cos(t) * 0.033, y0 + 0.182 + Math.sin(t) * 0.026, 0.126); });
-    P.outline(l, FIG.glass);
+    P.outline(l, pal.glass);
   }
   return P;
 }
@@ -138,34 +167,34 @@ function limb(n, r0, r1, col, bands = [], every = 0) {
 }
 
 // thigh: trousers with a cargo pocket on the outside (+x; mirrored for the other leg)
-function thigh() {
-  const P = limb(8, 0.088, 0.068, FIG.trousers, [], 4);
-  P.path([[0.078, 0.35, 0.03], [0.083, 0.35, -0.04], [0.08, 0.62, -0.04], [0.074, 0.62, 0.03], [0.078, 0.35, 0.03]], FIG.trousers);
-  P.path([[0.081, 0.42, 0.03], [0.085, 0.42, -0.04]], FIG.trousers);
+function thigh(pal = FIG) {
+  const P = limb(8, 0.088, 0.068, pal.trousers, [], 4);
+  P.path([[0.078, 0.35, 0.03], [0.083, 0.35, -0.04], [0.08, 0.62, -0.04], [0.074, 0.62, 0.03], [0.078, 0.35, 0.03]], pal.trousers);
+  P.path([[0.081, 0.42, 0.03], [0.085, 0.42, -0.04]], pal.trousers);
   return P;
 }
 // shin: the trouser leg down to the cuff, with a knee pad at the top
-function shin() {
-  const P = limb(8, 0.07, 0.054, FIG.trousers, [[0.86, 0.06]], 4);
+function shin(pal = FIG) {
+  const P = limb(8, 0.07, 0.054, pal.trousers, [[0.86, 0.06]], 4);
   const pad = [[-0.05, -0.1], [0.05, -0.1], [0.055, 0.25], [-0.055, 0.25]];     // (y is along the shin: x 0.42 m)
   const a = pad.map(([x, y]) => P.v(x, y, 0.075)), b = pad.map(([x, y]) => P.v(x * 0.8, y, 0.092));
-  P.loft([a, b], FIG.boot, [0, 1], 1);
+  P.loft([a, b], pal.boot, [0, 1], 1);
   P.quad(b[0], b[1], b[2], b[3]);
   return P;
 }
 // upper arm: the jacket sleeve, a shoulder pad at the top
-function upperArm() {
-  const P = limb(8, 0.06, 0.05, FIG.body, [], 4);
+function upperArm(pal = FIG) {
+  const P = limb(8, 0.06, 0.05, pal.body, [], 4);
   const pad = [P.ring(8, -0.03, 0.075, 0.075), P.ring(8, 0.08, 0.068, 0.068)];
-  P.loft(pad, FIG.body, [0, 1], 0);
+  P.loft(pad, pal.body, [0, 1], 0);
   P.cap(pad[0], 0, -0.07, 0);
   return P;
 }
 // forearm: the sleeve, its cuff at the wrist
-function forearm() { return limb(8, 0.05, 0.042, FIG.body, [[0.82, 0.05], [0.95, 0.05]], 4); }
+function forearm(pal = FIG) { return limb(8, 0.05, 0.042, pal.body, [[0.82, 0.05], [0.95, 0.05]], 4); }
 // a gloved hand: along y from the wrist - palm, curled fingers, a thumb
-function hand() {
-  const P = new Part(), G = FIG.glove;
+function hand(pal = FIG) {
+  const P = new Part(), G = pal.glove;
   const wrist = P.ring(6, 0, 0.035, 0.025), knuck = P.ring(6, 0.08, 0.045, 0.022), tips = P.ring(6, 0.13, 0.04, 0.02, 0, -0.025);
   P.loft([wrist, knuck, tips], G, [1, 1, 0], 3);
   P.cap(tips, 0, 0.13, -0.03);
@@ -174,21 +203,21 @@ function hand() {
   return P;
 }
 // a boot: origin at the ankle, toe forward - sole, toe box, the ankle cuff, laces
-function boot() {
-  const P = new Part(), B = FIG.boot, n = 10;
+function boot(pal = FIG) {
+  const P = new Part(), B = pal.boot, n = 10;
   const rings = [[-0.09, 0.066, 0.14, 0.055], [-0.06, 0.068, 0.145, 0.06], [-0.01, 0.06, 0.1, 0.03], [0.06, 0.055, 0.06, 0.0]]
     .map(([y, rx, rz, cz]) => P.ring(n, y, rx, rz, 0, cz));
   P.loft(rings, B, [1, 1, 0, 1], 0);
   P.cap(rings[0], 0, -0.09, 0.055);
   P.cap(rings[3], 0, 0.06, 0);
-  for (let k = 0; k < 3; k++) { const y = 0.0 + k * 0.022; P.path([[-0.03, y, 0.075 - k * 0.012], [0.03, y, 0.075 - k * 0.012]], FIG.face); }   // laces
+  for (let k = 0; k < 3; k++) { const y = 0.0 + k * 0.022; P.path([[-0.03, y, 0.075 - k * 0.012], [0.03, y, 0.075 - k * 0.012]], pal.face); }   // laces
   P.path([[-0.055, -0.06, 0.16], [0, -0.055, 0.2], [0.055, -0.06, 0.16]], B);                                                                   // toe cap
   return P;
 }
 // the backpack: a rounded pack on your back with a top flap, side pockets and a
 // bedroll strapped on top; origin at the hips, in the torso's frame
-function pack() {
-  const P = new Part(), K = FIG.pack, z0 = -0.11;
+function pack(pal = FIG) {
+  const P = new Part(), K = pal.pack, z0 = -0.11;
   const shape = (y, w, d) => [[-w, z0], [-w + 0.03, z0 - d], [w - 0.03, z0 - d], [w, z0], [w, z0 - 0.02], [-w, z0 - 0.02]].map(([x, z]) => P.v(x, y, z));
   const r = [shape(0.12, 0.17, 0.15), shape(0.3, 0.18, 0.18), shape(0.48, 0.17, 0.16)];
   P.loft(r, K, [1, 0, 1], 1);
@@ -199,7 +228,7 @@ function pack() {
   // the bedroll across the top
   const roll = [];
   for (const x of [-0.21, 0.21]) roll.push(Array.from({ length: 8 }, (_, i) => { const t = (i / 8) * Math.PI * 2; return P.v(x, 0.545 + Math.sin(t) * 0.06, z0 - 0.09 + Math.cos(t) * 0.06); }));
-  P.loft(roll, FIG.roll, [1, 1], 2);
+  P.loft(roll, pal.roll, [1, 1], 2);
   P.cap(roll[0], -0.21, 0.545, z0 - 0.09); P.cap(roll[1], 0.21, 0.545, z0 - 0.09);
   // the straps: over each shoulder and down the chest
   for (const s of [-1, 1]) P.path([[s * 0.12, 0.48, z0], [s * 0.15, 0.6, -0.04], [s * 0.15, 0.58, 0.07], [s * 0.12, 0.45, 0.13], [s * 0.12, 0.2, 0.118]], K);
@@ -207,8 +236,16 @@ function pack() {
   return P;
 }
 
-const PARTS = { torso: torso(), hips: hips(), head: head(), thigh: thigh(), shin: shin(), upper: upperArm(), fore: forearm(), hand: hand(), boot: boot(), pack: pack() };
-export const FIGURE_SIZE = Object.values(PARTS).reduce((a, p) => [a[0] + p.t.length / 3, a[1] + p.l.length / 3], [0, 0]);
+// A set of parts in a palette and a shape: yours (goggles, a belt with
+// pouches, the backpack) or anyone else's (people: humans.js)
+export function buildParts(pal = FIG, o = { goggles: true, belt: true, pack: true }) {
+  return {
+    torso: torso(pal, o), hips: hips(pal, o), head: head(pal, o), thigh: thigh(pal), shin: shin(pal),
+    upper: upperArm(pal), fore: forearm(pal), hand: hand(pal), boot: boot(pal), pack: o.pack ? pack(pal) : null,
+  };
+}
+const PARTS = buildParts();
+export const FIGURE_SIZE = Object.values(PARTS).filter(Boolean).reduce((a, p) => [a[0] + p.t.length / 3, a[1] + p.l.length / 3], [0, 0]);
 
 // ---- posing
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -247,25 +284,26 @@ function put(f, part, F, tf) {
 // The whole figure. `j` holds the joints (body-local) from the player's walk
 // and aim; `lean` tips the body forward (running), `look` the head (aiming
 // up or down).
-export function drawFigure(f, j, tf, lean, look) {
+export function drawFigure(f, j, tf, lean, look, parts = PARTS) {
+  const PARTS_ = parts;
   const rigid = (o, a) => ({ O: o, X: [1, 0, 0], Y: [0, Math.cos(a), Math.sin(a)], Z: [0, -Math.sin(a), Math.cos(a)] });
   const T = rigid(j.hip, lean);
-  put(f, PARTS.hips, rigid(j.hip, 0), tf);
-  put(f, PARTS.torso, T, tf);
-  put(f, PARTS.pack, T, tf);
+  put(f, PARTS_.hips, rigid(j.hip, 0), tf);
+  put(f, PARTS_.torso, T, tf);
+  if (PARTS_.pack) put(f, PARTS_.pack, T, tf);
   const neck = [j.hip[0], j.hip[1] + T.Y[1] * 0.6, j.hip[2] + T.Y[2] * 0.6];
-  put(f, PARTS.head, rigid(neck, lean - look), tf);
+  put(f, PARTS_.head, rigid(neck, lean - look), tf);
   for (const L of [j.left, j.right]) {
-    put(f, PARTS.thigh, boneFrame(L.hip, L.knee, L.side), tf);
-    put(f, PARTS.shin, boneFrame(L.knee, L.ankle, L.side), tf);
-    put(f, PARTS.boot, rigid(L.ankle, L.toe), tf);
+    put(f, PARTS_.thigh, boneFrame(L.hip, L.knee, L.side), tf);
+    put(f, PARTS_.shin, boneFrame(L.knee, L.ankle, L.side), tf);
+    put(f, PARTS_.boot, rigid(L.ankle, L.toe), tf);
   }
   for (const A of [j.armL, j.armR]) {
     // the shoulders move with the lean
     const sh = [A.shoulder[0], j.hip[1] + (A.shoulder[1] - j.hip[1]) * T.Y[1] + A.shoulder[2] * T.Z[1], j.hip[2] + (A.shoulder[1] - j.hip[1]) * T.Y[2] + A.shoulder[2] * T.Z[2]];
-    put(f, PARTS.upper, boneFrame(sh, A.elbow, A.side), tf);
-    put(f, PARTS.fore, boneFrame(A.elbow, A.wrist, A.side), tf);
+    put(f, PARTS_.upper, boneFrame(sh, A.elbow, A.side), tf);
+    put(f, PARTS_.fore, boneFrame(A.elbow, A.wrist, A.side), tf);
     const d = norm(sub(A.wrist, A.elbow));
-    put(f, PARTS.hand, boneFrame(A.wrist, [A.wrist[0] + d[0], A.wrist[1] + d[1], A.wrist[2] + d[2]], A.side), tf);
+    put(f, PARTS_.hand, boneFrame(A.wrist, [A.wrist[0] + d[0], A.wrist[1] + d[1], A.wrist[2] + d[2]], A.side), tf);
   }
 }

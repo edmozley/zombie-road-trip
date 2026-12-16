@@ -33,6 +33,7 @@ import { Golf, CLUBS } from './golfplay.js';
 import { courseOf } from './golfcourse.js';
 import { SatNav, safeSpot, nearestSite, siteGate } from './satnav.js';
 import { siteItems } from './sites.js';
+import { Humans } from './humans.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -97,6 +98,8 @@ function applyQuality() {
 // ---------------------------------------------------------------- world
 const world = new World(seed);
 let chunks = null, zombies = null;
+// people: other survivors in the towns (humans.js); the one in distress you're next to
+let humans = null, nearSOS = null;
 chunks = new ChunkManager(world, scene, Q.radius);
 chunks.faceMat.uniforms.texOn.value = localStorage.getItem('zrt-ground') === '0' ? 0 : 1;
 const fx = new FX(scene, world);
@@ -143,6 +146,7 @@ addEventListener('pagehide', saveGame);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
 zombies = new Zombies(world, chunks, scene, Q.zombies);
+humans = new Humans(world, chunks);
 // every kill pays, in the car or on foot (a runner is worth more)
 zombies.onKill = (z) => { player.inv.cash += z.runner ? KILL_CASH.runner : KILL_CASH.walker; };
 // compounds' turrets, and the jobs on their boards
@@ -153,6 +157,7 @@ const flights = new Flights(world);
 let flightCam = 0;
 // golf: the hole you're playing (golfplay.js), and the tee you're standing on
 const golf = new Golf(world);
+
 golf.onPrize = (n) => { player.inv.cash += n; saveGame(); };
 golf.onSay = (text, secs) => hud.message(text, secs);
 let nearTee = null;
@@ -239,6 +244,7 @@ addEventListener('keydown', (e) => {
     else if (seat) leaveSeat();
     else if (riding) { const st = trainAt(riding.line, time); if (st.end !== null) leaveTrain({ line: riding.line, end: st.end }); else hud.message('Wait for the next stop', 1); }
     else if (!onFoot && events.offer && !events.ev) events.start({ car, player, hud });
+    else if (onFoot && nearSOS) hud.message(nearSOS.left ? `Clear the zombies round them first (${nearSOS.left} left)` : humans.help(nearSOS.h, player.inv), nearSOS.left ? 2 : 4.5);
     else if (onFoot && nearTee) { golf.start(nearTee); player.golf = golf.stance(); unlockMouse(); }
     else if (onFoot && nearShow) takeSeat(nearShow);
     else if (onFoot && nearShop) openShop();
@@ -1293,7 +1299,10 @@ function frame() {
     if (started && !riding && !flights.flight && !golf.on) shoot(dt);
     // up in the air, the zombies are left behind (they'd only spawn and vanish under you)
     const highJet = (!onFoot && car.spec.jet && car.altitude > 300) || !!seat;      // (in the stands, nothing bites)
-    if ((!flights.flight || flights.flight.pose.agl < 300) && !highJet) zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
+    if ((!flights.flight || flights.flight.pose.agl < 300) && !highJet) {
+      zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
+      if (started) humans.update(dt, { x: who.pos.x, z: who.pos.z, vehicle: car, driving: !onFoot, zombies });
+    }
     fx.waypoint = hud.selected;
     // grenades: blasts kill everything nearby - and hurt you if you're close
     // a helicopter with nobody flying it (or no fuel) hits the ground and goes up
@@ -1338,7 +1347,7 @@ function frame() {
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
-      player.draw(f); zombies.drawNear(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
+      player.draw(f); zombies.drawNear(f); humans.draw(f, time); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
       if (flights.flight) flights.flight.draw(f, time);
       golf.draw(f);
       shows.update(dt, who.pos.x, who.pos.z, f, time);   // the amphitheatres' shows near you
@@ -1378,6 +1387,7 @@ function frame() {
   document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || !!flights.flight || !!golf.on || gameOver || shop.open || missions.open || player.health <= 0);
   if (!flights.flight && !golf.on) findShop(); else nearShop = null;
   findDesk();
+  nearSOS = started && onFoot && !golf.on && !seat && player.health > 0 ? humans.helpable(player.pos.x, player.pos.z, zombies) : null;
   nearTee = started && onFoot && !golf.on && !flights.flight && player.onGround && player.health > 0 ? golf.teeAt(player.pos.x, player.pos.z) : null;
   nearShow = started && onFoot && !seat && !nearTee && !golf.on && !flights.flight && player.health > 0 ? showNearby() : null;
   satnav.update(focusPos().x, focusPos().z);
@@ -1387,7 +1397,7 @@ function frame() {
   const nearCar = onFoot && !flights.flight && player.onGround && !nearShop && !nearDesk && player.health > 0 && !gameOver ? vehicleNearby() : null;
   const here = started && !gameOver && !riding && !flights.flight ? compoundAt(focusPos().x, focusPos().z) : null;
   const plat = started && !gameOver ? platformNearby() : null;
-  promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearTee && !nearShow && !seat && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
+  promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearSOS && !nearTee && !nearShow && !seat && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
   const jetLine = started && !onFoot && car.spec.jet && !gameOver && car.health > 0;
   if (jetLine) promptEl.classList.remove('hidden');
   if (flights.flight) promptEl.innerHTML = flights.prompt();
@@ -1405,6 +1415,7 @@ function frame() {
       : spot.lift ? `<b>E</b> lift down · train to ${plat.dest} in ${due}` : `Train to ${plat.dest} in ${due}`;
   } else if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
   else if (nearDesk) promptEl.innerHTML = `<b>E</b> departures · ${nearDesk.name}`;
+  else if (nearSOS) promptEl.innerHTML = nearSOS.left ? `A survivor in trouble: clear the ${nearSOS.left} zombie${nearSOS.left > 1 ? 's' : ''} round them` : `<b>E</b> help them`;
   else if (seat) promptEl.innerHTML = `${seat.st.name} · robots v zombies · <b>A D</b> look round · <b>E</b> leave`;
   else if (nearShow) promptEl.innerHTML = `<b>E</b> take a seat · ${nearShow.name} · robots v zombies`;
   else if (nearTee) promptEl.innerHTML = `<b>E</b> play hole ${nearTee.h.n} · par ${nearTee.h.par} · ${nearTee.h.len} m · ${nearTee.s.name}`;
@@ -1473,7 +1484,7 @@ function frame() {
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, seaChunks, vehicles, boatyards, harbours, viewpoints, coastal, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
+    calls: renderer.info.render.calls, sos: humans.sos(), stations, pickups, zombieList: zombies.list, water, seaChunks, vehicles, boatyards, harbours, viewpoints, coastal, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
@@ -1504,7 +1515,7 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland, golf, CLUBS, satnav, teleportTo, begin, seat: () => seat, takeSeat, setZombieMode,
+window.zrt = { humans, animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland, golf, CLUBS, satnav, teleportTo, begin, seat: () => seat, takeSeat, setZombieMode,
   // testing: play hole n of the nearest golf course, as if you'd walked onto its tee
   playHole: (n = 1) => {
     const p = focusPos(), ci = Math.floor(p.x / HIGHWAY), cj = Math.floor(p.z / HIGHWAY);

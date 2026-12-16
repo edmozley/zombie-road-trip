@@ -351,6 +351,20 @@ Each end has a station beside the highway, 200 m out from the city's junction. T
 
 ## Gun shops and weapons
 
+**People.** Other survivors are out on the town streets, men and women in their own clothes, skin tones and hairstyles:
+
+- **Most potter about:** they walk somewhere nearby, stop, look about and walk on. A zombie within 15 m and they run.
+- **Armed survivors** (in olive, with rifles) stand their ground and shoot zombies.
+- **Some are in distress:**
+  - **Spotting them:** a red **!** bobs over their head, a red beam rises into the sky, and they show as "Survivor needs help" in NEARBY.
+  - **The danger:** they're waving for help with zombies round them.
+  - **Helping:** clear those zombies, walk up and press **E**. They thank you and pay you (£150-400, sometimes ammo).
+
+Cars never hit them; they jump out of the way.
+
+![People in town](docs/images/people.png)
+![Someone in distress](docs/images/people-sos.png)
+
 Zombies near you are drawn in detail: hunched, heads lolling, jaws open, eyes glowing, clawed hands reaching for you when they're after you (hanging when they aren't). They come in five outfits: a torn shirt with the ribs showing, an office suit and tie, a hospital gown, a hi-vis labourer, a tracksuit. Only the nearest 20 get the detail, so a horde of hundreds still costs the same.
 
 ![Zombies up close](docs/images/zombies-front.png)
@@ -406,6 +420,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | E on a golf tee | play the hole: hold click (or Space) to swing back, let go, click in the green; wheel / [ ] / 1-8 club; A D or mouse aim; E walk off |
 | N | the sat nav: type to search, Tab category, Enter go (big arrow), Shift+Enter teleport, Esc close |
 | Z | zombies: hunt you / run away |
+| E next to someone in distress | help them (once the zombies round them are cleared): a reward |
 | E at an arena or robot pit | take a seat in the stands (A D look round, E leave) |
 | On a flight: C, hold Space | camera: chase / window / cockpit / flyby; speed time up (not during take-off or landing) |
 | Jet: W / S, A / D, Space / Shift | throttle up / down (it stays put), roll, nose up / down; pull up past 160 mph to take off |
@@ -455,6 +470,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/buildings.js` | tower styles, rooftops, walls, street furniture |
 | `src/sites.js` | industrial site layouts: airports, spaceports, military bases, power stations, solar and wind farms |
 | `src/golf.js`, `golfcourse.js`, `golfplay.js` | golf: the courses (where, the layout, levelling the greens) and the game (clubs, the swing, the ball) |
+| `src/humans.js` | people: wanderers, armed survivors, people in distress, and their rewards |
 | `src/satnav.js` | the sat nav: the 100 km index, search and categories, safe teleports |
 | `src/far.js` | the far view: a coarse version of the land out to 14 km, seen from high up |
 | `src/sky.js` | gradient sky dome and wrapping wireframe clouds (plus the cloud deck a flight cruises over) |

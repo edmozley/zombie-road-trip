@@ -12,13 +12,13 @@ export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
   car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff', boats: '#00e5ff', harbour: '#ffcc00', view: '#f0f0ff',
-  estate: '#ffd23c', fort: '#d8c8a0', navy: '#5c9dff', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00', amphi: '#ff4fd8', pit: '#ff4fd8', golf: '#6aff8a',
+  estate: '#ffd23c', fort: '#d8c8a0', navy: '#5c9dff', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00', amphi: '#ff4fd8', pit: '#ff4fd8', golf: '#6aff8a', sos: '#ff3b3b',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
   car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains', boats: 'boats', harbour: 'harbour', view: 'view',
-  estate: 'estate', fort: 'fort', navy: 'navy', gov: 'government', race: 'racing', derby: 'derby', amphi: 'arena', pit: 'robot pit', golf: 'golf',
+  estate: 'estate', fort: 'fort', navy: 'navy', gov: 'government', race: 'racing', derby: 'derby', amphi: 'arena', pit: 'robot pit', golf: 'golf', sos: 'help!',
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
@@ -142,6 +142,8 @@ export class HUD {
     }
     // on foot, your car is the most important place in the world
     if (s.onFoot) all.push({ id: 'car', name: 'Your ' + s.vehicle.spec.name.toLowerCase(), kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
+    // people in distress (humans.js): someone who needs you
+    for (const h of s.sos || []) all.push({ id: h.id, name: 'Survivor needs help', kind: 'sos', x: h.x, z: h.z, arrive: 3 });
     for (const g of s.gunShops) all.push({ id: g.id, name: g.name, kind: 'guns', x: g.x, z: g.z, arrive: 3 });
     for (const p of s.places || []) all.push({ id: p.id, name: p.name, kind: p.type, x: p.x, z: p.z, arrive: 20 });
     for (const y of s.boatyards || []) all.push({ id: y.id, name: 'Boatyard', kind: 'boats', x: y.x, z: y.z, arrive: 8 });
@@ -160,8 +162,9 @@ export class HUD {
     // a mix: at most the 2 nearest petrol stations, then the closest towns
     // and sites out to ~6km
     let fuel = 0;
-    let guns = 0, havens = 0, depots = 0, trains = 0, yards = 0, ports = 0, views = 0;
-    const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)
+    let sosN = 0, guns = 0, havens = 0, depots = 0, trains = 0, yards = 0, ports = 0, views = 0;
+    // (people in distress always make the list, nearest first)
+    const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'sos' || sosN++ < 2) && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)
       && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1) && (p.kind !== 'rail' || trains++ < 1) && (p.kind !== 'boats' || yards++ < 1) && (p.kind !== 'harbour' || ports++ < 1) && (p.kind !== 'view' || views++ < 1)).slice(0, 8);
     // keep a selected car's position live (it can roll), and drop it once you're back in
     if (this.selected && this.selected.kind === 'car') {

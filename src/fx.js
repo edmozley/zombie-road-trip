@@ -16,7 +16,7 @@ const COL = {
   blade: rgb(0xf0f0ff), radar: rgb(0xc0c0d8), steam: rgb(0xe8eeff), beam: rgb(0xfff2a0),
 };
 const MAXV = 80000;      // line vertices (only the used part is uploaded each frame)
-const MAXF = 72000;      // face vertices (triangles x 3): trains, farm animals, planes, your figure
+const MAXF = 96000;      // face vertices (triangles x 3): trains, farm animals, planes, your figure
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
   spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
