@@ -644,7 +644,7 @@ function footCamera(dt) {
   _cam.set(_head.x - _aim.x * reach, _head.y - _aim.y * reach + (dead ? reach * 0.6 : 0), _head.z - _aim.z * reach);
   const g = world.height(_cam.x, _cam.z) + 0.4;
   if (_cam.y < g) _cam.y = g;
-  // a long way off (you just bailed out of a helicopter): cut, don't swoop
+  // TRAP: a long way off (you just bailed out of a helicopter): cut, don't swoop
   if (camera.position.distanceTo(_cam) > 15) camera.position.copy(_cam);
   else camera.position.lerp(_cam, 1 - Math.exp(-dt * 25));
   shake = Math.max(0, shake - dt * 0.3);

@@ -24,12 +24,38 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **On foot**: get out with E and take on the horde with a pistol | **Die on foot** and it's game over, with a score and an offer you can't refuse |
 | ![A gun shop in town, with its neon sign](docs/images/gun-shop.png) | ![The laser rifle burning through a queue of zombies](docs/images/laser.png) |
 | **Gun shops** trade in town centres: walk up to the red door | **The laser rifle** goes straight through a whole queue of them |
+| ![The vehicle park at a military base: tanks, lorries, an armoured car and a helicopter](docs/images/army-base.png) | ![Flying an army helicopter over the hills towards the city](docs/images/helicopter.png) |
+| **Take anything**: the army keeps its tanks fuelled and armed | **Helicopters** fly: Space climbs, Shift descends, it hovers when you let go |
+| ![A parachute jump over the suburbs](docs/images/parachute.png) | ![Every vehicle parked in a row](docs/images/vehicles.png) |
+| **Jump out in mid-air** and a static line opens your parachute | **The line-up**: tank, armoured car, lorry, buggy, van, hatchback, motorbike |
 
 ![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
 ## On foot
 
 Press **E** to get out of the car and walk, with a pistol. The car stays where you left it and shows on the minimap and in NEARBY. Aiming on foot is a setting (**Mouse**, **Assisted** or **Auto**). Ammo crates fill the pistol, repair kits patch you up, and dying on foot is game over: you get your score, and an offer of resurrection at your car.
+
+## Vehicles
+
+Walk up to any parked vehicle and press **E** to take it. The one you were in stays where you left it (you can go back for it). Each handles differently:
+
+| Vehicle | Where it's left | What it's like |
+|---|---|---|
+| Motorbike | town car parks, petrol stations | the quickest thing on wheels; leans into corners; takes double damage |
+| Hatchback | town car parks, petrol stations | like your car without the turret |
+| Van | town car parks, petrol stations | slow and sturdy, no gun |
+| Dune buggy | desert petrol stations and roadsides | light, drifty, with a turret on the roll cage |
+| Army lorry | military bases | heavy and tough, no gun |
+| Armoured car | military bases (every fourth lorry bay) | armour 3, a twin heavy machine gun |
+| Tank | military bases | crawls, turns on the spot, armour 6, a cannon whose shells blow up whole groups |
+| Helicopter | airport helipads | flies |
+| Army helicopter | military base helipads | flies, armour 2, a chain gun under the nose |
+
+**Where they're left follows rules:** the busier the town, the fuller its car parks; half the petrol stations have a vehicle at the pump (someone was filling up when it all started), a buggy in the desert; the army keeps its vehicles fuelled and armed, while anything civilian has whatever was left in the tank. Parked vehicles show on the minimap in their own colour.
+
+**Helicopters:** W / S tilt the nose to fly forward and back, A / D turn, **Space** climbs and **Shift** descends. Let go and it hovers. The rotor takes a couple of seconds to spin up, and the autopilot slows the last few metres of a landing. Press **E** in the air and you jump: a static line opens your parachute 0.7 s later (if there's room), the canopy glides forward (W faster, S slower, A / D slip sideways, mouse to turn - you can still shoot), and the helicopter, with nobody flying it, falls out of the sky and explodes. Falls without a parachute hurt.
+
+The kind of vehicle you're in is saved with your kit, so you start the next visit in it.
 
 ## Gun shops and weapons
 
@@ -71,13 +97,16 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | A / D | steer |
 | Space | handbrake (drift) |
 | Mouse / F | fire (in the car the turret auto-aims at zombies ahead) |
-| E | get out of the car (when nearly stopped) / get back in |
+| E | get out (when nearly stopped) / get back in / take any parked vehicle you're standing next to |
+| Helicopter: W / S, A / D | fly forward / back, turn |
+| Helicopter: Space / Shift | climb / descend (let go to hover); E in the air = parachute jump |
+| On a parachute: W / S, A / D, mouse | glide faster / slower, slip sideways, turn |
 | On foot: W A S D, Shift, Space | walk, run, jump |
 | On foot: mouse or arrow keys | aim (click once to capture the mouse; Esc frees it) |
 | O | aim setting on foot: mouse / assisted / auto (also on the start screen) |
 | On foot: Q, mouse wheel, 1-5 | switch weapon (in the car 1-3 still set the quality) |
 | E at a red GUNS door | go into the gun shop |
-| C | camera: chase / far / close / drone / cockpit |
+| C | camera: chase / far / close / drone / cockpit (the cockpit is the car's only) |
 | V | jump straight to / from the cockpit view |
 | Tab / Shift+Tab | pick a destination from NEARBY (or click it) |
 | K | sky: dusk / day / night |
@@ -92,6 +121,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 - `?sky=dusk|day|night`: sky
 - `?x=..&z=..&heading=..`: start position
 - `?foot=1`: start on foot; `?aim=mouse|assist|auto`: the aim setting
+- `?vehicle=bike|hatch|van|buggy|truck|armoured|tank|heli|gunship`: start in that vehicle
 - `?demo=N`: auto-start and drive for N seconds (on foot: keep firing); `?horde=N` drops N zombies ahead; `?nav=N` preselects the Nth nearby place; `?cam=0-4` picks the camera (testing)
 
 ## How the world is made
@@ -100,7 +130,8 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | --- | --- |
 | `src/world.js` | terrain height, biomes, settlements, urban density |
 | `src/chunks.js` | builds and streams 100 m chunks: terrain, roads, pavements, buildings |
-| `src/car.js` | arcade driving |
+| `src/car.js` | the vehicle you're in: arcade driving per vehicle, tracks, helicopter flight |
+| `src/vehicles.js` | every vehicle: handling, guns, wireframe models, parking them in chunks, the ones you left behind |
 | `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
 | `src/weapons.js` | the five weapons: stats, prices, ammo, wireframe models; thrown grenades |
 | `src/shop.js` | the gun shop page and its turntable renderer |
@@ -137,6 +168,8 @@ Each 800 m highway square can hold one site. `world.js` decides where it goes an
 - every site has an access road from the nearest highway to its gate, on the 50 m street grid, meeting the highway at a T-junction
 
 **Layout:** each site is laid out front (the gate) to back, with the big, noisy or dangerous parts at the back: runways, launch pads, cooling towers.
+
+**Vehicles:** the helicopters on the airport's pads and the military base's tanks, lorries, armoured cars and helicopters are real vehicles you can take.
 
 ## Browser caching
 

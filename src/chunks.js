@@ -609,8 +609,9 @@ function park(world, b, out, ax, az, bx, bz, rng) {
 // A car park: bays along both long sides. Rules for what's left in it:
 // the busier the town, the fuller the car park (15% full at the edge of
 // town, half full downtown); mostly hatchbacks, some vans and the
-// odd motorbike; everything parked nose-in. Bays use their own hash, not the
-// block's rng, so adding cars didn't move a single building.
+// odd motorbike; everything parked nose-in.
+// TRAP: bays use their own hash (rand2), never the block's rng - drawing from
+// rng shifts every number after it, and adding cars would move buildings
 const HATCH_COLS = [0xff3b3b, 0x3d8bff, 0xffe23c, 0xf0f0f4, 0x3cff7a, 0xb04dff, 0x00e5ff];
 const VAN_COLS = [0xf0f0f4, 0xffcc00, 0x3d8bff, 0xff4a2a];
 const BIKE_COLS = [0xff2a2a, 0x00e5ff, 0xffe23c, 0xff4fd8];

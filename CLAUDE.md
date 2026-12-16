@@ -23,15 +23,16 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 
 | File | What it does |
 |---|---|
-| `main.js` | Game loop, input, cameras (0 chase, 1 far, 2 close, 3 drone, 4 cockpit, plus the shoulder camera on foot), shooting (turret and pistol, with the three aim modes), getting in/out (E), game over + resurrection, refuelling, URL test options |
+| `main.js` | Game loop, input, cameras (0 chase, 1 far, 2 close, 3 drone, 4 cockpit, plus the shoulder camera on foot), shooting (vehicle guns and weapons on foot, with the three aim modes), getting in/out and taking vehicles (E), parachute jumps, game over + resurrection, refuelling, URL test options |
 | `world.js` | World rules, pure maths, no rendering: noise terrain, biomes, settlements and urban density, rivers, industrial site planning, and the 3 height layers |
 | `chunks.js` | Builds a chunk: terrain mesh and grid, water, roads, junctions, bridges, blocks and lots, countryside props. Also `ChunkManager` (streaming and colliders) |
 | `buildings.js` | Town architecture: 6 skyscraper styles, offices and flats, shops, houses, facades (windows and doors rules), rooftops, street furniture |
 | `sites.js` | Industrial site layouts: airport, spaceport, military, power, solar, wind. Uses a local frame: u along the gate side, v inward from the gate |
 | `geo.js` | `GeoBuilder` (faces, decals, lines, surface weights) and 2D footprint helpers |
 | `ground.js` | One ShaderMaterial for all faces: grass, sand, rock, snow, pavements, concrete, water, lit windows |
-| `car.js` | Arcade physics, collisions, the car model, and the cockpit interior with moving needles and steering wheel |
-| `player.js` | On foot: walking, jumping, collisions, the inventory (`player.inv`) and the cyan figure holding the selected weapon, drawn into the FX buffer (no extra draw calls) |
+| `car.js` | The vehicle you're in (one `Car`, re-dressed by `setSpec`): per-vehicle arcade driving, tracks, helicopter flight (`fly`), collisions, and the car's cockpit interior |
+| `vehicles.js` | Every vehicle: `SPECS` (handling), `GUNS`, wireframe models, `bakeVehicle` (parked ones are part of the chunk geometry; `TAKEN` + `rebuildAt` removes one), and the `Fleet` (vehicles you left behind: one small mesh + `chunks.extra` colliders) |
+| `player.js` | On foot: walking, jumping, collisions, falls, the parachute, the inventory (`player.inv`) and the cyan figure holding the selected weapon, drawn into the FX buffer (no extra draw calls) |
 | `weapons.js` | The five weapons (stats, prices, ammo packs, wireframe models shared by the hands and the shop), `KILL_CASH`, `SELL_RATE`, and thrown `Grenades` |
 | `shop.js` | The gun shop page: DOM overlay plus its own small turntable renderer, created on open and disposed on close |
 | `zombies.js` | Spawning, AI and the batched rendering |

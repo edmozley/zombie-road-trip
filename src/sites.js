@@ -40,7 +40,9 @@ export function buildSiteChunk(world, b, out, s, x0, z0) {
   for (const it of items.list) {
     const [ax, az] = it.a;
     if (it.vehicle) {
-      // a real vehicle you can take: drawn (with its collider) until you do
+      // a real vehicle you can take: drawn (with its collider) until you do.
+      // TRAP: `continue` - the ordinary path below would push its collider
+      // too, and a taken tank would leave an invisible wall behind
       if (ax >= x0 && ax < x1 && az >= z0 && az < z1 && !TAKEN.has(it.vehicle.id)) bakeVehicle(b, out, world, { ...it.vehicle });
       continue;
     }
