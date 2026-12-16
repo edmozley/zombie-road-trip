@@ -55,6 +55,8 @@ _Last updated: 2026-12-16_
 
 38. Getting around (16 Dec, Ed: a start screen to choose where to begin; zombies that run away; how to get into the Colosseum; a sat nav with search, categories, a big arrow and safe teleports within 100 km): `satnav.js` (a generator indexing settlements + sites in rings of cells, 23,280 places within 100 km of the start; search by name/kind/country; categories; Go = the HUD waypoint, now a big arrow; `safeSpot`: a road on dry land outside every collider, not on a roof - 40/40 teleports clean); start-screen choices `begin()` (drive, golf, robots, airport, jet, race, derby, estate); E at any arena/pit = a seat in the stands (`seatCamera`, 45% out and up the tiers); `zombies.flee` (Z / the start screen, saved)
 
+39. The sat nav shows the place (16 Dec, Ed: "if the satnav can somehow show what the point of interest actually looks like"): a second, small ChunkManager builds the chunks round the chosen place into its own scene (the world is a pure function of the seed, so any place can be built anywhere), rendered by its own little WebGLRenderer circling from the air; steeper over small places in town; thrown away on close. And slower zombies (Ed: run a few steps to get away, then turn and shoot): walkers 0.9-1.6 m/s, runners 3-3.8 m/s, all under your 4.2 m/s walk
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.

@@ -17,7 +17,15 @@
 //    the highways that passes. If you're in a vehicle it comes with you, on
 //    its wheels (a plane or helicopter set down on the road); on foot, you go
 //    alone and your vehicle stays where you left it
-import { HIGHWAY } from './world.js';
+//  - the PREVIEW shows what the place you've picked actually looks like: the
+//    world is a pure function of the seed, so its chunks can be built
+//    anywhere, any time - a second, small ChunkManager builds the ground
+//    round the place (a few milliseconds a frame, nearest first) into its own
+//    scene, and its own little renderer circles it from the air. Nothing of
+//    it touches the world you're in; it's all thrown away when you close
+import * as THREE from 'three';
+import { HIGHWAY, CHUNK } from './world.js';
+import { ChunkManager } from './chunks.js';
 
 export const NAV = { radius: 100000, budget: 3, rings: 126 };
 export const CATS = [
@@ -125,10 +133,10 @@ export class SatNav {
         if (st) {
           if (c && !capitals.has(c)) { capitals.add(c); const cap = w.capitalOf(c); if (cap) c._capitalName = cap.s.name; }
           const capital = c && c._capitalName === st.name && w.capitalOf(c) && w.capitalOf(c).s === st;
-          this.add({ id: `s${i},${j}`, name: st.name, kind: st.kind, x: st.x, z: st.z, arrive: 80, country: c && c.name, capital });
+          this.add({ id: `s${i},${j}`, name: st.name, kind: st.kind, x: st.x, z: st.z, arrive: 80, country: c && c.name, capital, size: st.radius * 1.6 });
         }
         const s = w.siteForCell(i, j);
-        if (s) { const g = siteGate(s); this.add({ id: `x${i},${j}`, name: s.name, kind: s.type, x: g.x, z: g.z, heading: g.heading, arrive: 30, country: c && c.name }); }
+        if (s) { const g = siteGate(s); this.add({ id: `x${i},${j}`, name: s.name, kind: s.type, x: g.x, z: g.z, heading: g.heading, arrive: 30, country: c && c.name, cx: s.cx, cz: s.cz, size: Math.max(s.L, s.D) }); }
       }
       this.radius = r * HIGHWAY;
       yield r;
@@ -146,14 +154,15 @@ export class SatNav {
   }
 
   // ---- the window
-  show(pos) {
+  show(pos, skyColour) {
+    this.skyColour = skyColour;
     this.pos = pos; this.open = true;
     this.el.classList.remove('hidden');
     this.q.value = ''; this.sel = 0;
     this.render();
     setTimeout(() => this.q.focus(), 0);
   }
-  hide() { this.open = false; this.el.classList.add('hidden'); this.q.blur(); }
+  hide() { this.open = false; this.el.classList.add('hidden'); this.q.blur(); if (this.preview) this.preview.clear(); }
 
   // what's on the list: the index plus what's nearby, filtered, nearest first
   results() {
@@ -186,7 +195,14 @@ export class SatNav {
     }).join('') : `<div class="nav-empty">${this.radius < NAV.radius ? 'Still searching…' : 'Nothing by that name within 100 km'}</div>`;
     const selRow = this.listEl.querySelector('.nav-row.sel');
     if (selRow) selRow.scrollIntoView({ block: 'nearest' });
+    // the preview follows the chosen row
+    const e = this.rows[this.sel];
+    if (!this.preview) this.preview = new Preview(this.world, document.getElementById('nav-view'));
+    this.preview.show(e || null, this.skyColour);
+    document.getElementById('nav-view-name').textContent = e ? e.name : '';
   }
+  // each frame while open: the preview builds and turns
+  tick(dt) { if (this.open && this.preview) this.preview.tick(dt); }
   key(e) {
     if (e.code === 'Escape' || (e.code === 'KeyN' && document.activeElement !== this.q)) { this.hide(); return true; }
     if (e.code === 'ArrowDown') { this.sel++; this.render(); return true; }
@@ -207,5 +223,57 @@ export class SatNav {
     if (!e) return;
     this.hide();
     if (this.onTeleport) this.onTeleport(e);
+  }
+}
+
+// ---- what a place looks like, from the air
+class Preview {
+  constructor(world, box) {
+    this.world = world;
+    this.box = box;
+    const w = box.clientWidth || 380, h = box.clientHeight || 260;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setSize(w, h);
+    box.prepend(this.renderer.domElement);
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.Fog(0x3c64b0, 200, 900);
+    this.cam = new THREE.PerspectiveCamera(50, w / h, 1, 3000);
+    this.chunks = new ChunkManager(world, this.scene, 2);
+    this.status = box.querySelector('.nav-view-status');
+    this.e = null; this.a = 0;
+  }
+  // a new place: where to look, how far out, how much of the world to build
+  show(e, sky) {
+    if (!e) { this.e = null; return; }
+    if (this.e && this.e.id === e.id) return;
+    this.e = e;
+    const size = e.size || 60;
+    this.cx = e.cx ?? e.x; this.cz = e.cz ?? e.z;
+    this.dist = Math.max(110, Math.min(560, size * 0.85));
+    this.chunks.radius = Math.max(2, Math.min(4, Math.ceil((size * 0.55 + this.dist * 0.4) / CHUNK)));
+    this.a = Math.atan2(e.x - this.cx, e.z - this.cz) || 0.6;        // start looking from the gate side
+    if (sky) { this.scene.fog.color.copy(sky); this.renderer.setClearColor(sky); }
+    this.scene.fog.near = this.dist * 0.9; this.scene.fog.far = this.dist + this.chunks.radius * CHUNK * 0.9;
+    this.cam.far = this.scene.fog.far + 200; this.cam.updateProjectionMatrix();
+    this.ready = false;
+  }
+  tick(dt) {
+    if (!this.e) return;
+    const left = this.chunks.update(this.cx, this.cz, 6);
+    const total = (this.chunks.radius * 2 + 1) ** 2;
+    if (this.status) this.status.textContent = left > total * 0.35 ? 'Building the view…' : '';
+    this.a += dt * 0.15;
+    const g = this.world.height(this.cx, this.cz);
+    // small places (a shop, a compound in town) are looked down on steeply, over the rooftops
+    const up = (this.e.size || 60) < 200 ? 1.3 : 0.5;
+    this.cam.position.set(this.cx + Math.sin(this.a) * this.dist, g + this.dist * up, this.cz + Math.cos(this.a) * this.dist);
+    this.cam.lookAt(this.cx, g, this.cz);
+    this.renderer.render(this.scene, this.cam);
+  }
+  // closed: let it all go
+  clear() {
+    for (const [k, ch] of [...this.chunks.chunks]) this.chunks.unload(k, ch);
+    this.e = null;
   }
 }

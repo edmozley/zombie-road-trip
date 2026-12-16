@@ -109,6 +109,7 @@ Enter just drives.
 **The sat nav (N)** searches everything within 100 km by name: every town and village, golf club, airport, arena, racetrack, estate, government district, base and power station, plus what's nearby (petrol, gun shops, compounds, robot pits). Filter by category, then pick one:
 
 - **Go:** a big arrow at the top of the screen points the way, with the distance, until you arrive.
+- **See it first:** a live aerial view of the place you've picked circles beside the list: the Colosseum, a golf course, an airport, a town. The world comes from the seed, so the sat nav builds the place on the spot, however far away it is.
 - **Teleport:** takes you there, and never anywhere daft. You arrive on a road (a site's gate, a town's central crossroads), on dry land, outside every building, never on a roof. If you're in a vehicle, it comes with you.
 
 The index fills in as you play, about 15 seconds to reach 100 km.
@@ -350,7 +351,7 @@ Each end has a station beside the highway, 200 m out from the city's junction. T
 
 ## Gun shops and weapons
 
-Kills earn cash (£10 a walker, £15 a runner, in the car or on foot). Spend it in the **gun shops** in town and city centres: look for the red neon GUNS sign, or the red squares on the minimap. Walk up to the door and press **E**, and the game pauses for a glossy shop page with each weapon turning on a turntable, its stats, the price, and its ammo. Shops buy back at half price.
+Every zombie is slower than you walk: if one gets you from behind, a few strides (twice as fast sprinting) put distance between you, and you can turn round and shoot. Kills earn cash (£10 a walker, £15 a runner, in the car or on foot). Spend it in the **gun shops** in town and city centres: look for the red neon GUNS sign, or the red squares on the minimap. Walk up to the door and press **E**, and the game pauses for a glossy shop page with each weapon turning on a turntable, its stats, the price, and its ammo. Shops buy back at half price.
 
 | Weapon | Price | Ammo | What it does |
 |---|---|---|---|

@@ -53,7 +53,10 @@ export class Zombies {
     const runner = Math.random() < 0.12;
     const zb = {
       x, z, y: this.world.height(x, z), yaw,
-      speed: runner ? 5 + Math.random() * 2 : 1 + Math.random() * 1.1,
+      // Rule: every zombie is slower than you walk (4.2 m/s) - one on your back
+      // can be shaken off: a few strides (twice as fast sprinting) and you can
+      // turn round and shoot. Runners are the quick ones, still under a walk
+      speed: runner ? 3 + Math.random() * 0.8 : 0.9 + Math.random() * 0.7,
       runner, hp: runner ? 1 : 2, phase: Math.random() * 10,
       state: 'wander', wanderT: 0,
       vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, deadT: 0, flash: 0,

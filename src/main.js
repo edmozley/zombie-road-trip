@@ -231,7 +231,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Enter' && !started) start();
   if (e.code === 'KeyR' && !gameOver) { if (flights.flight) hud.message('Not on a plane, you don’t', 1.5); else { if (seat) leaveSeat(); respawn(); } }
-  if (e.code === 'KeyN' && started && !gameOver) { unlockMouse(); keys.clear(); satnav.show({ x: focusPos().x, z: focusPos().z, heading: (onFoot ? player : car).heading }); return; }
+  if (e.code === 'KeyN' && started && !gameOver) { unlockMouse(); keys.clear(); satnav.show({ x: focusPos().x, z: focusPos().z, heading: (onFoot ? player : car).heading }, scene.fog.color); return; }
   if (e.code === 'KeyZ') setZombieMode(zombieMode === 'flee' ? 'hunt' : 'flee', true);
   if (e.code === 'KeyE' && started && !gameOver) {
     if (flights.flight) hud.message(flights.flight.phase === 'boarding' ? 'The doors are closed' : 'Please remain seated until the plane is at the gate', 1.8);
@@ -1380,6 +1380,7 @@ function frame() {
   nearTee = started && onFoot && !golf.on && !flights.flight && player.onGround && player.health > 0 ? golf.teeAt(player.pos.x, player.pos.z) : null;
   nearShow = started && onFoot && !seat && !nearTee && !golf.on && !flights.flight && player.health > 0 ? showNearby() : null;
   satnav.update(focusPos().x, focusPos().z);
+  satnav.tick(dt);
   golf.hud();
   const promptEl = document.getElementById('prompt');
   const nearCar = onFoot && !flights.flight && player.onGround && !nearShop && !nearDesk && player.health > 0 && !gameOver ? vehicleNearby() : null;
