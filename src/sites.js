@@ -17,6 +17,7 @@ import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { grandHouse, lampPost, statue, balustrade, poolTemple } from './mansion.js';
 import { govLayout } from './capitol.js';
 import { raceLayout, derbyLayout } from './arena.js';
+import { amphiLayout } from './amphi.js';
 
 const C = {
   fence: rgb(0x8a8aa0), wall: rgb(0xc0c0d0), gate: rgb(0xffcc00), barrier: rgb(0xff3b3b),
@@ -57,6 +58,7 @@ export function buildSiteChunk(world, b, out, s, x0, z0) {
       if (it.draw) it.draw(b);
       if (it.pickup) out.pickups.push(it.pickup);
       if (it.spinner) out.spinners.push(it.spinner);
+      if (it.show) out.shows.push(it.show);
     }
     if (it.cols) {
       for (const c of it.cols) if (c.x1 > x0 && c.x0 < x1 && c.z1 > z0 && c.z0 < z1) out.colliders.push(c);
@@ -401,7 +403,7 @@ function layoutSite(world, s) {
   const T = toolkit(world, s, list);
   const rnd = mulberry32(hash32(s.i, s.j, world.seed * 13 + 77));
   const out = { list, turbines: [] };
-  ({ airport, spaceport, military, power, solar, wind, estate, gov: govLayout, race: raceLayout, derby: derbyLayout })[s.type](T, s, rnd, out, world);
+  ({ airport, spaceport, military, power, solar, wind, estate, gov: govLayout, race: raceLayout, derby: derbyLayout, amphi: amphiLayout })[s.type](T, s, rnd, out, world);
   return out;
 }
 

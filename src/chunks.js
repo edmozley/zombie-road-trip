@@ -11,6 +11,7 @@ import { createGroundMaterial, createDetailLineMaterial } from './ground.js';
 import { buildDetail } from './detail.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { buildCompound, buildDepot } from './compounds.js';
+import { buildPit } from './amphi.js';
 import { buildRail, railClearance } from './rail.js';
 import { boatyardFor, buildBoatyard, nearBoatyard } from './boatyards.js';
 import { seafront, harbourFor, nearHarbour, buildHarbourChunk, viewpointFor, buildViewpoint } from './seaside.js';
@@ -48,7 +49,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [], animals: [], coastal: [], detail: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [], animals: [], coastal: [], detail: [], shows: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -608,7 +609,7 @@ function buildBlock(world, b, out, bx, bz, site) {
     const streets = sides.filter(([, c]) => c < 9);
     const pick = (streets.length ? streets : sides.length ? sides : [['n', 0]]);
     const front = pick[Math.floor(rand2(bx, bz, world.seed, 73) * pick.length)][0];
-    (place.type === 'compound' ? buildCompound : buildDepot)(world, b, out, place, lx0, lz0, lx1, lz1, front);
+    ({ compound: buildCompound, depot: buildDepot, pit: buildPit })[place.type](world, b, out, place, lx0, lz0, lx1, lz1, front);
     return;
   }
   if (onHighway && d < ZONE.CITY && rng() < 0.2 && !world.wet(mx, mz, 25)) {

@@ -85,6 +85,30 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Amphitheatres: robots v zombies
+
+Crowds pack amphitheatres to watch robots fight zombies:
+
+- **Robot pits:** small round arenas filling a town block. They show as pink circles on the minimap and as "... Robot Pit" in NEARBY. A lone robot takes on small waves.
+- **A national arena in every capital:** Colosseum-sized (200 x 168 m, 46 m tall), next to the government district, in the country's architecture:
+  - round arcades (Neoclassical, Beaux-Arts);
+  - pointed Gothic arcades (Dunbridge Colosseum, at home);
+  - Art Deco piers with gold bands;
+  - raking Brutalist buttresses;
+  - white Modernist ribs under a floating roof ring.
+
+  Inside: 22 tiers packed with a crowd, a royal box, giant screens, floodlights and flags. Walk or drive in through the tunnels at the ends.
+- **The show:** zombies pour out of the gates in growing waves. Robots hunt them:
+  - BLADE: quick, with spinning discs and sparks;
+  - FLAME: a cone of fire;
+  - HAMMER: a slam with a shockwave.
+
+  The robots take a bow between waves. If they're all broken, they're rebuilt and the show starts again. The crowd's camera flashes go off when something gets smashed. Shows run only near you.
+
+![The Dunbridge Colosseum](docs/images/arena-outside.png)
+![The show](docs/images/arena-show.png)
+![A robot pit](docs/images/robot-pit.png)
+
 ## Racetracks and demolition derbies
 
 Prize money for driving well:

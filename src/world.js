@@ -346,7 +346,7 @@ export class World {
     for (const [, st] of cities) {
       if (this.countryAt(st.x, st.z) !== c) continue;
       const site = this.govSite(st, c);
-      if (site) { c._capital = { s: st, site }; break; }
+      if (site) { c._capital = { s: st, site, arena: this.govSite(st, c, { type: 'amphi', L: 230, D: 200, avoid: site }) }; break; }
     }
     return c._capital;
   }
@@ -355,17 +355,21 @@ export class World {
     const H = HIGHWAY, c = this.countryAt(i * H + H / 2, j * H + H / 2);
     if (!c) return null;
     const cap = this.capitalOf(c);
-    return cap && cap.site && cap.site.i === i && cap.site.j === j ? cap.site : null;
+    if (!cap) return null;
+    for (const t of [cap.site, cap.arena]) if (t && t.i === i && t.j === j) return t;
+    return null;
   }
 
-  // Is (x, z) inside a government district (m metres in from its edge)?
+  // Is (x, z) inside a government district or a national arena (m metres in from its edge)?
   govAt(x, z, m = 0) {
     const s = this.siteAt(x, z);
-    return !!s && s.type === 'gov' && x > s.x0 + m && x < s.x1 - m && z > s.z0 + m && z < s.z1 - m;
+    return !!s && (s.type === 'gov' || s.type === 'amphi') && x > s.x0 + m && x < s.x1 - m && z > s.z0 + m && z < s.z1 - m;
   }
 
-  govSite(st, c) {
-    const L = 280, D = 752, near = 24;
+  // the district (type 'gov') or, given the district to keep clear of, the
+  // national arena (type 'amphi', 230 x 200 m, in another corner of the centre)
+  govSite(st, c, { type = 'gov', L = 280, D = 752, avoid = null } = {}) {
+    const near = 24;
     const ways = [];
     for (const dir of ['E', 'W', 'S', 'N']) for (const side of [1, -1]) ways.push([dir, side]);
     const rnd = mulberry32(hash32(st.i, st.j, this.seed * 7 + 41));
@@ -390,6 +394,8 @@ export class World {
         const h = this.baseHeight(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; n++;
       }
       if (!ok || hi - lo > 35) continue;
+      const ci = Math.floor((x0 + x1) / 2 / HIGHWAY), cj = Math.floor((z0 + z1) / 2 / HIGHWAY);
+      if (avoid && avoid.i === ci && avoid.j === cj) continue;          // one site per cell
       const vertical = g === 'n' || g === 's';
       // the "access road": just the street end at the city-centre end, so
       // NEARBY takes you to the foot of the mall
@@ -401,10 +407,14 @@ export class World {
         gothic: `${st.name} Houses of Parliament`, neoclassical: `${st.name} Capitol`, brutalist: `${c.name} Palace of the People`,
         beaux: `${st.name} Palace of State`, deco: `${c.name} State Capitol`, modernist: `${c.name} National Congress`,
       };
+      const arenaNames = {
+        gothic: `${st.name} Colosseum`, neoclassical: `${st.name} Colosseum`, beaux: `Grand Arena of ${st.name}`,
+        brutalist: `${c.name} People's Arena`, deco: `${st.name} Arena`, modernist: `${c.name} National Arena`,
+      };
       const s = {
-        i: Math.floor((x0 + x1) / 2 / HIGHWAY), j: Math.floor((z0 + z1) / 2 / HIGHWAY), type: 'gov', g, x0, z0, x1, z1, L, D,
+        i: ci, j: cj, type, g, x0, z0, x1, z1, L, D,
         flat: true, paved: true, h0: sum / n, access, gateU: L / 2, style: c.style, country: c.name, capital: st.name,
-        name: names[c.style], cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, items: null,
+        name: (type === 'amphi' ? arenaNames : names)[c.style], cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, items: null,
       };
       return s;
     }
@@ -764,6 +774,9 @@ export class World {
     let type = null;
     if (d >= ZONE.TOWN && d < ZONE.DOWNTOWN && r < (d >= ZONE.CITY ? 0.02 : 0.016)) type = 'compound';
     else if (d >= ZONE.SUBURB && d < ZONE.TOWN && r < 0.02) type = 'depot';
+    // a robot pit: an amphitheatre where crowds watch robots fight zombies,
+    // in a town or city block (rarer than a compound; never the same block)
+    else if (d >= ZONE.TOWN && d < ZONE.DOWNTOWN && r >= 0.03 && r < 0.04) type = 'pit';
     if (type && s && !onHighway && !this.wet(mx, mz, 30)) {
       const site = this.siteForCell(Math.floor(X0 / HIGHWAY), Math.floor(Z0 / HIGHWAY));
       const inSite = site && site.type !== 'wind' && X0 + BLOCK > site.x0 - 15 && X0 < site.x1 + 15 && Z0 + BLOCK > site.z0 - 15 && Z0 < site.z1 + 15;
@@ -772,8 +785,8 @@ export class World {
         // named after their part of town, so two in one city don't clash (south is +z, east +x)
         const ang = Math.atan2(mx - s.x, mz - s.z), far = Math.hypot(mx - s.x, mz - s.z) > s.radius * 0.3;
         const part = !far ? 'Central' : ['South', 'East', 'North', 'West'][Math.round(((ang / (Math.PI / 2)) % 4 + 4) % 4) % 4];
-        const name = type === 'compound' ? `${part} ${s.name} ${COMPOUND_NAMES[Math.floor(k * COMPOUND_NAMES.length)]}` : `${part} ${s.name} Food Depot`;
-        p = { id: (type === 'compound' ? 'c' : 'd') + key, type, bx, bz, x: mx, z: mz, name, town: s.name };
+        const name = type === 'compound' ? `${part} ${s.name} ${COMPOUND_NAMES[Math.floor(k * COMPOUND_NAMES.length)]}` : type === 'pit' ? `${part} ${s.name} Robot Pit` : `${part} ${s.name} Food Depot`;
+        p = { id: ({ compound: 'c', depot: 'd', pit: 'p' })[type] + key, type, bx, bz, x: mx, z: mz, name, town: s.name };
       }
     }
     this.places.set(key, p);
@@ -805,7 +818,7 @@ export class World {
     if (c < 0) return `Off the coast of ${country.name}`;
     // a government district is named, not "city centre"
     const gs = this.siteAt(x, z);
-    if (gs && gs.type === 'gov' && this.siteOutside(gs, x, z) < 10) return gs.name;
+    if (gs && (gs.type === 'gov' || gs.type === 'amphi') && this.siteOutside(gs, x, z) < 10) return gs.name;
     const { d, s } = this.densityInfo(x, z);
     const zone = this.zoneName(d);
     if (zone && s) return `${s.name} — ${zone}`;

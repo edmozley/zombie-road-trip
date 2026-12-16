@@ -12,13 +12,13 @@ export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
   car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff', boats: '#00e5ff', harbour: '#ffcc00', view: '#f0f0ff',
-  estate: '#ffd23c', fort: '#d8c8a0', navy: '#5c9dff', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00',
+  estate: '#ffd23c', fort: '#d8c8a0', navy: '#5c9dff', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00', amphi: '#ff4fd8', pit: '#ff4fd8',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
   car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains', boats: 'boats', harbour: 'harbour', view: 'view',
-  estate: 'estate', fort: 'fort', navy: 'navy', gov: 'government', race: 'racing', derby: 'derby',
+  estate: 'estate', fort: 'fort', navy: 'navy', gov: 'government', race: 'racing', derby: 'derby', amphi: 'arena', pit: 'robot pit',
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
@@ -292,7 +292,7 @@ export class HUD {
       }
     }
     // industrial sites: outlined, colour-coded; airports show their runway
-    const SITE_COL = { airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff', estate: '#ffd23c', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00' };
+    const SITE_COL = { airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff', estate: '#ffd23c', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00', amphi: '#ff4fd8' };
     ctx.lineWidth = 1.5;
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
@@ -383,6 +383,7 @@ export class HUD {
     // compounds (green, walled) and food depots (yellow)
     for (const p of s.places || []) {
       const [x, y] = toMap(p.x, p.z), r = 40 * scale / 2 + 1;
+      if (p.type === 'pit') { ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); continue; }
       ctx.strokeStyle = p.type === 'compound' ? '#3cff7a' : '#ffcc00'; ctx.lineWidth = 2;
       ctx.fillStyle = p.type === 'compound' ? 'rgba(60,255,122,0.35)' : 'rgba(255,204,0,0.35)';
       ctx.beginPath(); ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
