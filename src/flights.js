@@ -508,7 +508,7 @@ function attitude(plan) {
 }
 
 // ---------------------------------------------------------------- a flight
-const LIVERY = [0xff3b3b, 0x3d8bff, 0xffcc00, 0x8a5cff, 0x3cff7a].map(rgb);
+export const LIVERY = [0xff3b3b, 0x3d8bff, 0xffcc00, 0x8a5cff, 0x3cff7a].map(rgb);
 const NAV = { red: [1, 0.15, 0.15], green: [0.2, 1, 0.3], white: [1, 1, 1], trail: [0.85, 0.9, 1] };
 export const FLIGHT_CAMS = ['CHASE', 'WINDOW', 'COCKPIT', 'FLYBY'];
 

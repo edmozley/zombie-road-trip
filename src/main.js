@@ -29,11 +29,13 @@ import { Events } from './events.js';
 import { Shows } from './shows.js';
 import { Flights, Flight, FLIGHT_CAMS, destinations, planLanding, nearestAirport } from './flights.js';
 import { FarView, FAR } from './far.js';
+import { Overhead } from './overhead.js';
 import { Golf, CLUBS } from './golfplay.js';
 import { courseOf } from './golfcourse.js';
 import { SatNav, safeSpot, nearestSite, siteGate } from './satnav.js';
 import { siteItems } from './sites.js';
 import { Humans } from './humans.js';
+import { Traffic } from './traffic.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -109,6 +111,8 @@ const fx = new FX(scene, world);
 // the land seen from high up (a jet, a climbing airliner): far.js
 const far = new FarView(world, scene);
 far.setSky(skyName);
+// airliners crossing high overhead, now and then (scenery: overhead.js)
+const overhead = new Overhead(scene, seed);
 let range = 0, holeX = 0, holeZ = 0;
 const animals = new Animals(world);
 const events = new Events(world);       // races and the demolition derby
@@ -119,7 +123,14 @@ const car = new Car(world, chunks, chunks.faceMat, chunks.lineMat);
 scene.add(car.root);
 // the vehicles you've swapped for another one stay where you left them
 const fleet = new Fleet(scene, world, chunks.faceMat, chunks.lineMat);
-chunks.extra = fleet.colliders;
+// what you bump into that isn't part of any chunk: vehicles you left, and the traffic (refilled each frame)
+const extraCols = [];
+chunks.extra = extraCols;
+// a few cars, vans and delivery lorries on the roads (traffic.js)
+const traffic = new Traffic(world);
+const _tfwd = new THREE.Vector3();
+// which way the camera looks, flat (traffic appears where you aren't looking)
+const camFlat = () => { camera.getWorldDirection(_tfwd); const l = Math.hypot(_tfwd.x, _tfwd.z) || 1; return { x: _tfwd.x / l, z: _tfwd.z / l }; };
 const player = new Player(world, chunks);
 let onFoot = false;
 const grenades = new Grenades(world, chunks);
@@ -405,6 +416,7 @@ function vehicleNearby() {
   consider({ x: car.pos.x, y: car.pos.y, z: car.pos.z, type: car.type }, 'mine');
   for (const rec of fleet.left) consider(rec, 'fleet');
   for (const ch of chunks.chunks.values()) for (const rec of ch.vehicles) consider(rec, 'parked');
+  for (const rec of traffic.stopped()) consider(rec, 'traffic');
   return best;
 }
 function getIn(text) {
@@ -424,6 +436,7 @@ function takeVehicle({ rec, from }) {
   }
   fleet.leave(car);
   if (from === 'parked') { TAKEN.add(rec.id); chunks.rebuildAt(rec.x, rec.z); }
+  else if (from === 'traffic') traffic.remove(rec.id);
   else fleet.take(rec);
   car.setSpec(rec.type, rec.col);
   car.place(rec.x, rec.y ?? world.height(rec.x, rec.z), rec.z, rec.yaw);
@@ -432,7 +445,8 @@ function takeVehicle({ rec, from }) {
   const s = car.spec;
   getIn(from === 'fleet' ? `Back in the ${name(rec.type)}`
     : s.jet ? 'Fighter jet! W/S throttle, A/D roll, Space/Shift nose up/down, L lands it for you'
-    : s.fly ? `${s.name}! Space to climb, Shift to descend` : `You took the ${name(rec.type)}`);
+    : s.fly ? `${s.name}! Space to climb, Shift to descend`
+    : from === 'traffic' ? `You took the ${name(rec.type)} - the driver legged it` : `You took the ${name(rec.type)}`);
 }
 function toggleVehicle() {
   if (onFoot) {
@@ -1311,6 +1325,16 @@ function frame() {
     if ((!flights.flight || flights.flight.pose.agl < 300) && !highJet) {
       zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
       if (started) humans.update(dt, { x: who.pos.x, z: who.pos.z, vehicle: car, driving: !onFoot, zombies });
+      // the traffic: it keeps clear of you and your vehicle (unless that's up in the air)
+      if (started && !flights.flight) {
+        const blockers = [{ x: car.pos.x, z: car.pos.z, r: car.spec.radius }];
+        if (car.spec.fly && car.pos.y - world.height(car.pos.x, car.pos.z) > 3) blockers.length = 0;
+        if (onFoot) blockers.push({ x: player.pos.x, z: player.pos.z, r: 0.5 });
+        traffic.update(dt, { x: who.pos.x, z: who.pos.z }, camFlat(), viewDist(), qualityName, blockers, zombies);
+      }
+      extraCols.length = 0;
+      for (const c of fleet.colliders) extraCols.push(c);
+      for (const c of traffic.colliders) extraCols.push(c);
     }
     fx.waypoint = hud.selected;
     // grenades: blasts kill everything nearby - and hurt you if you're close
@@ -1356,7 +1380,7 @@ function frame() {
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
-      player.draw(f); zombies.drawNear(f); humans.draw(f, time); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
+      player.draw(f); zombies.drawNear(f); humans.draw(f, time); traffic.draw(f, who.pos, viewDist()); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
       if (flights.flight) flights.flight.draw(f, time);
       golf.draw(f);
       shows.update(dt, who.pos.x, who.pos.z, f, time);   // the amphitheatres' shows near you
@@ -1463,6 +1487,7 @@ function frame() {
   far.update(camera.position.x, camera.position.z, holeX, holeZ, range > near * 1.15);
   sky.update(dt, camera);
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
+  overhead.update(paused || gameOver ? 0 : dt, camera, skyName === 'night', scene.fog.color);
   renderer.render(scene, camera);
 
   placesT -= dt; railT -= dt; countryT -= dt;
@@ -1555,7 +1580,7 @@ window.zrt = { humans, animals, events, shows, flights, far, autoland: () => aut
   },
   flightCam: (m) => { flightCam = m; },
   // testing: how far you see right now (headless runs too few frames for it to draw back by itself)
-  setRange: (r) => { range = r; },
+  setRange: (r) => { range = r; }, overhead, traffic,
   frame,       // testing: run a frame by hand (headless Chrome's animation frames all but stop)
   saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
   fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard,

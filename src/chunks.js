@@ -9,7 +9,7 @@ import {
 } from './world.js';
 import { createGroundMaterial, createDetailLineMaterial } from './ground.js';
 import { buildDetail } from './detail.js';
-import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
+import { TAKEN, bakeVehicle, makeVehicle, SPECS } from './vehicles.js';
 import { buildCompound, buildDepot } from './compounds.js';
 import { buildPit } from './amphi.js';
 import { buildRail, railClearance } from './rail.js';
@@ -672,7 +672,10 @@ function buildBlock(world, b, out, bx, bz, site) {
         }
         shop(world, b, out, ax, az, bxx, bzz, floors, rng, front, gun);
       }
-      else house(world, b, out, ax, az, bxx, bzz, floors, rng, ld < ZONE.TOWN, C.fence, front);
+      else {
+        const h = house(world, b, out, ax, az, bxx, bzz, floors, rng, ld < ZONE.TOWN, C.fence, front);
+        driveway(world, b, out, ax, az, bxx, bzz, h, front, ld);
+      }
     }
   }
 
@@ -727,6 +730,35 @@ function parking(world, b, out, ax, az, bx, bz) {
       bakeVehicle(b, out, world, makeVehicle(id, type, cx, z, yaw, col));
     }
   }
+}
+
+// A car on the drive: in the gap beside a house, nose to the street. Most
+// suburban houses have one, fewer in town (people walk to the shops).
+// TRAP: its own hash (rand2), never the block's rng - see parking() above
+const DRIVEWAY = { suburb: 0.45, town: 0.2 };
+function driveway(world, b, out, ax, az, bx, bz, [x0, z0, x1, z1], front, d) {
+  const along = front === 'n' || front === 's';                // the drive runs along z (n/s) or x (e/w)
+  // the wider gap beside the house, across the drive
+  const g0 = along ? x0 - ax : z0 - az, g1 = along ? bx - x1 : bz - z1;
+  const gap = Math.max(g0, g1);
+  const id0 = Math.round((ax + bx) * 5), id1 = Math.round((az + bz) * 5);
+  const r = rand2(id0, id1, world.seed, 63);
+  if (r >= (d < ZONE.TOWN ? DRIVEWAY.suburb : DRIVEWAY.town) || gap < 2.7) return;
+  const type = r < 0.33 ? 'hatch' : r < 0.4 ? 'van' : r < 0.43 ? 'bike' : 'hatch';
+  const len = SPECS[type].size[3] - SPECS[type].size[1];
+  if (type === 'van' && gap < 2.9) return;
+  // across: the middle of the gap; along: from the plot's street edge back, beside the house
+  const c = g1 >= g0 ? (along ? (x1 + bx) / 2 : (z1 + bz) / 2) : (along ? (ax + x0) / 2 : (az + z0) / 2);
+  const out0 = { n: az, s: bz, w: ax, e: bx }[front], dir = front === 'n' || front === 'w' ? 1 : -1;
+  const a = out0 + dir * (1.2 + len / 2);                      // back from the street, inside the fence
+  const x = along ? c : a, z = along ? a : c;
+  if (world.wet(x, z, 3)) return;
+  const yaw = { n: Math.PI, s: 0, w: -Math.PI / 2, e: Math.PI / 2 }[front];     // nose out to the street
+  const id = `v${Math.round(x * 10)},${Math.round(z * 10)}`;
+  if (TAKEN.has(id)) return;
+  const k = rand2(id0, id1, world.seed, 64);
+  const cols = type === 'van' ? VAN_COLS : type === 'bike' ? BIKE_COLS : HATCH_COLS;
+  bakeVehicle(b, out, world, makeVehicle(id, type, x, z, yaw, cols[Math.floor(k * cols.length)]));
 }
 
 function tree(b, out, x, y, z, rng) {

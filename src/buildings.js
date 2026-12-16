@@ -567,6 +567,7 @@ export function house(world, b, out, ax, az, bx, bz, floors, rng, garden, fenceC
     const y = world.height((ax + bx) / 2, (az + bz) / 2) + 0.8;
     b.rect(ax + 0.5, y, az + 0.5, bx - 0.5, bz - 0.5, fenceCol);
   }
+  return [x0, z0, x1, z1];          // where the house stands (chunks.js parks a car beside it)
 }
 
 

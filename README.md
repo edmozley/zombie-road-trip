@@ -59,9 +59,10 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 
 | Vehicle | Where it's left | What it's like |
 |---|---|---|
-| Motorbike | town car parks, petrol stations | the quickest thing on wheels; leans into corners; takes double damage |
-| Hatchback | town car parks, petrol stations | like your car without the turret |
-| Van | town car parks, petrol stations | slow and sturdy, no gun |
+| Motorbike | town car parks, petrol stations, the odd suburban driveway | the quickest thing on wheels; leans into corners; takes double damage |
+| Hatchback | town car parks, petrol stations, suburban driveways | like your car without the turret |
+| Van | town car parks, petrol stations, suburban driveways | slow and sturdy, no gun |
+| Delivery lorry | on the road (traffic) | big and slow, carries the most, no gun |
 | Dune buggy | desert petrol stations and roadsides | light, drifty, with a turret on the roll cage |
 | Army lorry | military bases | heavy and tough, no gun |
 | Armoured car | military bases (every fourth lorry bay) | armour 3, a twin heavy machine gun |
@@ -78,7 +79,29 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 
 **The dragon:** the sky belongs to it. Stay in the air for a minute - in a helicopter or under a parachute - and it comes for you: faster than any helicopter, making passes and breathing fire whenever it's lined up behind you. Land and it loses interest after 8 seconds. Or shoot it down for £500: vehicle guns lock on to it first, and shots and grenades on foot hit it. It shows on the minimap as a flashing red diamond, pinned to the edge when it's further away so you know which way it's coming from.
 
+**Driveways:** in the suburbs about half the houses (a fifth in town) have a car, van or bike parked beside them, nose to the street, so there's usually something to take within a street or two.
+
+**The hatchback, van and lorry are detailed:** shaped bodies rather than boxes, with door shut lines and handles, side windows, wheel arches, mirrors, lights front and back, number plates, wipers and bumpers; the van has a sliding door and split rear doors, the lorry a cab-over, a box body with a roller shutter, side guards and mudflaps.
+
+![The hatchback and van](docs/images/vehicles-detail.png)
+![The delivery lorry](docs/images/lorry.png)
+
 The kind of vehicle you're in is saved with your kit, so you start the next visit in it (a boat, fighter jet or golf cart gives you the car instead: you start on the highway).
+
+## Traffic and the sky
+
+**Traffic:** a handful of cars, vans, bikes and delivery lorries drive round you (6 to 12, by quality setting), on the correct side of the road for the country. They turn at junctions, slow for corners, queue behind each other and stop for you; zombies in the road get knocked down. At a crossroads the car nearest the middle goes first and the others wait, so four cars arriving together never jam.
+
+**Delivery lorries** run between the food depots outside towns and the harbours. At each junction they take the road that heads that way; when they get there they stop with the hazards flashing to unload, then set off for the next one.
+
+**Taking one:** any traffic vehicle that's stopped next to you can be taken with **E**. The driver legs it.
+
+**Airliners** cross high overhead now and then: a contrail by day, red, green and white lights at night. They're scenery (they don't land anywhere).
+
+Traffic appears out of your sight (behind you or beyond the fog) and goes when it's far away, so only the few vehicles near you are ever worked out: it costs almost nothing.
+
+![Town traffic](docs/images/traffic-town.png)
+![An airliner overhead](docs/images/airliner-overhead.png)
 
 ## The sea, the coast and other countries
 
