@@ -227,7 +227,7 @@ Crowds pack amphitheatres to watch robots fight zombies:
   - raking Brutalist buttresses;
   - white Modernist ribs under a floating roof ring.
 
-  Inside: 22 tiers packed with a crowd, a royal box, giant screens, floodlights and flags. Walk or drive in through the tunnels at the ends.
+  Inside: 22 tiers packed with a crowd, a royal box, giant screens, floodlights and flags. Walk or drive in through the four entrance tunnels, one in the middle of each side: short vaults standing out from the wall, lit inside, with the arena floor in view through them.
 - **The show:** zombies pour out of the gates in growing waves. Robots hunt them:
   - BLADE: quick, with spinning discs and sparks;
   - FLAME: a cone of fire;
@@ -236,6 +236,7 @@ Crowds pack amphitheatres to watch robots fight zombies:
   The robots take a bow between waves. If they're all broken, they're rebuilt and the show starts again. The crowd's camera flashes go off when something gets smashed. Shows run only near you.
 
 ![The Dunbridge Colosseum](docs/images/arena-outside.png)
+![An entrance tunnel](docs/images/arena-tunnel.png)
 ![The show](docs/images/arena-show.png)
 ![A robot pit](docs/images/robot-pit.png)
 

@@ -16,7 +16,13 @@
 //    (art deco), raking concrete buttresses (brutalist), white ribs under a
 //    floating roof ring (modernist)
 //  - you can walk or drive in through the four entrance tunnels at the ends
-//    of the axes, onto the floor (the show doesn't mind you)
+//    of the axes, onto the floor (the show doesn't mind you). Each is a short
+//    vaulted tunnel standing out from the wall (TUNNEL), lit inside, open at
+//    both ends, and the wall is cut away behind it to the vault's shape: from
+//    outside you see through to the floor and the crowd beyond
+//    TRAP: the wall faces over a gate are drawn in slices with the vault
+//    cut out (cutFace). Draw them whole again and the tunnel is a black wall
+//    you can drive through
 //  - each records where its floor is (out.shows) for shows.js
 import { SURF, circlePoly, rgb } from './geo.js';
 import { lerp, mulberry32, hash32 } from './noise.js';
@@ -26,6 +32,11 @@ const C = {
   white: rgb(0xf0f4ff), ivory: rgb(0xf0e6d0), steel: rgb(0xb0b0c8), red: rgb(0xff2a2a), lamp: rgb(0xfff0b0), screen: rgb(0x5ce1ff),
 };
 const DIRT = [1, 0, 0, 1];
+// the entrance tunnels (metres): half the width, the side walls' height, how
+// much higher the crown of the vault is, how far they stand out from the wall
+export const TUNNEL = { half: 6, wall: 7, rise: 3.5, out: 12, thick: 0.8 };
+// how high the vault's opening is at `l` metres from the tunnel's middle (0: outside it)
+const vaultH = (l) => Math.abs(l) >= TUNNEL.half ? 0 : TUNNEL.wall + TUNNEL.rise * Math.sqrt(1 - (l / TUNNEL.half) ** 2);
 const CROWD = [0xff3b3b, 0x3d8bff, 0xffd23c, 0x3cff7a, 0xff4fd8, 0xf0f0f4, 0xff8a00, 0x00e5ff, 0xb04dff].map(rgb);
 const WALL = { neoclassical: C.stone, beaux: C.stone, gothic: C.sand, deco: C.ivory, brutalist: C.concrete, modernist: C.white };
 
@@ -109,6 +120,16 @@ export function amphiLayout(T, s, rnd) {
   const E = (ra, rb, k) => [cu + Math.cos(k / n * Math.PI * 2) * ra, cv + Math.sin(k / n * Math.PI * 2) * rb];
   // the four entrance tunnels: at the ends of the two axes
   const gate = (k) => [0, n / 4, n / 2, 3 * n / 4].some((g) => Math.abs(k + 0.5 - g) < 1.1 || Math.abs(k + 0.5 - g - n) < 1.1);
+  // across a gate, how far a point is from its tunnel's middle line (the gates sit on the axes)
+  const lateral = (u, v) => Math.abs(u - cu) * B > Math.abs(v - cv) * A ? v - cv : u - cu;
+  // a wall face from (ua, va) to (ub, vb), full height, with the vault cut out of its foot
+  const cutFace = (b, ua, va, ub, vb) => {
+    for (let i = 0; i < 12; i++) {
+      const u0 = lerp(ua, ub, i / 12), v0 = lerp(va, vb, i / 12), u1 = lerp(ua, ub, (i + 1) / 12), v1 = lerp(va, vb, (i + 1) / 12);
+      const h0 = vaultH(lateral(u0, v0)) || -0.5, h1 = vaultH(lateral(u1, v1)) || -0.5;
+      b.quad(P(u0, h0, v0), P(u1, h1, v1), P(u1, H, v1), P(u0, H, v0));
+    }
+  };
   const storeys = 4, sh = H / storeys;
   for (let k = 0; k < n; k++) {
     const [u0, v0] = E(A, B, k), [u1, v1] = E(A, B, k + 1), [i0u, i0v] = E(A - wallT, B - wallT, k), [i1u, i1v] = E(A - wallT, B - wallT, k + 1);
@@ -118,20 +139,15 @@ export function amphiLayout(T, s, rnd) {
       // the wall itself: outer face, inner face, the top
       const lo0 = P(u0, -0.5, v0), lo1 = P(u1, -0.5, v1), hi0 = P(u0, H, v0), hi1 = P(u1, H, v1);
       const ti0 = P(i0u, H, i0v), ti1 = P(i1u, H, i1v), bi0 = P(i0u, -0.5, i0v), bi1 = P(i1u, -0.5, i1v);
-      b.quad(lo0, lo1, hi1, hi0); b.quad(hi0, hi1, ti1, ti0); b.quad(bi1, bi0, ti0, ti1);
+      if (gate(k)) { cutFace(b, u0, v0, u1, v1); cutFace(b, i0u, i0v, i1u, i1v); b.quad(hi0, hi1, ti1, ti0); }
+      else { b.quad(lo0, lo1, hi1, hi0); b.quad(hi0, hi1, ti1, ti0); b.quad(bi1, bi0, ti0, ti1); }
       b.line(hi0, hi1, col); b.line(lo0, lo1, col);
       for (let st = 1; st < storeys; st++) b.line(P(u0 + nu, st * sh, v0 + nv), P(u1 + nu, st * sh, v1 + nv), col);
       // the face of each storey, by style
       const at = (t, h) => P(lerp(u0, u1, t) + nu, h, lerp(v0, v1, t) + nv);
       for (let st = 0; st < storeys; st++) {
         const y0 = st * sh, y1 = y0 + sh;
-        if (gate(k) && st === 0) {
-          // the entrance tunnel: a tall arch, open
-          let prev = at(0.1, 0);
-          for (let i = 0; i <= 8; i++) { const t = Math.PI * (1 - i / 8), q = at(0.5 + Math.cos(t) * 0.4, 6 + Math.sin(t) * 4); if (i) b.line(prev, q, C.gold); else b.line(at(0.1, 0), q, C.gold); prev = q; }
-          b.line(at(0.9, 0), at(0.9, 6), C.gold);
-          continue;
-        }
+        if (gate(k) && st === 0) continue;          // the tunnel's mouth is there (below)
         if (style === 'neoclassical' || style === 'beaux' || style === 'gothic') {
           // an arcade: an arch per bay between half columns
           b.line(at(0, y0), at(0, y1 - 0.6), col);
@@ -175,6 +191,51 @@ export function amphiLayout(T, s, rnd) {
         if (k % 2 === 0) b.beam(P(u0, H, v0), P(r0u, H + 6, r0v), 0.6, C.white);
       }
     }, gate(k) ? [] : [T.col(Math.min(u0, u1, i0u, i1u), Math.min(v0, v1, i0v, i1v), Math.max(u0, u1, i0u, i1u), Math.max(v0, v1, i0v, i1v), y + H)]);
+  }
+  // the entrance tunnels: a short vault out from the wall at each end of the
+  // two axes, open at both ends, a lit strip along the crown
+  for (const g of [0, 1, 2, 3]) {
+    const du = [1, 0, -1, 0][g], dv = [0, 1, 0, -1][g], eu = -dv, ev = du;     // out along the axis; across it
+    const R = du ? A : B, s0 = R - wallT - 0.3, s1 = R + TUNNEL.out, w = TUNNEL.half, th = TUNNEL.thick;
+    const Q = (sa, l, h) => P(cu + du * sa + eu * l, h, cv + dv * sa + ev * l);
+    const top = TUNNEL.wall + TUNNEL.rise + 1.2;
+    const sides = [-1, 1].map((sg) => [cu + du * s0 + eu * sg * w, cv + dv * s0 + ev * sg * w, cu + du * s1 + eu * sg * (w + th), cv + dv * s1 + ev * sg * (w + th)]);
+    T.at(cu + du * (R + TUNNEL.out / 2), cv + dv * (R + TUNNEL.out / 2), (b) => {
+      // the side walls, up to the parapet
+      for (const [a0, b0, a1, b1] of sides) { const r = T.aabb(a0, b0, a1, b1); b.box(r.x0, y, r.z0, r.x1, y + top, r.z1, col); }
+      // the vault: inside and out, ribs every 3 m
+      const arc = [];
+      for (let i = 0; i <= 10; i++) { const f = Math.PI * (1 - i / 10); arc.push([Math.cos(f) * w, TUNNEL.wall + Math.sin(f) * TUNNEL.rise]); }
+      for (let i = 0; i < 10; i++) {
+        const [la, ha] = arc[i], [lb, hb] = arc[i + 1];
+        b.quad(Q(s0, la, ha), Q(s0, lb, hb), Q(s1, lb, hb), Q(s1, la, ha));
+        for (let sa = s0 + 1.5; sa < s1; sa += 3) b.line(Q(sa, la, ha), Q(sa, lb, hb), col);
+      }
+      for (const [l] of [[-w], [w]]) b.line(Q(s0, l, TUNNEL.wall), Q(s1, l, TUNNEL.wall), col);
+      // the roof over it and the facade above the mouth (between the vault and the parapet)
+      b.quad(Q(s0, -w - th, top), Q(s0, w + th, top), Q(s1, w + th, top), Q(s1, -w - th, top));
+      for (let i = 0; i < 10; i++) {
+        const [la, ha] = arc[i], [lb, hb] = arc[i + 1];
+        b.quad(Q(s1, la, ha), Q(s1, lb, hb), Q(s1, lb, top), Q(s1, la, top));
+      }
+      b.quad(Q(s1, -w - th, TUNNEL.wall), Q(s1, -w, TUNNEL.wall), Q(s1, -w, top), Q(s1, -w - th, top));
+      b.quad(Q(s1, w, TUNNEL.wall), Q(s1, w + th, TUNNEL.wall), Q(s1, w + th, top), Q(s1, w, top));
+      // the mouth outlined in gold, a keystone, the parapet's edge
+      for (let i = 0; i < 10; i++) b.line(Q(s1 + 0.05, ...arc[i]), Q(s1 + 0.05, ...arc[i + 1]), C.gold);
+      for (const l of [-w, w]) b.line(Q(s1 + 0.05, l, 0), Q(s1 + 0.05, l, TUNNEL.wall), C.gold);
+      b.ring([Q(s1 + 0.06, -0.7, TUNNEL.wall + TUNNEL.rise - 0.3), Q(s1 + 0.06, 0.7, TUNNEL.wall + TUNNEL.rise - 0.3), Q(s1 + 0.06, 0.9, top - 0.2), Q(s1 + 0.06, -0.9, top - 0.2)], C.gold);
+      b.line(Q(s1 + 0.05, -w - th, top), Q(s1 + 0.05, w + th, top), col);
+      b.line(Q(s1 + 0.05, -w - th, top - 0.6), Q(s1 + 0.05, w + th, top - 0.6), col);
+      // lit inside: a strip along the crown, a lamp each side of the mouth
+      b.mat = SURF.LIT;
+      b.quad(Q(s0, -0.6, TUNNEL.wall + TUNNEL.rise - 0.05), Q(s0, 0.6, TUNNEL.wall + TUNNEL.rise - 0.05), Q(s1, 0.6, TUNNEL.wall + TUNNEL.rise - 0.05), Q(s1, -0.6, TUNNEL.wall + TUNNEL.rise - 0.05));
+      for (const l of [-w - th - 0.05, w + th + 0.05]) {
+        const ll = l + Math.sign(l) * 0.6;
+        b.quad(Q(s1 - 1.2, l, 4.6), Q(s1 - 2.4, l, 4.6), Q(s1 - 2.4, l, 5.8), Q(s1 - 1.2, l, 5.8));
+        b.line(Q(s1 - 1.8, l, 4.6), Q(s1 - 1.8, ll, 4.2), C.gold);
+      }
+      b.mat = SURF.NONE;
+    }, sides.map(([a0, b0, a1, b1]) => T.col(a0, b0, a1, b1, y + top)));
   }
   // the bowl: 22 tiers from the floor's wall up to the outer wall, a crowd
   // on every one, aisles of steps every eighth bay, gaps over the tunnels

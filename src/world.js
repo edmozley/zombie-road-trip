@@ -9,7 +9,9 @@ export const BLOCK = 50;       // city street grid spacing
 export const HIGHWAY = 800;    // highway grid spacing (multiple of CHUNK and BLOCK)
 
 export const HIGHWAY_HALF = 6;   // half width of highway tarmac
-export const STREET_HALF = 4;    // half width of town street tarmac
+export const STREET_HALF = 4;
+const RIVER_MIN = 2;               // a river narrower than this (half width, m) is gone (ground() fades its channel out before)
+const SITE_EASE = 45;              // a flat site's platform eases into the land over this far (graded)    // half width of town street tarmac
 export const PAVEMENT = 3;       // pavement width
 export const RIVER_FREQ = 0.00045;   // rivers ~1-2km apart
 export const RIVER_BANK = 10;        // bank slope width
@@ -536,7 +538,7 @@ export class World {
     const d = this.density(x, z);
     const town = 1 - smoothstep(0.15, 0.3, d);
     const half = (6 + 7 * (this.nRiverWidth(x * 0.002, z * 0.002) * 0.5 + 0.5)) * raw.mask * town;
-    if (half < 2 || raw.dist > half + RIVER_BANK + 25) return null;
+    if (half < RIVER_MIN || raw.dist > half + RIVER_BANK + 25) return null;
     // Water level follows a smoothed version of the land, 3m below it
     const b = this.biome(x, z);
     let smooth = this.nHeight(x * 0.0022, z * 0.0022) * 0.533 * (14 + 70 * b.mountain);
@@ -661,7 +663,10 @@ export class World {
     const top = Math.max(land, 20 + 10 * (this.nCliff(x / 900, z / 900) * 0.5 + 0.5));
     const cliff = c < 0 ? Math.min(-4, floor) : lerp(-4, top, smoothstep(0, 12, c));
     const sh = lerp(beach, cliff, k);
-    return c < 0 ? sh : lerp(sh, land, smoothstep(k > 0.5 ? 12 : 100, 700, c));
+    // TRAP: where the land takes over (12 m in on a cliff coast, 100 m on a
+    // beach) must change smoothly with k - a hard k > 0.5 switch put a 2-4 m
+    // step along the 0.5 contour, up to 700 m inland, across town streets
+    return c < 0 ? sh : lerp(sh, land, smoothstep(lerp(100, 12, smoothstep(0.4, 0.6, k)), 700, c));
   }
 
   // Land with highways graded flat across their width
@@ -674,13 +679,25 @@ export class World {
     const dz = Math.abs(z - Z0);
     if (dz < 32) h = lerp(h, this.baseHeight(x, Z0), 1 - smoothstep(HIGHWAY_HALF + PAVEMENT, 32, dz));
 
-    // industrial sites: levelled platform + a graded access road
+    // sites: a levelled platform that eases into the land over 45 m round it
+    // TRAP: that 45 m can reach into the next highway cell (a capital's arena
+    // and government district sit right on a cell line), and siteAt only
+    // finds this cell's site - so look in the neighbouring cells too, near an
+    // edge, or the platform ends in a hidden 2-3 m step that tips cars over.
+    // Safe: site planning only ever reads baseHeight, never graded
+    const ci = Math.floor(x / HIGHWAY), cj = Math.floor(z / HIGHWAY), fx = x - ci * HIGHWAY, fz = z - cj * HIGHWAY;
+    let pad = null, padOut = SITE_EASE;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if ((di < 0 && fx >= SITE_EASE) || (di > 0 && fx <= HIGHWAY - SITE_EASE) || (dj < 0 && fz >= SITE_EASE) || (dj > 0 && fz <= HIGHWAY - SITE_EASE)) continue;
+      const t = this.siteForCell(ci + di, cj + dj);
+      if (!t || !t.flat) continue;
+      const o = this.siteOutside(t, x, z);
+      if (o < padOut) { padOut = o; pad = t; }
+    }
+    if (pad) h = lerp(h, pad.h0, 1 - smoothstep(0, SITE_EASE, padOut));
+    // the rest belongs to this cell's own site: golf greens, the access road
     const s = this.siteAt(x, z);
     if (s) {
-      if (s.flat) {
-        const out = this.siteOutside(s, x, z);
-        if (out < 45) h = lerp(h, s.h0, 1 - smoothstep(0, 45, out));
-      }
       // a golf course keeps its slopes, but its greens and tees are level and its ponds sit in hollows
       if (s.type === 'golf' && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) h = golfGrade(this, s, x, z, h);
       const a = s.access;
@@ -710,13 +727,16 @@ export class World {
     let h = this.graded(x, z);
     const r = this.river(x, z);
     if (!r) return h;
-    const outer = r.half + RIVER_BANK;
+    const land = h, outer = r.half + RIVER_BANK;
     h += Math.max(0, r.W + 1 - h) * (1 - smoothstep(outer, outer + 25, r.dist));
     if (r.dist < outer) {
       const bed = r.W - 0.6 - 0.8 * Math.max(0, 1 - r.dist / r.half);
       h = lerp(bed, h, smoothstep(r.half * 0.6, outer, r.dist));
     }
-    return h;
+    // TRAP: a river dwindling into a town centre stops dead once it's under
+    // 2 m wide (river() gives null) - so its channel must fade out to the
+    // land before that, or it ends in a sheer 3-4 m wall across the streets
+    return lerp(land, h, smoothstep(RIVER_MIN, RIVER_MIN + 2, r.half));
   }
 
   // Bridge deck height for a highway crossing a river (or -Infinity).
