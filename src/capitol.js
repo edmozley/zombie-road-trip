@@ -25,8 +25,11 @@
 //    plinth, glass slab ministries, a giant flag)
 //  - buildings are drawn once in their own frame (front at z = 0 facing -z,
 //    centred on x = 0) and placed: turned to face the mall, and scaled
+//  - every district varies its style: its own seat-of-government options,
+//    each ministry's own, its water and trees, and one of its style's
+//    monuments (variantOf)
 import { GeoBuilder, SURF, circlePoly, rgb } from './geo.js';
-import { lerp } from './noise.js';
+import { lerp, mulberry32, hash32 } from './noise.js';
 import * as M from './mansion.js';
 
 const C = {
@@ -123,14 +126,15 @@ function portico(b, T, x0, x1, n, h, col, rnd) {
   const r = circlePoly(0, 0, 1.1, 14).map(([p, q]) => M.at(T, F, F.len / 2 + p, ey + 2.6 + (x1 - x0) * 0.07 + q, 0.12));
   b.ring(r, C.gold);
 }
-function trees(T, u, v0, v1, step) {
+function trees(T, u, v0, v1, step, kind = 'cone') {
   const y = T.y0;
   for (let v = v0; v <= v1; v += step) {
     T.at(u, v, (b) => {
       const [x, z] = T.W(u, v);
       b.line([x, y, z], [x, y + 3, z], C.trunk);
-      b.cone(x, y + 2.5, z, 2.8, 4.5, 7, C.leaf);
-      b.cone(x, y + 5.3, z, 2, 3.6, 7, C.leaf);
+      if (kind === 'cone') { b.cone(x, y + 2.5, z, 2.8, 4.5, 7, C.leaf); b.cone(x, y + 5.3, z, 2, 3.6, 7, C.leaf); }
+      else if (kind === 'round') { M.ball(b, x, y + 5.5, z, 3, C.leaf); b.prism(circlePoly(x, z, 2.6, 8), y + 4, y + 7, C.leaf); }
+      else box(b, x - 2.2, y + 3, z - 2.2, x + 2.2, y + 7.4, z + 2.2, C.leaf);     // clipped into cubes
     }, [T.col(u - 0.4, v - 0.4, u + 0.4, v + 0.4, y + 8)]);
   }
 }
@@ -167,15 +171,42 @@ function fountain(T, u, v, R) {
 // =====================================================================
 // The district
 // =====================================================================
+// Each district makes its own choices, from its capital's seed (a separate
+// stream from the lit windows, so changing one never shifts the other):
+// the shape of the water, the trees, three or four ministries a side, the
+// seat of government's options for its style, each ministry's own options,
+// and which of its style's monuments stands at the far end
+export function variantOf(s) {
+  const r = mulberry32(hash32(Math.round(s.x0), Math.round(s.z0), 9091));
+  const pick = (a) => a[Math.floor(r() * a.length)];
+  const B = BUILD[s.style];
+  const v = {
+    pool: pick(['long', 'twin', 'canal']),
+    trees: pick(['cone', 'round', 'clipped']),
+    perSide: pick([3, 3, 4]),
+    seat: B.vary(r, pick),
+    monument: pick(MONUMENTS[s.style]),
+  };
+  v.ministries = Array.from({ length: v.perSide * 2 }, () => B.varyMinistry(r, pick));
+  return v;
+}
+
 export function govLayout(T, s, rnd) {
-  const style = s.style, flagCols = FLAG[style];
-  // the mall: lawns, the reflecting pool and its coping, avenues of trees,
-  // gold lamps, flags
+  const style = s.style, flagCols = FLAG[style], V = variantOf(s);
+  s.variant = V;
+  // the mall: lawns, the water and its coping, avenues of trees, gold lamps, flags
   T.decal(110, 240, 170, 640, SURF.GRASS);
   T.decal(84, 240, 97, 640, SURF.GRASS); T.decal(183, 240, 196, 640, SURF.GRASS);
-  T.decal(126, 300, 154, 560, SURF.WATER);
-  T.rectLines(125, 299, 155, 561, 0.35, C.trim); T.rectLines(124, 298, 156, 562, 0.35, C.trim);
-  trees(T, 104, 244, 636, 14); trees(T, 176, 244, 636, 14);
+  const pool = (u0, v0, u1, v1) => { T.decal(u0, v0, u1, v1, SURF.WATER); T.rectLines(u0 - 1, v0 - 1, u1 + 1, v1 + 1, 0.35, C.trim); T.rectLines(u0 - 2, v0 - 2, u1 + 2, v1 + 2, 0.35, C.trim); };
+  if (V.pool === 'long') pool(126, 300, 154, 560);
+  else if (V.pool === 'twin') { pool(126, 290, 154, 410); pool(126, 470, 154, 590); fountain(T, 140, 440, 9); }
+  else {
+    pool(135, 260, 145, 410); pool(135, 470, 145, 620);
+    T.disc(140, 440, 26, SURF.WATER, 24);
+    T.at(140, 440, (b) => { for (const r of [27, 28]) b.ring(circlePoly(0, 0, r, 32).map(([p, q]) => T.P(140 + p, T.y0 + 0.35, 440 + q)), C.trim); });
+    fountain(T, 140, 440, 6);
+  }
+  trees(T, 104, 244, 636, 14, V.trees); trees(T, 176, 244, 636, 14, V.trees);
   for (let v = 254; v <= 626; v += 28) { M.lampPost(T, 99.5, v); M.lampPost(T, 180.5, v); }
   for (let v = 268; v <= 612; v += 56) { flagpole(T, 90, v, 16, flagCols); flagpole(T, 190, v, 16, flagCols); }
   // the grounds round the seat of government, flags and fountains before it
@@ -188,51 +219,54 @@ export function govLayout(T, s, rnd) {
   // the buildings
   const B = BUILD[style];
   const seat = localT();
-  if (style === 'neoclassical') { M.grandHouse(seat, 0, rnd); place(T, seat, { u: 140, v: 200 + 140 * 2.3, face: '+v', k: 2.3 }); }
-  else { B.seat(seat, rnd); place(T, seat, { u: 140, v: 200, face: '+v' }); }
-  for (const vc of [305, 435, 565]) {
-    for (const [u, face] of [[80, '+u'], [200, '-u']]) { const m = localT(); B.ministry(m, 110, 62, rnd); place(T, m, { u, v: vc, face }); }
+  if (style === 'neoclassical') {
+    const o = V.seat;
+    M.grandHouse(seat, 0, rnd, o);
+    place(T, seat, { u: 140, v: 200 + 140 * o.k, face: '+v', k: o.k });
+  } else { B.seat(seat, rnd, V.seat); place(T, seat, { u: 140, v: 200, face: '+v' }); }
+  const n = V.perSide, W = n === 3 ? 110 : 80, gap = (370 - n * W) / (n - 1);
+  for (let i = 0; i < n; i++) {
+    const vc = 250 + W / 2 + i * (W + gap);
+    [[80, '+u'], [200, '-u']].forEach(([u, face], k) => { const m = localT(); B.ministry(m, W, 62, rnd, V.ministries[i * 2 + k]); place(T, m, { u, v: vc, face }); });
   }
-  const mon = localT(); B.monument(mon, rnd); place(T, mon, { u: 140, v: 700, face: '-v' });
+  const mon = localT(); MON[V.monument](mon, rnd); place(T, mon, { u: 140, v: 700, face: '-v' });
   T.pickup(140, 30, 'ammo'); T.pickup(120, 236, 'repair'); T.pickup(160, 650, 'ammo');
 }
 
 // =====================================================================
 // The architectures. Each draws in its own frame: front at z = 0 facing -z.
+// vary(r, pick): the seat's options; varyMinistry(r, pick): one ministry's.
 // =====================================================================
 const BUILD = {};
+const between = (r, a, b) => a + r() * (b - a);
 
 // ---------------------------------------------------------------- neoclassical
-// (the seat is mansion.js's house at 2.3 times the size: dome, portico, wings)
+// (the seat is mansion.js's house, scaled up: dome or not, 6-10 columns,
+// wings or not, three or four floors)
 BUILD.neoclassical = {
-  ministry(T, W, D, rnd) {
-    const top = 4 * M.FH, x0 = -W / 2, x1 = W / 2, F = M.faces(x0, 0, x1, D);
+  vary: (r, pick) => ({ k: between(r, 2.0, 2.6), floors: pick([3, 3, 4]), cols: pick([6, 8, 10]), dome: r() < 0.8, wings: r() < 0.85 }),
+  varyMinistry: (r, pick) => ({ floors: pick([3, 4, 4, 5]), portico: pick(['columns', 'columns', 'pilasters']), cols: pick([6, 8]), roof: pick(['hipped', 'hipped', 'flat']) }),
+  ministry(T, W, D, rnd, m) {
+    const fl = m.floors, top = fl * M.FH, x0 = -W / 2, x1 = W / 2, F = M.faces(x0, 0, x1, D);
+    const half = m.cols === 8 ? 16 : 12;
     T.at(0, D / 2, (b) => {
       box(b, x0, -0.5, 0, x1, top, D, C.stone);
-      M.hipped(b, T, x0 + 0.6, 0.6, x1 - 0.6, D - 0.6, top + 0.5, 7, C.slate, 5);
-      for (const dx of [-30, 30]) M.chimney(b, T, dx, D / 2, top + 4, 4);
+      if (m.roof === 'hipped') M.hipped(b, T, x0 + 0.6, 0.6, x1 - 0.6, D - 0.6, top + 0.5, 7, C.slate, Math.round(W / 22));
+      for (const dx of [-W * 0.28, W * 0.28]) M.chimney(b, T, dx, D / 2, top + (m.roof === 'hipped' ? 4 : 0.5), 4);
     }, [T.col(x0, 0, x1, D, top + 1)]);
-    T.at(0, 0, (b) => { M.facade(b, T, F.front, 0, 4, rnd, { skip: (a) => Math.abs(a - W / 2) < 17 }); portico(b, T, -16, 16, 8, top - 2, C.trim, rnd); },
-      [T.col(-17, -12, 17, 0, 1.6, { floor: true, stair: true })]);
-    T.at(0, D, (b) => M.facade(b, T, F.back, 0, 4, rnd));
-    T.at(x0, D / 2, (b) => M.facade(b, T, F.left, 0, 4, rnd));
-    T.at(x1, D / 2, (b) => M.facade(b, T, F.right, 0, 4, rnd));
-  },
-  monument(T) {
-    // a 120 m obelisk on a stepped base, ringed by flags
     T.at(0, 0, (b) => {
-      for (let k = 0; k < 3; k++) box(b, -12 + k * 2, -0.3, -12 + k * 2, 12 - k * 2, (k + 1) * 0.8, 12 - k * 2, C.trim);
-      b.beam([0, 2.4, 0], [0, 112, 0], 8.4, C.trim, 5.2);
-      const w = 2.6, c = [[-w, 112, -w], [w, 112, -w], [w, 112, w], [-w, 112, w]], ap = [0, 121, 0];
-      b.ring(c, C.trim);
-      for (let i = 0; i < 4; i++) { b.line(c[i], ap, C.trim); b.tri(c[i], c[(i + 1) % 4], ap); }
-      for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const p = [dx * 2.65, 108, dz * 2.65]; litRect(b, [p[0] - 0.3 * Math.abs(dz), 107, p[2] - 0.3 * Math.abs(dx)], [p[0] + 0.3 * Math.abs(dz), 107, p[2] + 0.3 * Math.abs(dx)], [p[0] + 0.3 * Math.abs(dz), 109, p[2] + 0.3 * Math.abs(dx)], [p[0] - 0.3 * Math.abs(dz), 109, p[2] - 0.3 * Math.abs(dx)]); }
-      b.line([0, 121, 0], [0, 123, 0], C.red);
-    }, [T.col(-4.2, -4.2, 4.2, 4.2, 121)]);
-    for (let k = 0; k < 24; k++) {
-      const a = k / 24 * Math.PI * 2, x = Math.cos(a) * 30, z = Math.sin(a) * 30;
-      T.at(x, z, (b) => { b.line([x, 0, z], [x, 14, z], C.white); for (let j = 0; j < 4; j++) b.line([x, 13.6 - j * 0.6, z], [x + 3.5, 13.4 - j * 0.6, z + 0.6], [C.red, C.white, rgb(0x3d6bff), C.white][j]); });
-    }
+      if (m.portico === 'columns') {
+        M.facade(b, T, F.front, 0, fl, rnd, { skip: (a) => Math.abs(a - W / 2) < half + 1 });
+        portico(b, T, -half, half, m.cols, Math.min(top - 2, 16), C.trim, rnd);
+      } else {
+        const L = F.front.len;
+        M.facade(b, T, F.front, 0, fl, rnd, { pilasters: [L / 2 - 14, L / 2 - 7, L / 2, L / 2 + 7, L / 2 + 14] });
+        M.pediment(b, T, F.front, L / 2 - 16, L / 2 + 16, top + 0.5, 4.5, 0.7);
+      }
+    }, m.portico === 'columns' ? [T.col(-half - 1, -12, half + 1, 0, 1.6, { floor: true, stair: true })] : null);
+    T.at(0, D, (b) => M.facade(b, T, F.back, 0, fl, rnd));
+    T.at(x0, D / 2, (b) => M.facade(b, T, F.left, 0, fl, rnd));
+    T.at(x1, D / 2, (b) => M.facade(b, T, F.right, 0, fl, rnd));
   },
 };
 
@@ -286,82 +320,72 @@ function gothicTower(b, x, z, w, h, col, rnd) {
     b.cone(cx, h + 8, cz, 1.9, 5, 8, col);
     b.line([cx, h + 13, cz], [cx, h + 14.5, cz], C.gold);
   }
-  for (let a = -w / 2; a < w / 2 - 0.5; a += 1.5) for (const [dz] of [[-w / 2], [w / 2]]) box(b, x + a, h, z + dz - 0.3, x + a + 0.75, h + 1, z + dz + 0.3, col, false);
+  for (let a = -w / 2; a < w / 2 - 0.5; a += 1.5) for (const dz of [-w / 2, w / 2]) box(b, x + a, h, z + dz - 0.3, x + a + 0.75, h + 1, z + dz + 0.3, col, false);
+}
+// the clock tower: shaft to `h`, then the clock stage, belfry and spire
+function clockTower(b, x, z, h, col) {
+  box(b, x - 6, -0.5, z - 6, x + 6, h, z + 6, col);
+  for (let y = 6; y < h - 2; y += 7) for (const [dx, dz] of [[-6.05, 0], [6.05, 0], [0, -6.05], [0, 6.05]]) b.line([x + dx - (dz ? 2 : 0), y, z + dz - (dx ? 2 : 0)], [x + dx + (dz ? 2 : 0), y, z + dz + (dx ? 2 : 0)], col);
+  const c = h + 5.5;
+  box(b, x - 7, h, z - 7, x + 7, h + 11, z + 7, col);
+  for (const [dx, dz] of [[0, -7.05], [0, 7.05], [-7.05, 0], [7.05, 0]]) {
+    const P = (p, q) => [x + dx + (dz ? p : 0), c + q, z + dz + (dx ? p : 0)];
+    const rim = circlePoly(0, 0, 3.6, 20).map(([p, q]) => P(p, q));
+    b.mat = SURF.LIT; for (let i = 0; i < 20; i++) b.tri(P(0, 0), rim[i], rim[(i + 1) % 20]); b.mat = SURF.NONE;
+    b.ring(rim, C.gold); b.ring(circlePoly(0, 0, 3.9, 20).map(([p, q]) => P(p, q)), C.gold);
+    b.line(P(0, 0), P(0, 2.6), C.dark); b.line(P(0, 0), P(1.8, -0.6), C.dark);
+  }
+  const bt = h + 11;
+  box(b, x - 6, bt, z - 6, x + 6, bt + 8, z + 6, col, false);                     // the belfry
+  for (let a = -4; a <= 4; a += 4) for (const s of [-6.05, 6.05]) { b.line([x + a - 1.2, bt + 1, z + s], [x + a - 1.2, bt + 6, z + s], col); b.line([x + a + 1.2, bt + 1, z + s], [x + a + 1.2, bt + 6, z + s], col); b.line([x + a - 1.2, bt + 6, z + s], [x + a, bt + 7.4, z + s], col); b.line([x + a + 1.2, bt + 6, z + s], [x + a, bt + 7.4, z + s], col); }
+  pyramid(b, x, z, 6.2, bt + 8, 17, C.slate);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { b.prism(circlePoly(x + sx * 5.5, z + sz * 5.5, 0.8, 6), bt + 8, bt + 13, col); b.cone(x + sx * 5.5, bt + 13, z + sz * 5.5, 0.9, 3, 6, C.gold); }
+  b.line([x, bt + 25, z], [x, bt + 28, z], C.gold);
 }
 BUILD.gothic = {
-  seat(T, rnd) {
-    const W = 200, D = 34, fh = 6, floors = 3, top = floors * fh, col = C.sand;
+  // which end the clock tower stands at, how long and tall, the great tower, the spire
+  vary: (r, pick) => ({ W: pick([170, 200, 230]), floors: pick([3, 3, 4]), rise: between(r, 9, 14), end: pick([-1, 1]), great: r() < 0.8, greatH: between(r, 80, 110), clockH: between(r, 50, 66), spire: r() < 0.7 }),
+  varyMinistry: (r, pick) => ({ floors: pick([3, 4, 4, 5]), gables: pick([2, 3, 4]), turrets: r() < 0.7 }),
+  seat(T, rnd, o) {
+    const W = o.W, D = 34, fh = 6, floors = o.floors, top = floors * fh, col = C.sand;
     const F = M.faces(-W / 2, 0, W / 2, D);
     T.at(0, D / 2, (b) => {
       box(b, -W / 2, -0.5, 0, W / 2, top, D, col);
-      b.gable(-W / 2, top + 0.8, 0, W / 2, D, 12, C.slate);
-      for (let x = -W / 2 + 4; x < W / 2; x += 3) b.line([x, top + 12.8, D / 2], [x, top + 14, D / 2], C.iron);   // iron cresting
-    }, [T.col(-W / 2, 0, W / 2, D, top + 12)]);
+      b.gable(-W / 2, top + 0.8, 0, W / 2, D, o.rise, C.slate);
+      for (let x = -W / 2 + 4; x < W / 2; x += 3) b.line([x, top + o.rise + 0.8, D / 2], [x, top + o.rise + 2, D / 2], C.iron);   // iron cresting
+    }, [T.col(-W / 2, 0, W / 2, D, top + o.rise)]);
     T.at(0, 0, (b) => gothicFace(b, T, F.front, floors, fh, col, rnd));
     T.at(0, D, (b) => gothicFace(b, T, F.back, floors, fh, col, rnd));
     for (const s of ['left', 'right']) T.at(s === 'left' ? -W / 2 : W / 2, D / 2, (b) => gothicFace(b, T, F[s], floors, fh, col, rnd));
     // the great tower at one end, the clock tower at the other, a lantern spire in the middle
-    T.at(-W / 2 + 12, D / 2, (b) => gothicTower(b, -W / 2 + 12, D / 2, 24, 98, col, rnd), [T.col(-W / 2, D / 2 - 12, -W / 2 + 24, D / 2 + 12, 112)]);
-    T.at(W / 2 + 10, 14, (b) => {
-      const x = W / 2 + 10, z = 14;
-      box(b, x - 6, -0.5, z - 6, x + 6, 60, z + 6, col);
-      for (let y = 6; y < 58; y += 7) for (const [dx, dz] of [[-6.05, 0], [6.05, 0], [0, -6.05], [0, 6.05]]) b.line([x + dx - (dz ? 2 : 0), y, z + dz - (dx ? 2 : 0)], [x + dx + (dz ? 2 : 0), y, z + dz + (dx ? 2 : 0)], col);
-      box(b, x - 7, 60, z - 7, x + 7, 71, z + 7, col);
-      // four clock faces, lit, with gold rims and hands
-      for (const [dx, dz] of [[0, -7.05], [0, 7.05], [-7.05, 0], [7.05, 0]]) {
-        const P = (p, q) => [x + dx + (dz ? p : 0), 65.5 + q, z + dz + (dx ? p : 0)];
-        const rim = circlePoly(0, 0, 3.6, 20).map(([p, q]) => P(p, q));
-        b.mat = SURF.LIT; for (let i = 0; i < 20; i++) b.tri(P(0, 0), rim[i], rim[(i + 1) % 20]); b.mat = SURF.NONE;
-        b.ring(rim, C.gold); b.ring(circlePoly(0, 0, 3.9, 20).map(([p, q]) => P(p, q)), C.gold);
-        b.line(P(0, 0), P(0, 2.6), C.dark); b.line(P(0, 0), P(1.8, -0.6), C.dark);
-      }
-      box(b, x - 6, 71, z - 6, x + 6, 79, z + 6, col, false);                     // the belfry
-      for (let a = -4; a <= 4; a += 4) for (const s of [-6.05, 6.05]) { b.line([x + a - 1.2, 72, z + s], [x + a - 1.2, 77, z + s], col); b.line([x + a + 1.2, 72, z + s], [x + a + 1.2, 77, z + s], col); b.line([x + a - 1.2, 77, z + s], [x + a, 78.4, z + s], col); b.line([x + a + 1.2, 77, z + s], [x + a, 78.4, z + s], col); }
-      pyramid(b, x, z, 6.2, 79, 17, C.slate);
-      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { b.prism(circlePoly(x + sx * 5.5, z + sz * 5.5, 0.8, 6), 79, 84, col); b.cone(x + sx * 5.5, 84, z + sz * 5.5, 0.9, 3, 6, C.gold); }
-      b.line([x, 96, z], [x, 99, z], C.gold);
-    }, [T.col(W / 2 + 4, 8, W / 2 + 16, 20, 79)]);
-    T.at(0, D / 2, (b) => {
+    if (o.great) {
+      const gx = -o.end * (W / 2 - 12);
+      T.at(gx, D / 2, (b) => gothicTower(b, gx, D / 2, 24, o.greatH, col, rnd), [T.col(gx - 12, D / 2 - 12, gx + 12, D / 2 + 12, o.greatH + 14)]);
+    }
+    const cx = o.end * (W / 2 + 10);
+    T.at(cx, 14, (b) => clockTower(b, cx, 14, o.clockH, col), [T.col(cx - 7, 7, cx + 7, 21, o.clockH + 19)]);
+    if (o.spire) T.at(0, D / 2, (b) => {
       b.prism(circlePoly(0, D / 2, 4.5, 8), top + 8, top + 26, col, true, 2);
       b.cone(0, top + 26, D / 2, 4.8, 20, 8, col);
       b.line([0, top + 46, D / 2], [0, top + 49, D / 2], C.gold);
     });
   },
-  ministry(T, W, D, rnd) {
-    const fh = 5, floors = 4, top = floors * fh, col = C.sand, F = M.faces(-W / 2, 0, W / 2, D);
+  ministry(T, W, D, rnd, m) {
+    const fh = 5, floors = m.floors, top = floors * fh, col = C.sand, F = M.faces(-W / 2, 0, W / 2, D);
     T.at(0, D / 2, (b) => {
       box(b, -W / 2, -0.5, 0, W / 2, top, D, col);
       b.gable(-W / 2, top + 0.8, 0, W / 2, D, 9, C.slate);
-      // three gables on the front, turrets on the front corners
-      for (const x of [-W / 3, 0, W / 3]) { const l = [x - 7, top + 0.8, 0], r = [x + 7, top + 0.8, 0], t = [x, top + 9, 0]; b.ring([l, r, t], col); b.tri(l, r, t); b.line(t, [x, top + 9, D / 2], C.slate); }
-      for (const x of [-W / 2, W / 2]) { b.prism(circlePoly(x, 0, 3, 8), -0.5, top + 5, col); b.cone(x, top + 5, 0, 3.3, 8, 8, C.slate); b.line([x, top + 13, 0], [x, top + 14.5, 0], C.gold); }
+      // gables on the front, turrets on the front corners
+      for (let k = 0; k < m.gables; k++) {
+        const x = lerp(-W / 2, W / 2, (k + 0.5) / m.gables), gw = Math.min(7, W / m.gables / 2 - 1);
+        const l = [x - gw, top + 0.8, 0], r = [x + gw, top + 0.8, 0], t = [x, top + 9, 0];
+        b.ring([l, r, t], col); b.tri(l, r, t); b.line(t, [x, top + 9, D / 2], C.slate);
+      }
+      if (m.turrets) for (const x of [-W / 2, W / 2]) { b.prism(circlePoly(x, 0, 3, 8), -0.5, top + 5, col); b.cone(x, top + 5, 0, 3.3, 8, 8, C.slate); b.line([x, top + 13, 0], [x, top + 14.5, 0], C.gold); }
     }, [T.col(-W / 2 - 3, -3, W / 2 + 3, D, top + 9)]);
     T.at(0, 0, (b) => gothicFace(b, T, F.front, floors, fh, col, rnd, false));
     T.at(0, D, (b) => gothicFace(b, T, F.back, floors, fh, col, rnd, false));
     for (const s of ['left', 'right']) T.at(s === 'left' ? -W / 2 : W / 2, D / 2, (b) => gothicFace(b, T, F[s], floors, fh, col, rnd, false));
-  },
-  monument(T) {
-    // a column with a statue on top, on a plinth guarded by four lions
-    T.at(0, 0, (b) => {
-      for (let k = 0; k < 3; k++) box(b, -14 + k * 2, -0.3, -14 + k * 2, 14 - k * 2, (k + 1) * 0.9, 14 - k * 2, C.trim);
-      box(b, -4, 2.7, -4, 4, 11, 4, C.trim);
-      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        const x = sx * 8.5, z = sz * 8.5;
-        box(b, x - 1.5, 2.7, z - 3, x + 1.5, 4.2, z + 3, C.iron);                   // the plinth
-        box(b, x - 1, 4.2, z - 2.6, x + 1, 5.8, z + 1.6, C.iron);                   // the lion's body
-        box(b, x - 1.1, 5.2, z - 3.4, x + 1.1, 7.2, z - 1.8, C.iron);               // its head and mane
-      }
-      b.prism(circlePoly(0, 0, 2.6, 12), 11, 12, C.trim);
-      b.prism(circlePoly(0, 0, 2.0, 16), 12, 50, C.trim, true, 2);
-      box(b, -2.6, 50, -2.6, 2.6, 52, 2.6, C.trim);
-      b.prism(circlePoly(0, 0, 1.2, 8), 52, 54, C.trim);
-      // the figure: robed, one arm resting on a sword, a hat
-      b.prism(circlePoly(0, 0, 0.9, 8), 54, 57, C.trim);
-      b.prism(circlePoly(0, 0, 0.6, 8), 57, 58.6, C.trim);
-      M.ball(b, 0, 59.2, 0, 0.5, C.trim);
-      box(b, -0.9, 59.6, -0.3, 0.9, 60, 0.3, C.trim);
-      b.line([0.6, 58, 0], [0.9, 55, 0], C.trim); b.line([-0.6, 58, 0], [-1, 56, -0.4], C.trim);
-    }, [T.col(-4, -4, 4, 4, 60)]);
   },
 };
 
@@ -374,57 +398,49 @@ function brutalFace(b, T, F, y0, floors, fh, rnd, fin = 3) {
   for (let f = 0; f < floors; f++) for (let a = 0; a + fin <= F.len + 0.01; a += fin) if (rnd() < 0.3) M.glass(b, T, F, a + 0.3, a + fin - 0.3, y0 + f * fh + 0.5, y0 + (f + 1) * fh - 0.5);
 }
 BUILD.brutalist = {
-  seat(T, rnd) {
-    // an inverted ziggurat on great pilotis, a drum for the chamber on top,
-    // two service towers, a vast cantilevered canopy over the entrance
+  // how many tiers and how far each steps out, what crowns it, service towers
+  vary: (r, pick) => ({ tiers: pick([3, 4, 5]), step: between(r, 6, 11), crown: pick(['drum', 'drum', 'pyramid', 'none']), cores: pick([0, 2, 2]) }),
+  varyMinistry: (r, pick) => ({ floors: pick([4, 5, 6, 7, 8]), lift: between(r, 5, 10), fin: pick([2.5, 3, 4]), cores: r() < 0.75 }),
+  seat(T, rnd, o) {
+    // an inverted ziggurat on great pilotis, crowned by a drum for the
+    // chamber (or a stepped pyramid), service towers, a cantilevered canopy
     T.at(0, 25, (b) => { for (const x of [-30, -10, 10, 30]) for (const z of [12, 38]) box(b, x - 2.2, -0.5, z - 2.2, x + 2.2, 9, z + 2.2, C.concrete); },
       [-30, -10, 10, 30].flatMap((x) => [12, 38].map((z) => T.col(x - 2.2, z - 2.2, x + 2.2, z + 2.2, 9))));
-    for (let k = 0; k < 4; k++) {
-      const hw = 36 + k * 9, z0 = 4 - k * 3, z1 = 46 + k * 3, y0 = 9 + k * 7, F = M.faces(-hw, z0, hw, z1);
+    for (let k = 0; k < o.tiers; k++) {
+      const hw = 36 + k * o.step, z0 = 4 - k * 3, z1 = 46 + k * 3, y0 = 9 + k * 7, F = M.faces(-hw, z0, hw, z1);
       T.at(0, z0, (b) => {
         box(b, -hw, y0, z0, hw, y0 + 7, z1, C.concrete);
-        brutalFace(b, T, F.front, y0, 2, 3.5, rnd);
-        brutalFace(b, T, F.back, y0, 2, 3.5, rnd);
-        brutalFace(b, T, F.left, y0, 2, 3.5, rnd); brutalFace(b, T, F.right, y0, 2, 3.5, rnd);
+        for (const f of Object.values(F)) brutalFace(b, T, f, y0, 2, 3.5, rnd);
       }, [T.col(-hw, z0, hw, z1, y0 + 7, { bottom: y0 })]);
     }
+    const tt = 9 + o.tiers * 7, outer = 36 + (o.tiers - 1) * o.step;
     T.at(0, 25, (b) => {
-      b.prism(circlePoly(0, 25, 22, 24), 37, 49, C.concrete, true, 1);
-      for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; b.line([Math.cos(a) * 22.6, 37, 25 + Math.sin(a) * 22.6], [Math.cos(a) * 22.6, 49, 25 + Math.sin(a) * 22.6], C.conDark); }
-      b.prism(circlePoly(0, 25, 23.5, 24), 49, 50.5, C.concrete);
-      box(b, -20, 8, -16, 20, 9.6, 4, C.concrete);                                  // the canopy
-      for (const x of [-62, 62]) {
-        box(b, x - 5, -0.5, 18, x + 5, 64, 30, C.concrete);
-        for (let y = 4; y < 62; y += 3) b.line([x - 0.5, y, 17.9], [x - 0.5, y + 2, 17.9], C.lamp);
+      if (o.crown === 'drum') {
+        b.prism(circlePoly(0, 25, 22, 24), tt, tt + 12, C.concrete, true, 1);
+        for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; b.line([Math.cos(a) * 22.6, tt, 25 + Math.sin(a) * 22.6], [Math.cos(a) * 22.6, tt + 12, 25 + Math.sin(a) * 22.6], C.conDark); }
+        b.prism(circlePoly(0, 25, 23.5, 24), tt + 12, tt + 13.5, C.concrete);
+      } else if (o.crown === 'pyramid') {
+        for (let k = 0; k < 4; k++) box(b, -24 + k * 5, tt + k * 4, 25 - 18 + k * 4, 24 - k * 5, tt + (k + 1) * 4, 25 + 18 - k * 4, C.concrete);
       }
-    }, [T.col(-22, 3, 22, 47, 50.5), T.col(-67, 18, -57, 30, 64), T.col(57, 18, 67, 30, 64)]);
+      box(b, -20, 8, -16, 20, 9.6, 4, C.concrete);                                  // the canopy
+      if (o.cores) for (const x of [-outer - 14, outer + 14]) {
+        box(b, x - 5, -0.5, 18, x + 5, tt + 22, 30, C.concrete);
+        for (let y = 4; y < tt + 20; y += 3) b.line([x - 0.5, y, 17.9], [x - 0.5, y + 2, 17.9], C.lamp);
+      }
+    }, [T.col(-22, 3, 22, 47, tt + (o.crown === 'none' ? 0 : 13.5)), ...(o.cores ? [-1, 1].map((s) => T.col(s * (outer + 14) - 5, 18, s * (outer + 14) + 5, 30, tt + 22)) : [])]);
   },
-  ministry(T, W, D, rnd) {
+  ministry(T, W, D, rnd, m) {
     // a long slab raised on pilotis, a deep grid, stair cores at the ends
-    const lift = 8, floors = 6, fh = 3.6, top = lift + floors * fh, z0 = 12, z1 = D - 6, F = M.faces(-W / 2, z0, W / 2, z1);
+    const lift = m.lift, floors = m.floors, fh = 3.6, top = lift + floors * fh, z0 = 12, z1 = D - 6, F = M.faces(-W / 2, z0, W / 2, z1);
+    const cols = [T.col(-W / 2, z0, W / 2, z1, top, { bottom: lift })];
+    if (m.cores) for (const s of [-1, 1]) cols.push(T.col(s < 0 ? -W / 2 - 8 : W / 2, (z0 + z1) / 2 - 4, s < 0 ? -W / 2 : W / 2 + 8, (z0 + z1) / 2 + 4, top + 6));
     T.at(0, (z0 + z1) / 2, (b) => {
       for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 10) for (const z of [z0 + 4, z1 - 4]) box(b, x - 1, -0.5, z - 1, x + 1, lift, z + 1, C.concrete);
       box(b, -W / 2, lift, z0, W / 2, top, z1, C.concrete);
-      for (const x of [-W / 2 - 4, W / 2 + 4]) box(b, x - 4, -0.5, (z0 + z1) / 2 - 4, x + 4, top + 6, (z0 + z1) / 2 + 4, C.conDark);
-    }, [T.col(-W / 2 - 8, (z0 + z1) / 2 - 4, -W / 2, (z0 + z1) / 2 + 4, top + 6), T.col(W / 2, (z0 + z1) / 2 - 4, W / 2 + 8, (z0 + z1) / 2 + 4, top + 6), T.col(-W / 2, z0, W / 2, z1, top, { bottom: lift })]);
-    T.at(0, z0, (b) => brutalFace(b, T, F.front, lift, floors, fh, rnd));
-    T.at(0, z1, (b) => brutalFace(b, T, F.back, lift, floors, fh, rnd));
-  },
-  monument(T) {
-    // a three-sided concrete needle 95 m tall, an eternal flame at its foot
-    T.at(0, 0, (b) => {
-      for (let k = 0; k < 3; k++) box(b, -16 + k * 3, -0.3, -16 + k * 3, 16 - k * 3, (k + 1) * 1.2, 16 - k * 3, C.concrete);
-      const tri = (r, y) => [0, 1, 2].map((i) => { const a = i / 3 * Math.PI * 2 + Math.PI / 2; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
-      let prev = tri(7, 3.6);
-      for (let k = 1; k <= 10; k++) {
-        const t = k / 10, ring = tri(lerp(7, 1.2, t), lerp(3.6, 95, t));
-        for (let i = 0; i < 3; i++) { b.line(prev[i], ring[i], C.concrete); b.quad(prev[i], prev[(i + 1) % 3], ring[(i + 1) % 3], ring[i]); }
-        b.ring(ring, C.conDark);
-        prev = ring;
-      }
-      b.mat = SURF.LIT; box(b, -1.2, 3.6, -9, 1.2, 4.3, -7, C.red); b.mat = SURF.NONE;
-      for (let k = 0; k < 6; k++) b.line([Math.cos(k) * 0.6, 4.3, -8 + Math.sin(k) * 0.6], [Math.cos(k) * 0.2, 6 + (k % 3), -8 + Math.sin(k) * 0.2], rgb(0xff8a00));
-    }, [T.col(-7, -7, 7, 7, 95)]);
+      if (m.cores) for (const x of [-W / 2 - 4, W / 2 + 4]) box(b, x - 4, -0.5, (z0 + z1) / 2 - 4, x + 4, top + 6, (z0 + z1) / 2 + 4, C.conDark);
+    }, cols);
+    T.at(0, z0, (b) => brutalFace(b, T, F.front, lift, floors, fh, rnd, m.fin));
+    T.at(0, z1, (b) => brutalFace(b, T, F.back, lift, floors, fh, rnd, m.fin));
   },
 };
 
@@ -446,15 +462,17 @@ function mansard(b, x0, z0, x1, z1, y, h, col, dormer = 4.5) {
   }
 }
 BUILD.beaux = {
-  seat(T, rnd) {
-    // a palace: long wings under mansards, end pavilions with square domes,
-    // and a central pavilion carrying a great glass dome ribbed in gold
-    const W = 180, D = 40, top = 3 * M.FH, F = M.faces(-W / 2, 0, W / 2, D);
+  // how long, what crowns the centre (a glass dome, a tall square cupola,
+  // or a towering mansard), pavilions at the ends or not
+  vary: (r, pick) => ({ W: pick([150, 180, 210]), crown: pick(['glass', 'glass', 'cupola', 'mansard']), pavilions: r() < 0.8 }),
+  varyMinistry: (r, pick) => ({ floors: pick([5, 6, 6, 7]), balconies: pick([[2, 5], [2, 5], [2], [2, 4]]), dormer: pick([3.8, 4.5, 5.5]) }),
+  seat(T, rnd, o) {
+    const W = o.W, D = 40, top = 3 * M.FH, F = M.faces(-W / 2, 0, W / 2, D);
     T.at(0, D / 2, (b) => { box(b, -W / 2, -0.5, 0, W / 2, top, D, C.stone); mansard(b, -W / 2, 0, W / 2, D, top + 0.5, 7, C.slate); }, [T.col(-W / 2, 0, W / 2, D, top + 7)]);
-    T.at(0, 0, (b) => M.facade(b, T, F.front, 0, 3, rnd, { skip: (a) => Math.abs(a - W / 2) < 22, pilasters: Array.from({ length: 18 }, (_, i) => 5 + i * 10) }));
+    T.at(0, 0, (b) => M.facade(b, T, F.front, 0, 3, rnd, { skip: (a) => Math.abs(a - W / 2) < 22, pilasters: Array.from({ length: Math.floor(W / 10) }, (_, i) => 5 + i * 10) }));
     T.at(0, D, (b) => M.facade(b, T, F.back, 0, 3, rnd, { french: true }));
     for (const s of ['left', 'right']) T.at(s === 'left' ? -W / 2 : W / 2, D / 2, (b) => M.facade(b, T, F[s], 0, 3, rnd));
-    for (const sx of [-1, 1]) {
+    if (o.pavilions) for (const sx of [-1, 1]) {
       const x = sx * (W / 2 - 10);
       T.at(x, D / 2, (b) => { box(b, x - 11, -0.5, -3, x + 11, top + 4.5, D + 3, C.stone); mansard(b, x - 11, -3, x + 11, D + 3, top + 5, 11, C.slate, 5); }, [T.col(x - 11, -3, x + 11, D + 3, top + 16)]);
     }
@@ -462,15 +480,25 @@ BUILD.beaux = {
       box(b, -22, -0.5, -8, 22, top + 9, D + 4, C.stone);
       const Fc = M.faces(-22, -8, 22, D + 4);
       M.facade(b, T, Fc.front, 0, 4, rnd, { balustrade: false, pilasters: [2, 11, 18, 26, 33, 42], skip: (a, f) => f === 0 && Math.abs(a - 22) < 7 });
-      // the glass dome: gold ribs, rings, a lantern
-      const y = top + 9.5, R = 21, n = 24, rings = [];
-      for (let k = 0; k <= 7; k++) { const t = k / 7 * Math.PI / 2; rings.push(circlePoly(0, D / 2, Math.max(1.6, R * Math.cos(t)), n).map(([x, z]) => [x, y + R * 0.85 * Math.sin(t), z])); }
-      for (let k = 0; k < rings.length; k++) {
-        b.ring(rings[k], C.glass);
-        if (k) for (let i = 0; i < n; i++) { b.line(rings[k - 1][i], rings[k][i], i % 2 ? C.glass : C.gold); if (k < 3 && i % 3 === 0) { b.mat = SURF.LIT; b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % n], rings[k][(i + 1) % n], rings[k][i]); b.mat = SURF.NONE; } else b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % n], rings[k][(i + 1) % n], rings[k][i]); }
-      }
-      b.prism(circlePoly(0, D / 2, 1.7, 8), y + R * 0.85, y + R * 0.85 + 4, C.gold, true, 2);
-      b.cone(0, y + R * 0.85 + 4, D / 2, 2, 2.5, 8, C.gold);
+      const y = top + 9.5;
+      if (o.crown === 'glass') {
+        // the glass dome: gold ribs, rings, a lantern
+        const R = 21, n = 24, rings = [];
+        for (let k = 0; k <= 7; k++) { const t = k / 7 * Math.PI / 2; rings.push(circlePoly(0, D / 2, Math.max(1.6, R * Math.cos(t)), n).map(([x, z]) => [x, y + R * 0.85 * Math.sin(t), z])); }
+        for (let k = 0; k < rings.length; k++) {
+          b.ring(rings[k], C.glass);
+          if (k) for (let i = 0; i < n; i++) { b.line(rings[k - 1][i], rings[k][i], i % 2 ? C.glass : C.gold); if (k < 3 && i % 3 === 0) { b.mat = SURF.LIT; b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % n], rings[k][(i + 1) % n], rings[k][i]); b.mat = SURF.NONE; } else b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % n], rings[k][(i + 1) % n], rings[k][i]); }
+        }
+        b.prism(circlePoly(0, D / 2, 1.7, 8), y + R * 0.85, y + R * 0.85 + 4, C.gold, true, 2);
+        b.cone(0, y + R * 0.85 + 4, D / 2, 2, 2.5, 8, C.gold);
+      } else if (o.crown === 'cupola') {
+        // a square dome on a drum, a lantern, a gold finial
+        box(b, -14, y, D / 2 - 14, 14, y + 8, D / 2 + 14, C.stone);
+        mansard(b, -15, D / 2 - 15, 15, D / 2 + 15, y + 8, 16, C.slate, 6);
+        box(b, -3, y + 24, D / 2 - 3, 3, y + 29, D / 2 + 3, C.stone);
+        pyramid(b, 0, D / 2, 3.4, y + 29, 5, C.gold);
+        b.line([0, y + 34, D / 2], [0, y + 37, D / 2], C.gold);
+      } else mansard(b, -22, -8, 22, D + 4, y, 16, C.slate, 4);
       // the grand entrance: three tall arched doors
       for (const x of [-7, 0, 7]) {
         let prev = [x - 2.2, 5.5, -8.05];
@@ -480,13 +508,13 @@ BUILD.beaux = {
       }
     }, [T.col(-22, -8, 22, D + 4, top + 9.5)]);
   },
-  ministry(T, W, D, rnd) {
-    // a Haussmann block: six floors of dressed stone, iron balconies on the
-    // second and fifth, a mansard with dormers and rows of chimney pots
-    const fh = 3.6, floors = 6, top = floors * fh, F = M.faces(-W / 2, 0, W / 2, D);
+  ministry(T, W, D, rnd, m) {
+    // a Haussmann block: dressed stone, iron balconies, a mansard with
+    // dormers and rows of chimney pots
+    const fh = 3.6, floors = m.floors, top = floors * fh, F = M.faces(-W / 2, 0, W / 2, D);
     T.at(0, D / 2, (b) => {
       box(b, -W / 2, -0.5, 0, W / 2, top, D, C.ivory);
-      mansard(b, -W / 2, 0, W / 2, D, top + 0.4, 6, C.slate);
+      mansard(b, -W / 2, 0, W / 2, D, top + 0.4, 6, C.slate, m.dormer);
       for (let x = -W / 2 + 10; x < W / 2 - 5; x += 18) { box(b, x - 1.6, top + 3, D / 2 - 0.8, x + 1.6, top + 8.5, D / 2 + 0.8, C.ivory); for (let k = 0; k < 4; k++) b.prism(circlePoly(x - 1.2 + k * 0.8, D / 2, 0.18, 6), top + 8.5, top + 9.3, rgb(0xb07050)); }
     }, [T.col(-W / 2, 0, W / 2, D, top + 6)]);
     for (const [side, a] of [['front', 0], ['back', D]]) {
@@ -494,7 +522,8 @@ BUILD.beaux = {
         const f = F[side];
         for (let k = 1; k * 0.6 < fh - 0.4; k++) b.line(M.at(T, f, 0, k * 0.6, 0.04), M.at(T, f, f.len, k * 0.6, 0.04), C.dark);
         grid(b, T, f, fh, floors - 1, fh, 3.2, C.ivory, 0.5, 0.42, 0.68, rnd);
-        for (const fl of [2, 5]) {
+        for (const fl of m.balconies) {
+          if (fl >= floors) continue;
           const y = fl * fh + 0.1;
           M.slab(b, T, f, 0, f.len, y - 0.2, y, 0, 0.7, C.ivory);
           b.line(M.at(T, f, 0, y + 1, 0.7), M.at(T, f, f.len, y + 1, 0.7), C.iron);
@@ -503,34 +532,6 @@ BUILD.beaux = {
         M.slab(b, T, f, -0.4, f.len + 0.4, top - 0.2, top + 0.4, 0, 0.6, C.ivory);
       });
     }
-  },
-  monument(T) {
-    // a triumphal arch, 45 m wide and 50 tall - the road runs through it.
-    // Piers, the barrel vault through the middle, an attic, carved panels.
-    T.at(0, 0, (b) => {
-      const w = 22.5, d = 11, sp = 7.3, spring = 21.7, at = 36, top = 50;
-      for (const s of [-1, 1]) {
-        box(b, s * sp, -0.3, -d, s * w, at, d, C.trim);
-        // the panels and the small arches through the piers' sides
-        for (const zz of [-d - 0.05, d + 0.05]) { b.ring([[s * (sp + 2), 12, zz], [s * (w - 2), 12, zz], [s * (w - 2), 28, zz], [s * (sp + 2), 28, zz]], C.dark); b.line([s * (sp + 2), 20, zz], [s * (w - 2), 20, zz], C.dark); }
-        let prev = [s * w + s * 0.05, 9, -4];
-        for (let i = 1; i <= 8; i++) { const a = Math.PI * (1 - i / 8), p = [s * w + s * 0.05, 9 + Math.sin(a) * 4, Math.cos(a) * 4]; b.line(prev, p, C.dark); prev = p; }
-      }
-      // the vault: semicircle on both faces, its soffit, the spandrels above
-      const arc = (z) => Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return [Math.cos(a) * sp, spring + Math.sin(a) * sp, z]; });
-      const A = arc(-d), B = arc(d);
-      for (let i = 0; i < 12; i++) {
-        b.line(A[i], A[i + 1], C.trim); b.line(B[i], B[i + 1], C.trim);
-        b.quad(A[i], A[i + 1], B[i + 1], B[i]);
-        for (const [R, zz] of [[A, -d], [B, d]]) b.quad(R[i], R[i + 1], [R[i + 1][0], at, zz], [R[i][0], at, zz]);
-      }
-      for (let i = 0; i <= 12; i += 3) b.line(A[i], B[i], C.trim);
-      box(b, -sp, at, -d, sp, at + 0.01, d, C.trim);
-      box(b, -w - 0.6, at, -d - 0.6, w + 0.6, at + 2, d + 0.6, C.trim);                // the cornice
-      box(b, -w, at + 2, -d, w, top - 1, d, C.trim);                                    // the attic
-      box(b, -w - 0.4, top - 1, -d - 0.4, w + 0.4, top, d + 0.4, C.trim);
-      for (let x = -w + 1.5; x < w - 1; x += 3) for (const zz of [-d - 0.05, d + 0.05]) b.ring([[x, at + 4, zz], [x + 2, at + 4, zz], [x + 2, top - 3, zz], [x, top - 3, zz]], C.dark);
-    }, [T.col(-22.5, -11, -7.3, 11, 50), T.col(7.3, -11, 22.5, 11, 50)]);
   },
 };
 
@@ -542,44 +543,302 @@ function decoFace(b, T, F, y0, y1, step, rnd, gold = true) {
   if (gold) { b.line(M.at(T, F, 0, y1 - 0.6, 0.75), M.at(T, F, F.len, y1 - 0.6, 0.75), C.gold); b.line(M.at(T, F, 0, y1 - 1.2, 0.75), M.at(T, F, F.len, y1 - 1.2, 0.75), C.gold); }
 }
 BUILD.deco = {
-  seat(T, rnd) {
-    // a broad two-storey base and a tower rising in setbacks to a gold dome
-    const W = 150, D = 60, base = 16;
+  // how wide the base, how tall the tower and in how many setbacks, what caps it
+  vary: (r, pick) => ({ W: pick([130, 150, 170]), height: between(r, 80, 125), stages: pick([2, 3, 3, 4]), cap: pick(['dome', 'dome', 'spire', 'crown']) }),
+  varyMinistry: (r, pick) => ({ floors: pick([5, 6, 7, 8]), crown: pick([0, 1, 2, 2]), pier: pick([2.5, 3, 3.5, 4]) }),
+  seat(T, rnd, o) {
+    const W = o.W, D = 60, base = 16;
     const F = M.faces(-W / 2, 0, W / 2, D);
     T.at(0, D / 2, (b) => box(b, -W / 2, -0.5, 0, W / 2, base, D, C.ivory), [T.col(-W / 2, 0, W / 2, D, base)]);
     for (const s of ['front', 'back', 'left', 'right']) {
       const [u, v] = { front: [0, 0], back: [0, D], left: [-W / 2, D / 2], right: [W / 2, D / 2] }[s];
       T.at(u, v, (b) => decoFace(b, T, F[s], 0, base, 4, rnd));
     }
-    const stages = [[28, base, 64], [22, 64, 82], [16, 82, 94]];
+    // the tower in setbacks: the first stage takes over half the height,
+    // each step in takes a share of the rest
+    const stages = [], H = o.height;
+    let y0 = base, w = 30;
+    for (let k = 0; k < o.stages; k++) {
+      const y1 = k === 0 ? base + (H - base) * 0.55 : y0 + (H - base) * 0.45 / (o.stages - 1);
+      stages.push([w, y0, k === o.stages - 1 ? H : y1]);
+      y0 = y1; w -= 6;
+    }
+    const capTop = o.cap === 'dome' ? H + 12 : o.cap === 'spire' ? H + 30 : H + 8;
     T.at(0, D / 2, (b) => {
-      for (const [w, y0, y1] of stages) {
-        box(b, -w / 2, y0, D / 2 - w / 2, w / 2, y1, D / 2 + w / 2, C.ivory);
-        const Fs = M.faces(-w / 2, D / 2 - w / 2, w / 2, D / 2 + w / 2);
-        for (const f of Object.values(Fs)) decoFace(b, T, f, y0, y1, 3.5, rnd);
+      for (const [w2, ya, yb] of stages) {
+        box(b, -w2 / 2, ya, D / 2 - w2 / 2, w2 / 2, yb, D / 2 + w2 / 2, C.ivory);
+        const Fs = M.faces(-w2 / 2, D / 2 - w2 / 2, w2 / 2, D / 2 + w2 / 2);
+        for (const f of Object.values(Fs)) decoFace(b, T, f, ya, yb, 3.5, rnd);
       }
-      // the gold dome and the figure on it
-      const R = 7, rings = [];
-      for (let k = 0; k <= 6; k++) { const t = k / 6 * Math.PI / 2; rings.push(circlePoly(0, D / 2, Math.max(0.6, R * Math.cos(t)), 16).map(([x, z]) => [x, 94 + R * Math.sin(t), z])); }
-      for (let k = 0; k < rings.length; k++) { b.ring(rings[k], C.gold); if (k) for (let i = 0; i < 16; i++) { b.line(rings[k - 1][i], rings[k][i], C.gold); b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % 16], rings[k][(i + 1) % 16], rings[k][i]); } }
-      b.prism(circlePoly(0, D / 2, 0.8, 6), 101, 104, C.gold);
-      b.line([0, 104, D / 2], [0, 106, D / 2], C.gold); b.line([0, 105, D / 2], [1.2, 106.5, D / 2], C.gold);
+      const tw = stages[stages.length - 1][0];
+      if (o.cap === 'dome') {
+        const R = tw * 0.42, rings = [];
+        for (let k = 0; k <= 6; k++) { const t = k / 6 * Math.PI / 2; rings.push(circlePoly(0, D / 2, Math.max(0.6, R * Math.cos(t)), 16).map(([x, z]) => [x, H + R * Math.sin(t), z])); }
+        for (let k = 0; k < rings.length; k++) { b.ring(rings[k], C.gold); if (k) for (let i = 0; i < 16; i++) { b.line(rings[k - 1][i], rings[k][i], C.gold); b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % 16], rings[k][(i + 1) % 16], rings[k][i]); } }
+        b.prism(circlePoly(0, D / 2, 0.8, 6), H + R, H + R + 3, C.gold);
+        b.line([0, H + R + 3, D / 2], [0, H + R + 5, D / 2], C.gold); b.line([0, H + R + 4, D / 2], [1.2, H + R + 5.5, D / 2], C.gold);
+      } else if (o.cap === 'spire') {
+        pyramid(b, 0, D / 2, tw / 2 - 1, H, 30, C.gold);
+      } else {
+        // a stepped crown of gold-edged blocks
+        for (let k = 0; k < 3; k++) { const s = tw / 2 - 2 - k * 2.5; box(b, -s, H + k * 2.7, D / 2 - s, s, H + (k + 1) * 2.7, D / 2 + s, C.ivory); b.ring([[-s, H + (k + 1) * 2.7, D / 2 - s], [s, H + (k + 1) * 2.7, D / 2 - s], [s, H + (k + 1) * 2.7, D / 2 + s], [-s, H + (k + 1) * 2.7, D / 2 + s]], C.gold); }
+      }
       // a gold-framed entrance in the base
       for (const x of [-6, 0, 6]) { b.ring([[x - 2, 0.1, -0.1], [x + 2, 0.1, -0.1], [x + 2, 8, -0.1], [x - 2, 8, -0.1]], C.gold); litRect(b, [x - 1.9, 0.2, -0.12], [x + 1.9, 0.2, -0.12], [x + 1.9, 7.9, -0.12], [x - 1.9, 7.9, -0.12]); }
-    }, [T.col(-14, D / 2 - 14, 14, D / 2 + 14, 104)]);
+    }, [T.col(-15, D / 2 - 15, 15, D / 2 + 15, capTop)]);
   },
-  ministry(T, W, D, rnd) {
-    const floors = 6, fh = 3.8, top = floors * fh, F = M.faces(-W / 2, 0, W / 2, D);
+  ministry(T, W, D, rnd, m) {
+    const floors = m.floors, fh = 3.8, top = floors * fh, F = M.faces(-W / 2, 0, W / 2, D);
     T.at(0, D / 2, (b) => {
       box(b, -W / 2, -0.5, 0, W / 2, top, D, C.ivory);
-      box(b, -W / 4, top, D / 4, W / 4, top + 6, D * 3 / 4, C.ivory);
-      box(b, -W / 8, top + 6, D * 3 / 8, W / 8, top + 10, D * 5 / 8, C.ivory);
-      b.line([-W / 8, top + 10.1, D / 2], [W / 8, top + 10.1, D / 2], C.gold);
-    }, [T.col(-W / 2, 0, W / 2, D, top + 10)]);
-    for (const [side, a] of [['front', 0], ['back', D]]) T.at(0, a, (b) => decoFace(b, T, F[side], 0, top, 3, rnd));
-    for (const s of ['left', 'right']) T.at(s === 'left' ? -W / 2 : W / 2, D / 2, (b) => decoFace(b, T, F[s], 0, top, 3, rnd, false));
+      let y = top;
+      for (let k = 0; k < m.crown; k++) { const s = (k + 1) * 0.25; box(b, -W / 2 + W * s / 2, y, D * s, W / 2 - W * s / 2, y + 5 - k, D * (1 - s), C.ivory); y += 5 - k; }
+      b.line([-W / 8, y + 0.1, D / 2], [W / 8, y + 0.1, D / 2], C.gold);
+    }, [T.col(-W / 2, 0, W / 2, D, top + 9)]);
+    for (const [side, a] of [['front', 0], ['back', D]]) T.at(0, a, (b) => decoFace(b, T, F[side], 0, top, m.pier, rnd));
+    for (const s of ['left', 'right']) T.at(s === 'left' ? -W / 2 : W / 2, D / 2, (b) => decoFace(b, T, F[s], 0, top, m.pier, rnd, false));
   },
-  monument(T) {
+};
+
+// ---------------------------------------------------------------- modernist
+function ribbonFace(b, T, F, y0, floors, fh, rnd) {
+  for (let f = 0; f <= floors; f++) b.line(M.at(T, F, 0, y0 + f * fh, 0.06), M.at(T, F, F.len, y0 + f * fh, 0.06), C.white);
+  for (let a = 0; a <= F.len + 0.01; a += 1.6) b.line(M.at(T, F, a, y0, 0.06), M.at(T, F, a, y0 + floors * fh, 0.06), C.glass);
+  for (let f = 0; f < floors; f++) for (let a = 0; a + 1.6 <= F.len; a += 1.6) if (rnd() < 0.08) M.glass(b, T, F, a + 0.1, a + 1.5, y0 + f * fh + 0.3, y0 + (f + 1) * fh - 0.3);
+}
+// a dome (up) or a bowl (an upturned dome on a stem) on a roof at height y
+function domeOrBowl(b, x, z, y, kind) {
+  const rings = [], n = 22;
+  if (kind === 'dome') for (let k = 0; k <= 6; k++) { const t = k / 6 * Math.PI / 2; rings.push(circlePoly(x, z, Math.max(0.8, 18 * Math.cos(t)), n).map(([p, q]) => [p, y + 12 * Math.sin(t), q])); }
+  else {
+    b.prism(circlePoly(x, z, 5, 12), y, y + 3, C.white);
+    for (let k = 0; k <= 6; k++) { const t = k / 6; rings.push(circlePoly(x, z, lerp(8, 26, Math.sin(t * Math.PI / 2)), n).map(([p, q]) => [p, y + 3 + 12 * t * t, q])); }
+  }
+  for (let k = 0; k < rings.length; k++) { b.ring(rings[k], C.white); if (k) for (let i = 0; i < n; i++) { b.line(rings[k - 1][i], rings[k][i], C.white); b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % n], rings[k][(i + 1) % n], rings[k][i]); } }
+}
+BUILD.modernist = {
+  // how long the plinth, what sits on its roof, twin towers or one or none
+  vary: (r, pick) => ({ W: pick([180, 200, 230]), roofs: pick([['dome', 'bowl'], ['bowl', 'dome'], ['dome', 'dome'], ['bowl', null]]), towers: pick(['twin', 'twin', 'single', 'none']), floors: pick([22, 28, 34]) }),
+  varyMinistry: (r, pick) => ({ floors: pick([8, 10, 12, 14]), lift: between(r, 3, 6), fins: r() < 0.6 }),
+  seat(T, rnd, o) {
+    // a long low plinth you can walk up onto, domes or bowls on its roof,
+    // and behind it the towers
+    const W = o.W, D = 60, H = 10;
+    const F = M.faces(-W / 2, 0, W / 2, D);
+    T.at(0, D / 2, (b) => {
+      box(b, -W / 2, -0.5, 0, W / 2, H, D, C.white);
+      for (const f of Object.values(F)) { b.line(M.at(T, f, 0, 3, 0.06), M.at(T, f, f.len, 3, 0.06), C.glass); M.glass(b, T, f, 1, f.len - 1, 3.2, 7.5); }
+    }, [T.col(-W / 2, 0, W / 2, D, H, { floor: true })]);
+    // a ramp of steps up the front to the roof
+    for (let k = 0; k < 24; k++) {
+      const z = -24 + k, top = (k + 1) * H / 24;
+      T.at(0, z + 0.5, (b) => { box(b, -8, -0.3, z, 8, top, z + 1, C.white); }, [T.col(-8, z, 8, z + 1, top, { floor: true, stair: true })]);
+    }
+    o.roofs.forEach((kind, i) => {
+      if (!kind) return;
+      const x = (i ? 1 : -1) * W * 0.22, R = kind === 'dome' ? 18 : 28;
+      T.at(x, D / 2, (b) => domeOrBowl(b, x, D / 2, H, kind), [T.col(x - R, D / 2 - R, x + R, D / 2 + R, H + 15)]);
+    });
+    const fh = 3.2, th = o.floors * fh;
+    const slabs = o.towers === 'twin' ? [[-30, -4], [4, 30]] : o.towers === 'single' ? [[-20, 20]] : [];
+    for (const [x0, x1] of slabs) {
+      const z0 = D + 6, z1 = D + 18, Ft = M.faces(x0, z0, x1, z1);
+      T.at((x0 + x1) / 2, z0, (b) => {
+        box(b, x0, -0.5, z0, x1, th, z1, C.white);
+        ribbonFace(b, T, Ft.front, 0, o.floors, fh, rnd); ribbonFace(b, T, Ft.back, 0, o.floors, fh, rnd);
+        for (const f of [Ft.left, Ft.right]) M.slab(b, T, f, 0, f.len, 0, th, 0, 0.3, C.white);
+      }, [T.col(x0, z0, x1, z1, th)]);
+    }
+    if (o.towers === 'twin') { const b0 = Math.round(o.floors * 0.45) * fh; T.at(0, D + 12, (b) => box(b, -4, b0, D + 7, 4, b0 + 3 * fh, D + 17, C.white), [T.col(-4, D + 7, 4, D + 17, b0 + 3 * fh, { bottom: b0 })]); }
+  },
+  ministry(T, W, D, rnd, m) {
+    // a glass slab on pilotis, sun-shade fins on the front on some
+    const lift = m.lift, fl = m.floors, fh = 3.3, z0 = 22, z1 = 40, top = lift + fl * fh, F = M.faces(-W / 2, z0, W / 2, z1);
+    T.at(0, (z0 + z1) / 2, (b) => {
+      for (let x = -W / 2 + 3; x <= W / 2 - 3; x += 8) for (const z of [z0 + 3, z1 - 3]) b.prism(circlePoly(x, z, 0.6, 8), -0.5, lift, C.white);
+      box(b, -W / 2, lift, z0, W / 2, top, z1, C.white);
+    }, [T.col(-W / 2, z0, W / 2, z1, top, { bottom: lift })]);
+    T.at(0, z0, (b) => { ribbonFace(b, T, F.front, lift, fl, fh, rnd); if (m.fins) for (let a = 0; a <= F.len; a += 1.6) b.line(M.at(T, F.front, a, lift, 0.9), M.at(T, F.front, a, top, 0.9), C.white); });
+    T.at(0, z1, (b) => ribbonFace(b, T, F.back, lift, fl, fh, rnd));
+  },
+};
+
+// =====================================================================
+// Monuments: each style chooses from its own set
+// =====================================================================
+const MONUMENTS = {
+  neoclassical: ['obelisk', 'temple', 'rotunda'],
+  gothic: ['column', 'canopy'],
+  brutalist: ['needle', 'parabola', 'monolith'],
+  beaux: ['arch', 'arch', 'obelisk', 'column'],
+  deco: ['decoNeedle', 'pylons'],
+  modernist: ['flagpole', 'parabola'],
+};
+const MON = {
+  obelisk(T) {
+    // a 120 m obelisk on a stepped base, ringed by flags
+    T.at(0, 0, (b) => {
+      for (let k = 0; k < 3; k++) box(b, -12 + k * 2, -0.3, -12 + k * 2, 12 - k * 2, (k + 1) * 0.8, 12 - k * 2, C.trim);
+      b.beam([0, 2.4, 0], [0, 112, 0], 8.4, C.trim, 5.2);
+      const w = 2.6, c = [[-w, 112, -w], [w, 112, -w], [w, 112, w], [-w, 112, w]], ap = [0, 121, 0];
+      b.ring(c, C.trim);
+      for (let i = 0; i < 4; i++) { b.line(c[i], ap, C.trim); b.tri(c[i], c[(i + 1) % 4], ap); }
+      b.line([0, 121, 0], [0, 123, 0], C.red);
+    }, [T.col(-4.2, -4.2, 4.2, 4.2, 121)]);
+    for (let k = 0; k < 24; k++) {
+      const a = k / 24 * Math.PI * 2, x = Math.cos(a) * 30, z = Math.sin(a) * 30;
+      T.at(x, z, (b) => { b.line([x, 0, z], [x, 14, z], C.white); for (let j = 0; j < 4; j++) b.line([x, 13.6 - j * 0.6, z], [x + 3.5, 13.4 - j * 0.6, z + 0.6], [C.red, C.white, rgb(0x3d6bff), C.white][j]); });
+    }
+  },
+  temple(T) {
+    // a memorial temple: a colonnade all round a closed hall, a flat attic,
+    // a great seated figure glimpsed through the open front
+    const W = 56, D = 36;
+    T.at(0, 0, (b) => {
+      for (let k = 0; k < 4; k++) box(b, -W / 2 - 6 + k, -0.3, -D / 2 - 6 + k, W / 2 + 6 - k, (k + 1) * 0.8, D / 2 + 6 - k, C.trim);
+      box(b, -W / 2 + 6, 3.2, -D / 2 + 6, W / 2 - 6, 17, D / 2 - 6, C.trim);
+      const ring = [];
+      for (let x = -W / 2 + 1.5; x <= W / 2 - 1.5 + 0.01; x += (W - 3) / 11) ring.push([x, -D / 2 + 1.5], [x, D / 2 - 1.5]);
+      for (let z = -D / 2 + 1.5 + (D - 3) / 7; z < D / 2 - 2; z += (D - 3) / 7) ring.push([-W / 2 + 1.5, z], [W / 2 - 1.5, z]);
+      for (const [x, z] of ring) b.prism(circlePoly(x, z, 1, 10), 3.2, 17, C.trim, true, 2);
+      box(b, -W / 2, 17, -D / 2, W / 2, 20, D / 2, C.trim);
+      box(b, -W / 2 + 4, 20, -D / 2 + 4, W / 2 - 4, 23.5, D / 2 - 4, C.trim);
+      for (let x = -W / 2 + 2; x < W / 2 - 1; x += 3.6) b.ring([[x, 17.4, -D / 2 - 0.05], [x + 2.2, 17.4, -D / 2 - 0.05], [x + 2.2, 19.6, -D / 2 - 0.05], [x, 19.6, -D / 2 - 0.05]], C.dark);
+      litRect(b, [-6, 3.3, -D / 2 + 5.95], [6, 3.3, -D / 2 + 5.95], [6, 15, -D / 2 + 5.95], [-6, 15, -D / 2 + 5.95]);
+      box(b, -2.5, 3.3, -D / 2 + 6.2, 2.5, 6, -D / 2 + 9, C.white); box(b, -1.6, 6, -D / 2 + 7, 1.6, 10.5, -D / 2 + 9, C.white); M.ball(b, 0, 11.4, -D / 2 + 8, 1, C.white);
+    }, [T.col(-W / 2 + 6, -D / 2 + 6, W / 2 - 6, D / 2 - 6, 23.5)]);
+  },
+  rotunda(T) {
+    // a round temple: a ring of columns, a shallow dome, a statue inside
+    T.at(0, 0, (b) => {
+      for (let k = 0; k < 3; k++) b.prism(circlePoly(0, 0, 24 - k * 2, 32), -0.3, (k + 1) * 0.8, C.trim);
+      for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2; b.prism(circlePoly(Math.cos(a) * 18, Math.sin(a) * 18, 0.9, 10), 2.4, 16, C.trim, true, 2); }
+      b.prism(circlePoly(0, 0, 19.5, 32), 16, 18.5, C.trim);
+      const rings = [];
+      for (let k = 0; k <= 6; k++) { const t = k / 6 * Math.PI / 2; rings.push(circlePoly(0, 0, Math.max(1, 19 * Math.cos(t)), 24).map(([x, z]) => [x, 18.5 + 9 * Math.sin(t), z])); }
+      for (let k = 0; k < rings.length; k++) { b.ring(rings[k], C.trim); if (k) for (let i = 0; i < 24; i++) { b.line(rings[k - 1][i], rings[k][i], C.trim); b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % 24], rings[k][(i + 1) % 24], rings[k][i]); } }
+      box(b, -2, 2.4, -2, 2, 6, 2, C.white); b.prism(circlePoly(0, 0, 1, 8), 6, 10, C.white); M.ball(b, 0, 10.8, 0, 0.8, C.white);
+    }, [T.col(-3, -3, 3, 3, 27.5)]);
+  },
+  column(T) {
+    // a column with a statue on top, on a plinth guarded by four lions
+    T.at(0, 0, (b) => {
+      for (let k = 0; k < 3; k++) box(b, -14 + k * 2, -0.3, -14 + k * 2, 14 - k * 2, (k + 1) * 0.9, 14 - k * 2, C.trim);
+      box(b, -4, 2.7, -4, 4, 11, 4, C.trim);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const x = sx * 8.5, z = sz * 8.5;
+        box(b, x - 1.5, 2.7, z - 3, x + 1.5, 4.2, z + 3, C.iron);
+        box(b, x - 1, 4.2, z - 2.6, x + 1, 5.8, z + 1.6, C.iron);
+        box(b, x - 1.1, 5.2, z - 3.4, x + 1.1, 7.2, z - 1.8, C.iron);
+      }
+      b.prism(circlePoly(0, 0, 2.6, 12), 11, 12, C.trim);
+      b.prism(circlePoly(0, 0, 2.0, 16), 12, 50, C.trim, true, 2);
+      box(b, -2.6, 50, -2.6, 2.6, 52, 2.6, C.trim);
+      b.prism(circlePoly(0, 0, 1.2, 8), 52, 54, C.trim);
+      b.prism(circlePoly(0, 0, 0.9, 8), 54, 57, C.trim);
+      b.prism(circlePoly(0, 0, 0.6, 8), 57, 58.6, C.trim);
+      M.ball(b, 0, 59.2, 0, 0.5, C.trim);
+      box(b, -0.9, 59.6, -0.3, 0.9, 60, 0.3, C.trim);
+      b.line([0.6, 58, 0], [0.9, 55, 0], C.trim); b.line([-0.6, 58, 0], [-1, 56, -0.4], C.trim);
+    }, [T.col(-4, -4, 4, 4, 60)]);
+  },
+  canopy(T) {
+    // a Gothic memorial: four clustered piers carrying pointed arches, a
+    // gilded figure seated under them, a spire of diminishing stages above
+    const s = 7, y0 = 3.2, ya = 16;
+    T.at(0, 0, (b) => {
+      for (let k = 0; k < 4; k++) box(b, -16 + k * 2, -0.3, -16 + k * 2, 16 - k * 2, (k + 1) * 0.8, 16 - k * 2, C.trim);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        b.prism(circlePoly(sx * s, sz * s, 1.4, 8), y0, ya + 6, C.sand, true, 2);
+        b.prism(circlePoly(sx * s, sz * s, 0.7, 6), ya + 6, ya + 12, C.sand);
+        b.cone(sx * s, ya + 12, sz * s, 1, 4, 6, C.gold);
+      }
+      for (const [ax, az, bx, bz] of [[-s, -s, s, -s], [s, -s, s, s], [s, s, -s, s], [-s, s, -s, -s]]) {
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+        b.line([ax, ya, az], [mx, ya + 6, mz], C.gold); b.line([bx, ya, bz], [mx, ya + 6, mz], C.gold);
+        b.line([ax, ya + 6, az], [mx, ya + 11, mz], C.sand); b.line([bx, ya + 6, bz], [mx, ya + 11, mz], C.sand);
+        b.tri([ax, ya + 6, az], [bx, ya + 6, bz], [mx, ya + 11, mz]);
+      }
+      box(b, -s, ya + 6, -s, s, ya + 7, s, C.sand);
+      for (let k = 0; k < 5; k++) { const w = 6 - k * 1.1, y = ya + 7 + k * 5; box(b, -w, y, -w, w, y + 5, w, C.sand, false); b.line([-w, y + 5, -w], [w, y + 5, w], C.gold); b.line([w, y + 5, -w], [-w, y + 5, w], C.gold); }
+      b.prism(circlePoly(0, 0, 0.8, 8), ya + 32, ya + 40, C.gold); b.line([0, ya + 40, 0], [0, ya + 44, 0], C.gold);
+      box(b, -2.2, y0, -2.2, 2.2, y0 + 3, 2.2, C.trim); box(b, -1.5, y0 + 3, -1.5, 1.5, y0 + 7, 1.5, C.gold); M.ball(b, 0, y0 + 8, 0, 0.9, C.gold);
+    }, [-1, 1].flatMap((sx) => [-1, 1].map((sz) => T.col(sx * s - 1.4, sz * s - 1.4, sx * s + 1.4, sz * s + 1.4, 34))));
+  },
+  needle(T) {
+    // a three-sided concrete needle 95 m tall, an eternal flame at its foot
+    T.at(0, 0, (b) => {
+      for (let k = 0; k < 3; k++) box(b, -16 + k * 3, -0.3, -16 + k * 3, 16 - k * 3, (k + 1) * 1.2, 16 - k * 3, C.concrete);
+      const tri = (r, y) => [0, 1, 2].map((i) => { const a = i / 3 * Math.PI * 2 + Math.PI / 2; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+      let prev = tri(7, 3.6);
+      for (let k = 1; k <= 10; k++) {
+        const t = k / 10, ring = tri(lerp(7, 1.2, t), lerp(3.6, 95, t));
+        for (let i = 0; i < 3; i++) { b.line(prev[i], ring[i], C.concrete); b.quad(prev[i], prev[(i + 1) % 3], ring[(i + 1) % 3], ring[i]); }
+        b.ring(ring, C.conDark);
+        prev = ring;
+      }
+      b.mat = SURF.LIT; box(b, -1.2, 3.6, -9, 1.2, 4.3, -7, C.red); b.mat = SURF.NONE;
+      for (let k = 0; k < 6; k++) b.line([Math.cos(k) * 0.6, 4.3, -8 + Math.sin(k) * 0.6], [Math.cos(k) * 0.2, 6 + (k % 3), -8 + Math.sin(k) * 0.2], rgb(0xff8a00));
+    }, [T.col(-7, -7, 7, 7, 95)]);
+  },
+  parabola(T) {
+    // a soaring steel arch, 60 m high and wide, triangular in section,
+    // tapering from its feet to the crown - the axis runs under it
+    const n = 24, H = 60, S = 30;
+    T.at(0, 0, (b) => {
+      const pts = [];
+      for (let i = 0; i <= n; i++) { const t = i / n * 2 - 1; pts.push([t * S, H * (1 - t * t), 1 - 0.6 * (1 - Math.abs(t))]); }
+      const sec = (p, q) => {
+        const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L, w = 3.2 * p[2];
+        return [[p[0] + nx * w, p[1] + ny * w, -w], [p[0] + nx * w, p[1] + ny * w, w], [p[0] - nx * w * 0.6, p[1] - ny * w * 0.6, 0]];
+      };
+      let prev = null;
+      for (let i = 0; i < n; i++) {
+        const s1 = sec(pts[i], pts[i + 1]);
+        if (prev) for (let j = 0; j < 3; j++) { b.line(prev[j], s1[j], C.white); b.quad(prev[j], prev[(j + 1) % 3], s1[(j + 1) % 3], s1[j]); }
+        prev = s1;
+      }
+      for (const x of [-S, S]) box(b, x - 4, -0.3, -4, x + 4, 1.2, 4, C.concrete);
+    }, [T.col(-S - 3, -3, -S + 3, 3, 20), T.col(S - 3, -3, S + 3, 3, 20)]);
+  },
+  monolith(T) {
+    // a colossal concrete slab, raw and slightly leaning, on a stepped plinth
+    T.at(0, 0, (b) => {
+      for (let k = 0; k < 4; k++) box(b, -18 + k * 3, -0.3, -10 + k * 2, 18 - k * 3, (k + 1) * 1.1, 10 - k * 2, C.concrete);
+      const lo = [[-9, 4.4, -2.5], [9, 4.4, -2.5], [9, 4.4, 2.5], [-9, 4.4, 2.5]], hi = [[-8, 62, -1], [8, 62, -1], [8, 62, 4], [-8, 62, 4]];
+      b.ring(lo, C.concrete); b.ring(hi, C.concrete);
+      for (let i = 0; i < 4; i++) { b.line(lo[i], hi[i], C.concrete); b.quad(lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]); }
+      b.quad(...hi);
+      for (let y = 10; y < 60; y += 6) { const t = (y - 4.4) / 57.6; b.line([lerp(-9, -8, t), y, lerp(-2.5, -1, t) - 0.05], [lerp(9, 8, t), y, lerp(-2.5, -1, t) - 0.05], C.conDark); }
+    }, [T.col(-9, -2.5, 9, 4, 62)]);
+  },
+  arch(T) {
+    // a triumphal arch, 45 m wide and 50 tall - the road runs through it.
+    // Piers, the barrel vault through the middle, an attic, carved panels.
+    T.at(0, 0, (b) => {
+      const w = 22.5, d = 11, sp = 7.3, spring = 21.7, at = 36, top = 50;
+      for (const s of [-1, 1]) {
+        box(b, s * sp, -0.3, -d, s * w, at, d, C.trim);
+        for (const zz of [-d - 0.05, d + 0.05]) { b.ring([[s * (sp + 2), 12, zz], [s * (w - 2), 12, zz], [s * (w - 2), 28, zz], [s * (sp + 2), 28, zz]], C.dark); b.line([s * (sp + 2), 20, zz], [s * (w - 2), 20, zz], C.dark); }
+        let prev = [s * w + s * 0.05, 9, -4];
+        for (let i = 1; i <= 8; i++) { const a = Math.PI * (1 - i / 8), p = [s * w + s * 0.05, 9 + Math.sin(a) * 4, Math.cos(a) * 4]; b.line(prev, p, C.dark); prev = p; }
+      }
+      const arc = (z) => Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return [Math.cos(a) * sp, spring + Math.sin(a) * sp, z]; });
+      const A = arc(-d), B = arc(d);
+      for (let i = 0; i < 12; i++) {
+        b.line(A[i], A[i + 1], C.trim); b.line(B[i], B[i + 1], C.trim);
+        b.quad(A[i], A[i + 1], B[i + 1], B[i]);
+        for (const [R, zz] of [[A, -d], [B, d]]) b.quad(R[i], R[i + 1], [R[i + 1][0], at, zz], [R[i][0], at, zz]);
+      }
+      for (let i = 0; i <= 12; i += 3) b.line(A[i], B[i], C.trim);
+      box(b, -sp, at, -d, sp, at + 0.01, d, C.trim);
+      box(b, -w - 0.6, at, -d - 0.6, w + 0.6, at + 2, d + 0.6, C.trim);
+      box(b, -w, at + 2, -d, w, top - 1, d, C.trim);
+      box(b, -w - 0.4, top - 1, -d - 0.4, w + 0.4, top, d + 0.4, C.trim);
+      for (let x = -w + 1.5; x < w - 1; x += 3) for (const zz of [-d - 0.05, d + 0.05]) b.ring([[x, at + 4, zz], [x + 2, at + 4, zz], [x + 2, top - 3, zz], [x, top - 3, zz]], C.dark);
+    }, [T.col(-22.5, -11, -7.3, 11, 50), T.col(7.3, -11, 22.5, 11, 50)]);
+  },
+  decoNeedle(T) {
     // a needle: fins up its corners, stepping in, a gold spire
     T.at(0, 0, (b) => {
       for (let k = 0; k < 3; k++) box(b, -12 + k * 2.5, -0.3, -12 + k * 2.5, 12 - k * 2.5, (k + 1) * 1, 12 - k * 2.5, C.ivory);
@@ -592,63 +851,22 @@ BUILD.deco = {
       b.line([0, 108, 0], [0, 112, 0], C.gold);
     }, [T.col(-3, -3, 3, 3, 108)]);
   },
-};
-
-// ---------------------------------------------------------------- modernist
-function ribbonFace(b, T, F, y0, floors, fh, rnd) {
-  for (let f = 0; f <= floors; f++) b.line(M.at(T, F, 0, y0 + f * fh, 0.06), M.at(T, F, F.len, y0 + f * fh, 0.06), C.white);
-  for (let a = 0; a <= F.len + 0.01; a += 1.6) b.line(M.at(T, F, a, y0, 0.06), M.at(T, F, a, y0 + floors * fh, 0.06), C.glass);
-  for (let f = 0; f < floors; f++) for (let a = 0; a + 1.6 <= F.len; a += 1.6) if (rnd() < 0.08) M.glass(b, T, F, a + 0.1, a + 1.5, y0 + f * fh + 0.3, y0 + (f + 1) * fh - 0.3);
-}
-BUILD.modernist = {
-  seat(T, rnd) {
-    // a long low plinth you can walk up onto, a dome and a bowl on its roof,
-    // and behind it twin slab towers joined by a bridge
-    const W = 200, D = 60, H = 10;
-    const F = M.faces(-W / 2, 0, W / 2, D);
-    T.at(0, D / 2, (b) => {
-      box(b, -W / 2, -0.5, 0, W / 2, H, D, C.white);
-      for (const f of Object.values(F)) { b.line(M.at(T, f, 0, 3, 0.06), M.at(T, f, f.len, 3, 0.06), C.glass); M.glass(b, T, f, 1, f.len - 1, 3.2, 7.5); }
-    }, [T.col(-W / 2, 0, W / 2, D, H, { floor: true })]);
-    // a ramp of steps up the front to the roof
-    for (let k = 0; k < 24; k++) {
-      const z = -24 + k, top = (k + 1) * H / 24;
-      T.at(0, z + 0.5, (b) => { box(b, -8, -0.3, z, 8, top, z + 1, C.white); }, [T.col(-8, z, 8, z + 1, top, { floor: true, stair: true })]);
-    }
-    T.at(-45, D / 2, (b) => {
-      const rings = [];
-      for (let k = 0; k <= 6; k++) { const t = k / 6 * Math.PI / 2; rings.push(circlePoly(-45, D / 2, Math.max(0.8, 18 * Math.cos(t)), 20).map(([x, z]) => [x, H + 12 * Math.sin(t), z])); }
-      for (let k = 0; k < rings.length; k++) { b.ring(rings[k], C.white); if (k) for (let i = 0; i < 20; i++) { b.line(rings[k - 1][i], rings[k][i], C.white); b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % 20], rings[k][(i + 1) % 20], rings[k][i]); } }
-    }, [T.col(-63, D / 2 - 18, -27, D / 2 + 18, H + 12)]);
-    T.at(45, D / 2, (b) => {
-      // the bowl: an upturned dome on a short stem
-      b.prism(circlePoly(45, D / 2, 5, 12), H, H + 3, C.white);
-      const rings = [];
-      for (let k = 0; k <= 6; k++) { const t = k / 6; rings.push(circlePoly(45, D / 2, lerp(8, 28, Math.sin(t * Math.PI / 2)), 24).map(([x, z]) => [x, H + 3 + 12 * t * t, z])); }
-      for (let k = 0; k < rings.length; k++) { b.ring(rings[k], C.white); if (k) for (let i = 0; i < 24; i++) { b.line(rings[k - 1][i], rings[k][i], C.white); b.quad(rings[k - 1][i], rings[k - 1][(i + 1) % 24], rings[k][(i + 1) % 24], rings[k][i]); } }
-    }, [T.col(17, D / 2 - 28, 73, D / 2 + 28, H + 15)]);
-    const fl = 28, fh = 3.2, th = fl * fh;
+  pylons(T) {
+    // two stepped deco pylons flanking the axis, joined by a gilded screen
     for (const s of [-1, 1]) {
-      const x0 = s < 0 ? -30 : 4, x1 = s < 0 ? -4 : 30, z0 = D + 6, z1 = D + 18, Ft = M.faces(x0, z0, x1, z1);
-      T.at((x0 + x1) / 2, z0, (b) => {
-        box(b, x0, -0.5, z0, x1, th, z1, C.white);
-        ribbonFace(b, T, Ft.front, 0, fl, fh, rnd); ribbonFace(b, T, Ft.back, 0, fl, fh, rnd);
-        for (const f of [Ft.left, Ft.right]) M.slab(b, T, f, 0, f.len, 0, th, 0, 0.3, C.white);
-      }, [T.col(x0, z0, x1, z1, th)]);
+      const x = s * 16;
+      T.at(x, 0, (b) => {
+        for (const [w, y0, y1] of [[9, 0, 26], [7, 26, 40], [5, 40, 50]]) {
+          box(b, x - w / 2, y0 - 0.3, -w / 2, x + w / 2, y1, w / 2, C.ivory);
+          for (let a = -w / 2 + 1; a < w / 2; a += 1.5) for (const zz of [-w / 2 - 0.05, w / 2 + 0.05]) b.line([x + a, y0 + 1, zz], [x + a, y1 - 1, zz], C.ivory);
+          b.ring([[x - w / 2, y1, -w / 2], [x + w / 2, y1, -w / 2], [x + w / 2, y1, w / 2], [x - w / 2, y1, w / 2]], C.gold);
+        }
+        pyramid(b, x, 0, 2.5, 50, 6, C.gold);
+      }, [T.col(x - 4.5, -4.5, x + 4.5, 4.5, 56)]);
     }
-    T.at(0, D + 12, (b) => box(b, -4, 12 * fh, D + 7, 4, 15 * fh, D + 17, C.white), [T.col(-4, D + 7, 4, D + 17, 15 * fh, { bottom: 12 * fh })]);
+    T.at(0, 0, (b) => { for (let k = 0; k < 7; k++) { const x = -10 + k * 3.33; b.line([x, 18, 0], [x, 30, 0], C.gold); } b.line([-11.5, 30, 0], [11.5, 30, 0], C.gold); b.line([-11.5, 18, 0], [11.5, 18, 0], C.gold); });
   },
-  ministry(T, W, D, rnd) {
-    // a glass slab on pilotis with a screen of sun-shade fins on its front
-    const lift = 4, fl = 10, fh = 3.3, z0 = 22, z1 = 40, top = lift + fl * fh, F = M.faces(-W / 2, z0, W / 2, z1);
-    T.at(0, (z0 + z1) / 2, (b) => {
-      for (let x = -W / 2 + 3; x <= W / 2 - 3; x += 8) for (const z of [z0 + 3, z1 - 3]) b.prism(circlePoly(x, z, 0.6, 8), -0.5, lift, C.white);
-      box(b, -W / 2, lift, z0, W / 2, top, z1, C.white);
-    }, [T.col(-W / 2, z0, W / 2, z1, top, { bottom: lift })]);
-    T.at(0, z0, (b) => { ribbonFace(b, T, F.front, lift, fl, fh, rnd); for (let a = 0; a <= F.len; a += 1.6) b.line(M.at(T, F.front, a, lift, 0.9), M.at(T, F.front, a, top, 0.9), C.white); });
-    T.at(0, z1, (b) => ribbonFace(b, T, F.back, lift, fl, fh, rnd));
-  },
-  monument(T) {
+  flagpole(T) {
     // a 100 m flagpole flying a giant flag, on a ring of white steps
     T.at(0, 0, (b) => {
       for (let k = 0; k < 4; k++) b.prism(circlePoly(0, 0, 16 - k * 3, 24), -0.3, (k + 1) * 0.7, C.white);

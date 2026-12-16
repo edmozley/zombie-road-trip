@@ -38,6 +38,8 @@ _Last updated: 2026-12-16_
 
 29. Government districts (16 Dec, Ed: "grand government buildings, different architecture per country, always about scale"): `capitol.js` + `world.js` (`capitalOf`, `govSite`, `govAt`). A `gov` site per capital (the nearest city to the country's middle - home: to the start - with room), 752 x 280 m beside a highway from the centre: seat of government, a mall with reflecting pool, trees, lamps, flags and six ministries, a monument. Six styles (home: Gothic Revival; abroad: neoclassical, brutalist, beaux-arts, art deco, modernist). Buildings drawn in a local frame and placed through a transforming builder (`Xf`), which lets mansion.js's house become a 2.3x capitol
 
+30. Variety within a style (16 Dec, Ed asked after "procedural or hand crafted?"): `variantOf(s)` in `capitol.js` - each district's own choices from its capital's seed (a separate stream from lit windows): seat options per style (`BUILD[style].vary`), each ministry's own (`varyMinistry`), pool shape, tree shape, 3 or 4 ministries a side, the monument from its style's set (`MONUMENTS`, `MON`: 12 monuments). `mansion.grandHouse` takes options (floors, columns, dome, wings) with the estate's house as the default
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.
@@ -58,7 +60,7 @@ _Last updated: 2026-12-16_
 - **Railways:** only cities get stations (towns are passed over); lines only run along one highway, so two cities on different rows and columns aren't joined; trains don't hit anything (you, a helicopter); you can't take a vehicle on the train.
 - **Missions:** the active job isn't saved (reload and it's gone; the cash you earned stays). Passengers aren't drawn in the vehicle. Job pay is a first guess.
 - **Estates and farms:** the bunker can't be entered (the portal is solid; the stash waits at the door); the stash only stays taken until you reload; the pool is a decal (you can drive over it); estate rooms are solid like every building. Animals can't be hurt (shots and cars pass through them), zombies ignore them, and they have no colliders; a field's fence is drawn but doesn't stop you.
-- **Government districts:** all six ministries in a district are the same design; the buildings are solid (no interiors); the arch's attic has no collider (you can't land on it); a district can be far from where you are - abroad, the capital is the nearest city with room, which can be some way from the middle.
+- **Government districts:** the buildings are solid (no interiors); the arch's attic has no collider (you can't land on it); a district can be far from where you are - abroad, the capital is the nearest city with room, which can be some way from the middle.
 - **Forts and naval bases:** the carrier, submarines and cannons are scenery (they don't sail, dive or fire); no road leads to a naval base (drive across country to its gate); a car spawned on the reclaimed platform by a test can end up under it; the first fort chunk takes ~12-17 ms while the browser compiles the new code (6.6 ms after).
 - **Helicopter feel** hasn't been tried by a person yet: climb rate, turn rate and the chase camera distance (`HELI` in `car.js`, `cam` in `SPECS`) are first guesses.
 

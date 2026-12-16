@@ -98,6 +98,18 @@ Every country has a capital, and every capital has a government district built f
   - **Art Deco:** a stepped tower capitol with a gold dome, ministries with vertical piers and gold bands, and a deco needle.
   - **Modernist:** a long plinth you can walk up onto, with a dome and an upturned bowl on its roof and twin towers behind, glass slab ministries, and a 100 m flagpole flying a giant flag.
 - **Which city is the capital:** the city nearest the middle of the country that has room for the district (dry, back from the sea, and level enough; inland cities among the hills often aren't). At home it's the city nearest the start.
+- **No two districts are the same, even in one style.** Each district makes its own choices from its capital's seed:
+  - **Seat of government:** options for its style. A Gothic parliament's length, floors and roof pitch, which end the clock tower stands at, whether there's a great tower or a central spire. A Neoclassical capitol's size, 6, 8 or 10 columns, a dome or not, wings or not. A Brutalist assembly's tiers, how far they step out, its crown. A Beaux-Arts palace's glass dome, square cupola or towering mansard. An Art Deco tower's height, setbacks and cap. A Modernist congress with twin towers, one or none, and domes or bowls on its roof.
+  - **Ministries:** each one has its own height and touches (porticoes, gables, turrets, balconies, crowns, fins, stilts).
+  - **The water:** one long pool, twin pools with a fountain, or a narrow canal with a round basin.
+  - **The trees:** cone, round or clipped. There are three or four ministries a side.
+  - **The monument,** from its style's set:
+    - Neoclassical: an obelisk, a memorial temple or a rotunda.
+    - Gothic: a column or a Gothic canopy memorial.
+    - Brutalist: a needle, a steel parabolic arch or a monolith.
+    - Beaux-Arts: the arch, an obelisk or a column.
+    - Art Deco: a needle or twin pylons.
+    - Modernist: a giant flagpole or a parabolic arch.
 
 ![Dunbridge Houses of Parliament (Gothic Revival)](docs/images/gov-gothic.png)
 ![A Neoclassical capitol](docs/images/gov-neoclassical.png)
@@ -106,6 +118,8 @@ Every country has a capital, and every capital has a government district built f
 ![Modernist](docs/images/gov-modernist.png)
 ![Beaux-Arts](docs/images/gov-beaux.png)
 ![The triumphal arch](docs/images/gov-arch.png)
+![One style, different buildings](docs/images/gov-variety.png)
+![More monuments](docs/images/gov-monuments.png)
 
 ## Close-up detail on town and city buildings
 

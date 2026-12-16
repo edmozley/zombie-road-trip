@@ -204,10 +204,14 @@ export function chimney(b, T, u, v, y, n = 3) {
 // ---------------------------------------------------------------- the house
 // Main block 52 x 22 m, three floors; pavilion wings 18 x 40 m, two floors;
 // a portico of six columns on a podium; a dome over the middle.
-export function grandHouse(T, mu, rnd) {
+// o (for the capitols built from it, capitol.js): floors, the portico's
+// column count, a dome or not, wings or not. The defaults are the estate's house.
+export function grandHouse(T, mu, rnd, o = {}) {
+  const { floors = 3, cols: nCols = 6, dome: hasDome = true, wings = true } = o;
   const y = T.y0;
-  const M = [mu - 26, 140, mu + 26, 162], top = y + 3 * FH;
-  const P0 = mu - 11, P1 = mu + 11;                       // the portico's span
+  const M = [mu - 26, 140, mu + 26, 162], top = y + floors * FH;
+  const half = 11 * (nCols - 1) / 5;
+  const P0 = mu - half, P1 = mu + half;                   // the portico's span
   const MF = faces(...M);
   const cols = [];
   // main block: the body, then each face as its own item (spreads the build)
@@ -217,18 +221,18 @@ export function grandHouse(T, mu, rnd) {
     // a plinth course round the bottom
     for (const F of Object.values(MF)) slab(b, T, F, -0.3, F.len + 0.3, y - 0.3, y + 0.5, 0, 0.3, K.trim, false);
   }, [T.col(...M, top + 1)]);
-  T.at(mu, 140, (b) => facade(b, T, MF.front, y, 3, rnd, { skip: (a, f) => { const u = M[0] + a; return u > P0 - 0.5 && u < P1 + 0.5; } }));
-  T.at(mu, 162, (b) => facade(b, T, MF.back, y, 3, rnd, { french: true }));
-  for (const side of ['left', 'right']) T.at(side === 'left' ? M[0] : M[2], 151, (b) => facade(b, T, MF[side], y, 3, rnd, { bay: 3.6 }));
+  T.at(mu, 140, (b) => facade(b, T, MF.front, y, floors, rnd, { skip: (a, f) => { const u = M[0] + a; return u > P0 - 0.5 && u < P1 + 0.5; } }));
+  T.at(mu, 162, (b) => facade(b, T, MF.back, y, floors, rnd, { french: true }));
+  for (const side of ['left', 'right']) T.at(side === 'left' ? M[0] : M[2], 151, (b) => facade(b, T, MF[side], y, floors, rnd, { bay: 3.6 }));
   // the roof, chimneys and the dome
   T.at(mu, 151, (b) => {
     hipped(b, T, M[0] + 0.6, M[1] + 0.6, M[2] - 0.6, M[3] - 0.6, top + 0.5, 6, K.slate, 4);
     for (const du of [-18, -8, 8, 18]) chimney(b, T, mu + du, 151, top + 5, 3);
-    dome(b, T, mu, 151, top + 4.5);
+    if (hasDome) dome(b, T, mu, 151, top + 4.5);
   });
 
   // pavilion wings, linked to the main block, with pilasters and a pediment
-  for (const k of [-1, 1]) {
+  for (const k of wings ? [-1, 1] : []) {
     const W = [Math.min(mu + k * 26, mu + k * 44), 138, Math.max(mu + k * 26, mu + k * 44), 178], wt = y + 2 * FH;
     const WF = faces(...W), wu = (W[0] + W[2]) / 2;
     T.at(wu, 158, (b) => {
@@ -249,7 +253,7 @@ export function grandHouse(T, mu, rnd) {
   }
 
   // the portico
-  T.at(mu, 134, (b) => portico(b, T, mu, P0, P1, y, cols), null);
+  T.at(mu, 134, (b) => portico(b, T, mu, P0, P1, y, cols, nCols), null);
   for (const c of cols) T.add(c);
 }
 
@@ -269,7 +273,7 @@ export function pediment(b, T, F, a0, a1, yb, rise, out) {
 // bases and capitals, an entablature (architrave, frieze, cornice with
 // dentils), a pediment with a gold roundel, urns at its corners and peak,
 // and the front door - double, gold, under a lit fanlight.
-function portico(b, T, mu, P0, P1, y, cols) {
+function portico(b, T, mu, P0, P1, y, cols, n = 6) {
   const v0 = 126, v1 = 140, pod = 1.2, steps = 4, sv = 1.0;
   // steps up to the podium (each a floor you can walk up)
   for (let k = 0; k < steps; k++) {
@@ -280,8 +284,8 @@ function portico(b, T, mu, P0, P1, y, cols) {
   }
   const fy = y + pod, ch = 9.6, ey = fy + ch;
   const cv = v0 + steps * sv + 1.2;
-  for (let k = 0; k < 6; k++) {
-    const u = lerp(P0 + 0.9, P1 - 0.9, k / 5);
+  for (let k = 0; k < n; k++) {
+    const u = lerp(P0 + 0.9, P1 - 0.9, k / (n - 1));
     const [x, , z] = T.P(u, 0, cv);
     b.prism(circlePoly(x, z, 0.85, 8), fy, fy + 0.35, K.trim);                  // base
     b.prism(circlePoly(x, z, 0.7, 8), fy + 0.35, fy + 0.6, K.trim);
