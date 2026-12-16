@@ -61,7 +61,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `golf.js` | Golf course rules and drawing: `golfLayout` (clubhouse, carts, fairways, greens with flags, bunkers, ponds, trees); re-exports the plan |
 | `golfplay.js` | The golf game: `CLUBS`, `SWING`, lies, the `Golf` class (hold/let go/click swing, ball physics, prediction, scoring, prizes, camera, the #golf panel) |
 | `satnav.js` | The sat nav (N): `SatNav` (a generator indexing settlements and sites a ring of cells at a time out to 100 km; the window: search, categories, Go/Teleport), `safeSpot` (teleports land on a road, dry, outside colliders, not on a roof), `nearestSite`, `siteGate`. main.js has `teleportTo`, `begin` (the start screen's choices), the arena seat and the zombie setting |
-| `far.js` | The far view: what you see from high up - 2 km tiles of land, sea, coast, highways and town lights out to 16 km, built nearest-first into fixed slots of one line and one face buffer (2 draw calls), a hole where the chunks are loaded; main.js draws the fog back with height |
+| `far.js` | The far view: what you see from high up - 2 km tiles out to 13 km of the land shaded by slope, contours, woods, rivers, sea and coast, highways, and towns as blocks with lights (no plain grid lines), byte RGBA colours (A = 'tall': a bigger hole so blocks can't poke up beside real buildings), slots sized from measured use, built nearest-first into fixed slots of one line and one face buffer (2 draw calls), a hole where the chunks are loaded; main.js draws the fog back with height |
 | `sky.js` | Sky dome and wrapping clouds, plus the cloud deck flights cruise over (`setDeck`) |
 | `noise.js` | Seeded hash, PRNG and simplex noise |
 

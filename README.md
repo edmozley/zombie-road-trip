@@ -165,7 +165,7 @@ Helicopters are for pottering about a city. For going high and fast, every airpo
   - **L** again takes control back at any time.
 - **Cameras:** **C** gives chase, far, close and drone, all following the flight path and rolling with you. **V** is the cockpit.
 
-**The far view.** The real world only exists for 500 m around you, so high up there's a coarse version of the land out to 14 km: hills, the sea and the coastline, the highways, and towns as clusters of lights. The fog draws back as you climb, from 475 m near the ground to 14 km by about 2 km up. It's built in 2 km tiles in two draw calls, and gives way to the detailed world near you. Airliner flights and helicopters near their ceiling see it too.
+**The far view.** The real world only exists for 500 m around you, so high up there's a very low-detail copy of the land out to 11.5 km: hills shaded by their slopes with contour lines, woods, rivers, the sea and the coastline, the highways, and towns as blocks of buildings with their street lights. It dims at night, so the lights stand out. The fog draws back as you climb, from 475 m near the ground to 11.5 km by about 1.7 km up. It's built in 2 km tiles in two draw calls, and gives way to the detailed world near you. Airliner flights and helicopters near their ceiling see it too.
 
 ![Low over Dunbridge](docs/images/jet-low.png)
 ![Autoland on the final approach](docs/images/auto-final.png)
@@ -472,7 +472,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/golf.js`, `golfcourse.js`, `golfplay.js` | golf: the courses (where, the layout, levelling the greens) and the game (clubs, the swing, the ball) |
 | `src/humans.js` | people: wanderers, armed survivors, people in distress, and their rewards |
 | `src/satnav.js` | the sat nav: the 100 km index, search and categories, safe teleports |
-| `src/far.js` | the far view: a coarse version of the land out to 14 km, seen from high up |
+| `src/far.js` | the far view: a very low-detail copy of the land (hills, woods, rivers, roads, towns) out to 11.5 km, seen from high up |
 | `src/sky.js` | gradient sky dome and wrapping wireframe clouds (plus the cloud deck a flight cruises over) |
 | `src/hud.js` | dashboard and minimap |
 

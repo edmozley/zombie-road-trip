@@ -78,21 +78,24 @@ function cycleSky() {
   const names = Object.keys(SKIES);
   skyName = names[(names.indexOf(skyName) + 1) % names.length];
   sky.setMode(skyName);
+  far.setSky(skyName);
   localStorage.setItem('zrt-sky', skyName);
 }
 
 function applyQuality() {
   Q = QUALITY[qualityName];
   localStorage.setItem('zrt-quality', qualityName);
-  const far = viewDist() * 0.95;
-  scene.fog.near = far * 0.3;
-  scene.fog.far = far;
-  camera.far = far + 300;          // tall towers poke out of the fog a bit
+  const fogFar = viewDist() * 0.95;    // (not 'far': that's the far view, below)
+  scene.fog.near = fogFar * 0.3;
+  scene.fog.far = fogFar;
+  camera.far = fogFar + 300;       // tall towers poke out of the fog a bit
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (chunks) { chunks.setRadius(Q.radius); chunks.setDetail(params.get('detail') === '0' ? 'off' : qualityName); }
   if (zombies) zombies.setMax(Q.zombies, scene);
+  // the far view's towns and trees stay clear of the loaded world (far.js TRAP)
+  far.tallHole = viewDist() + 50;
 }
 
 // ---------------------------------------------------------------- world
@@ -105,6 +108,7 @@ chunks.faceMat.uniforms.texOn.value = localStorage.getItem('zrt-ground') === '0'
 const fx = new FX(scene, world);
 // the land seen from high up (a jet, a climbing airliner): far.js
 const far = new FarView(world, scene);
+far.setSky(skyName);
 let range = 0, holeX = 0, holeZ = 0;
 const animals = new Animals(world);
 const events = new Events(world);       // races and the demolition derby
@@ -1447,7 +1451,7 @@ function frame() {
   if (at) chunks.updateDetail(at.x, at.z, Math.max(0.5, 7 - (performance.now() - tLoad)));
   sky.setDeck(flights.flight ? flights.flight.plan.deckY : null);
   // The higher you are, the further you see: the fog draws back with height
-  // (from the usual 475 m at 150 m up to 14 km by 2.1 km up) and the far view
+  // (from the usual 475 m at 150 m up to 11.5 km by 1.7 km up) and the far view
   // fills in the land beyond the loaded world
   const near = viewDist() * 0.95;
   const camH = camera.position.y - world.height(camera.position.x, camera.position.z);
@@ -1550,6 +1554,9 @@ window.zrt = { humans, animals, events, shows, flights, far, autoland: () => aut
     return flights.flight;
   },
   flightCam: (m) => { flightCam = m; },
+  // testing: how far you see right now (headless runs too few frames for it to draw back by itself)
+  setRange: (r) => { range = r; },
+  frame,       // testing: run a frame by hand (headless Chrome's animation frames all but stop)
   saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
   fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard,
   rail: { lines: () => railLines, refresh: () => { railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }, platformNearby, boardTrain, stationSpot, stationKey, leaveTrain, riding: () => riding, time: () => time, setTime: (t) => { time = t; } }, setFoot: (v) => { onFoot = v; player.active = v; },
