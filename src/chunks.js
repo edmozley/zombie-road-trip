@@ -10,7 +10,7 @@ import {
 import { createGroundMaterial } from './ground.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { buildCompound, buildDepot } from './compounds.js';
-import { buildRail } from './rail.js';
+import { buildRail, railClearance } from './rail.js';
 import { buildSiteChunk, siteItems } from './sites.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
@@ -460,8 +460,11 @@ function sideClearance(world, isX, lineCoord, midOther) {
 function buildBlock(world, b, out, bx, bz, site) {
   const X0 = bx * BLOCK, Z0 = bz * BLOCK, X1 = X0 + BLOCK, Z1 = Z0 + BLOCK;
   const mx = X0 + BLOCK / 2, mz = Z0 + BLOCK / 2;
-  const cw = sideClearance(world, true, X0, mz), ce = sideClearance(world, true, X1, mz);
-  const cn = sideClearance(world, false, Z0, mx), cs = sideClearance(world, false, Z1, mx);
+  const cw = sideClearance(world, true, X0, mz), cn = sideClearance(world, false, Z0, mx);
+  // Rule: a railway keeps its strip clear - blocks on its side of the
+  // highway are set back far enough for the viaduct and its stations
+  const rc = railClearance(world, X0, Z0, X1, Z1);
+  const ce = Math.max(sideClearance(world, true, X1, mz), rc.e), cs = Math.max(sideClearance(world, false, Z1, mx), rc.s);
   const lx0 = X0 + cw, lx1 = X1 - ce, lz0 = Z0 + cn, lz1 = Z1 - cs;
   const rng = mulberry32(hash32(bx, bz, world.seed * 31 + 5));
   const d = world.density(mx, mz);

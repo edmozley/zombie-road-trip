@@ -3,7 +3,7 @@
 // pickups, zombies) and the NEARBY points-of-interest panel with waypoint
 // navigation (Tab / click to select; minimap shows the way and distance).
 import { HIGHWAY } from './world.js';
-import { railPos, trainAt, stationDoor } from './rail.js';
+import { trackPos as railPos, trainAt, stationDoor } from './rail.js';
 
 const $ = (id) => document.getElementById(id);
 

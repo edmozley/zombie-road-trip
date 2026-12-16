@@ -1,19 +1,24 @@
-// High-speed railways between cities, on a viaduct above the highways.
+// High-speed railways between cities, on viaducts beside the highways.
 //
 // Rules:
 //  - A line joins each city to the next city along the same highway, up to
 //    8 junctions (6.4 km) away. It passes over the towns and villages between.
-//  - The track rides on a viaduct above the highway, because the highway has
-//    already solved the terrain: graded through hills, bridged over rivers,
-//    and kept clear of buildings. The deck is 8 m above the road, its height
-//    averaged over 120 m so the line flows over humps instead of following
-//    every one - so stations at different heights are no problem: the line
-//    just climbs or falls gently between them.
-//  - Pillars stand in the central reservation, only at block midpoints
-//    (multiples of 50 m plus 25), never where a side street crosses.
-//  - A station at each end, over the highway 200 m out from the city's
-//    junction (so not in the junction), with a lift tower down to the
-//    pavement. Named after the city and the side it's on: "Dunbridge North".
+//  - The track follows the highway, because the highway has already solved
+//    the terrain: graded through hills, bridged over rivers. It runs on a
+//    viaduct 14 m to one side (the west side of a north-south highway, the
+//    north side of an east-west one), 8 m up so side streets pass under it.
+//    Beside the road, not over it: the high cameras still see your car, the
+//    sky stays open, and the train races along next to you.
+//  - A railway keeps its strip clear: town blocks beside the line are set
+//    back (railClearance), so nothing is built under or through it.
+//  - Its height: never under 8 m clearance, high points ramped on 4%,
+//    averaged over 120 m, level through stations - so stations at
+//    different heights are no problem: the line just climbs or falls gently.
+//  - Pillars only at block midpoints (multiples of 50 m plus 25), never
+//    where a side street crosses.
+//  - A station at each end, 200 m out from the city's junction (so not in
+//    the junction), with a lift tower straight down from the platform to
+//    the pavement. Named after the city and the side: "Dunbridge North".
 //  - One train per line shuttles back and forth to a timetable: up to 70 m/s
 //    (about 157 mph), smooth acceleration and braking, 20 s at each end. Its
 //    position is worked out from the clock, so it's always where it should
@@ -21,8 +26,9 @@
 //  - You board on foot from the lift door when the train is in; your vehicle
 //    stays where you left it.
 //
-// The track is chunk geometry (like the roads); trains are lines in the FX
-// buffer (no draw calls of their own). South is +z and east +x.
+// The track is chunk geometry (like the roads); trains go into the FX
+// buffers: lines, and black faces so they're solid (one draw call for all of
+// them). South is +z and east +x.
 import { rgb } from './geo.js';
 import { HIGHWAY, HIGHWAY_HALF } from './world.js';
 import { rand2 } from './noise.js';
@@ -31,6 +37,8 @@ export const RAIL = {
   reach: 8,          // junctions to look along for the next city
   out: 200,          // station centre, metres out from the city junction
   lift: 8,           // deck height above the road
+  side: -14,         // track centre, metres across from the highway's centre line (- = west / north)
+  clear: 21,         // how far from the centre line town blocks keep back, on the railway's side
   smooth: 60,        // averaging half-window for the deck height
   grade: 0.04,       // steepest the deck climbs to clear a high point
   vmax: 70, accel: 1.3, dwell: 20,
@@ -99,11 +107,14 @@ export function linesNear(world, x, z, range) {
   return [...out];
 }
 
-// a point along a line: s = metres along, u = metres across (+ = east/south side)
+// a point along a line's highway: s = metres along, u = metres across from
+// the road's centre line (+ = east/south side)
 export function railPos(line, s, u = 0) {
   const c = line.c * HIGHWAY;
   return line.vertical ? [c + u, s] : [s, c + u];
 }
+// ...and from the track's centre line
+export const trackPos = (line, s, u = 0) => railPos(line, s, RAIL.side + u);
 
 // Deck height at s. Rules: never less than 8 m above the road anywhere; a
 // high point (a bridge, a crest, a city's plateau) pulls the deck up on a 4%
@@ -119,7 +130,8 @@ function profile(world, line) {
   if (line.prof) return line.prof;
   const from = line.s0 - 400, n = Math.ceil((line.s1 + 400 - from) / 5) + 1;
   const road = new Float32Array(n), env = new Float32Array(n), ys = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const [x, z] = railPos(line, from + i * 5); road[i] = world.height(x, z); }
+  // the higher of the road and the ground right under the track
+  for (let i = 0; i < n; i++) { const [x, z] = railPos(line, from + i * 5), [tx, tz] = trackPos(line, from + i * 5); road[i] = Math.max(world.height(x, z), world.height(tx, tz)); }
   const drop = RAIL.grade * 5;
   for (let i = 0; i < n; i++) env[i] = Math.max(road[i], i ? env[i - 1] - drop : -Infinity);
   for (let i = n - 2; i >= 0; i--) env[i] = Math.max(env[i], env[i + 1] - drop);
@@ -153,7 +165,19 @@ export function railY(world, line, s) {
 // the tower, at the platform's middle
 export function stationDoor(line, end) {
   const s = end ? line.s1 : line.s0;
-  return railPos(line, s + 2.6, -(HIGHWAY_HALF + 1.6));
+  return railPos(line, s, -(HIGHWAY_HALF + 2.6));
+}
+
+// How far a town block must keep back from the highway because a railway
+// runs on that side of it: { e, s } for the block's east and south edges
+// (the track is on the west side of a north-south highway and the north side
+// of an east-west one, so it's the blocks to the west / north that give way).
+export function railClearance(world, X0, Z0, X1, Z1) {
+  const md = (v) => ((v % HIGHWAY) + HIGHWAY) % HIGHWAY, out = { e: 0, s: 0 };
+  const covers = (L, s) => L && s > L.s0 - 90 && s < L.s1 + 90;
+  if (md(X1) === 0 && covers(railLine(world, true, X1 / HIGHWAY, Math.floor((Z0 + Z1) / 2 / HIGHWAY)), (Z0 + Z1) / 2)) out.e = RAIL.clear;
+  if (md(Z1) === 0 && covers(railLine(world, false, Z1 / HIGHWAY, Math.floor((X0 + X1) / 2 / HIGHWAY)), (X0 + X1) / 2)) out.s = RAIL.clear;
+  return out;
 }
 
 // ---------------------------------------------------------------- track geometry
@@ -168,7 +192,7 @@ function trackChunk(world, b, out, line, v0) {
   if (!line) return;
   const lo = Math.max(v0, line.s0 - 70), hi = Math.min(v0 + 100, line.s1 + 70);
   if (lo >= hi) return;
-  const P = (s, u, h) => { const [x, z] = railPos(line, s, u); return [x, railY(world, line, s) + h, z]; };
+  const P = (s, u, h) => { const [x, z] = trackPos(line, s, u); return [x, railY(world, line, s) + h, z]; };
   const W = 2.6;
   for (let s = lo; s < hi - 0.01; s += 5) {
     const e = Math.min(hi, s + 5);
@@ -190,7 +214,7 @@ function trackChunk(world, b, out, line, v0) {
   // pillars at block midpoints, in the central reservation
   for (let s = Math.ceil((lo - 25) / 50) * 50 + 25; s < hi; s += 50) {
     if (s < lo) continue;
-    const [x, z] = railPos(line, s), g = world.height(x, z) - 0.5, top = railY(world, line, s) - 1;
+    const [x, z] = trackPos(line, s), g = world.height(x, z) - 0.5, top = railY(world, line, s) - 1;
     if (top - g < 1.5) continue;
     b.box(x - 0.7, g, z - 0.7, x + 0.7, top, z + 0.7, C.pillar);
     out.colliders.push({ x0: x - 0.7, z0: z - 0.7, x1: x + 0.7, z1: z + 0.7, top });
@@ -227,10 +251,10 @@ function station(world, b, out, line, end, sc, P) {
     const s1 = P(sc + ds - 3, -0.4, 4.0), s2 = P(sc + ds + 3, 0.4, 4.8);
     b.box(Math.min(s1[0], s2[0]), s1[1], Math.min(s1[2], s2[2]), Math.max(s1[0], s2[0]), s2[1], Math.max(s1[2], s2[2]), C.sign);
   }
-  // the lift tower down to the pavement, and a walkway across to the platform
-  const u0 = -(HIGHWAY_HALF + 0.4), u1 = -(HIGHWAY_HALF + 2.9);
+  // the lift tower, straight down from the platform's road-side edge to the pavement
+  const u0 = -(HIGHWAY_HALF + 3.4), u1 = -(HIGHWAY_HALF + 6.0);
   const [ax, az] = railPos(line, sc - 1.6, u0), [bx, bz] = railPos(line, sc + 1.6, u1);
-  const g = world.height((ax + bx) / 2, (az + bz) / 2) - 0.5, top = P(sc, 0, 4.5)[1];
+  const g = world.height((ax + bx) / 2, (az + bz) / 2) - 0.5, top = P(sc, 0, 1)[1];
   const r = { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) };
   b.box(r.x0, g, r.z0, r.x1, top, r.z1, C.lift);
   for (let y = g + 3; y < top; y += 3) b.rect(r.x0, y, r.z0, r.x1, r.z1, C.lift);
@@ -273,10 +297,11 @@ export function nextAt(line, end, time) {
 }
 
 // A train: two power cars with long sloping noses and two carriages, white
-// with a blue stripe, drawn as lines along the track's own height
+// with a blue stripe, drawn as lines along the track's own height, with
+// black faces under them so it's solid (fx.quad / fx.tri)
 export function drawTrain(fx, world, line, st) {
   const n = RAIL.cars, len = RAIL.carLen, step = len + RAIL.gap;
-  const P = (s, u, h) => { const [x, z] = railPos(line, s, u); return [x, railY(world, line, s) + 0.35 + h, z]; };
+  const P = (s, u, h) => { const [x, z] = trackPos(line, s, u); return [x, railY(world, line, s) + 0.35 + h, z]; };
   const seg = (a, b, c) => fx.seg(a[0], a[1], a[2], b[0], b[1], b[2], c);
   // body cross-section (u across, h up)
   const prof = [[-1.45, 0.3], [1.45, 0.3], [1.5, 2.5], [1.15, 3.5], [-1.15, 3.5], [-1.5, 2.5]];
@@ -294,13 +319,23 @@ export function drawTrain(fx, world, line, st) {
       const into = Math.sign(flatEnd - noseEnd), sN = noseEnd + into * 7;
       R1 = ring(sN);
       const tip = P(noseEnd, 0, 1.1), mid2 = ring(noseEnd + into * 3, 0.55, 0.4);
-      for (let i = 0; i < 6; i++) { seg(R1[i], mid2[i], C.body); seg(mid2[i], tip, C.body); seg(mid2[i], mid2[(i + 1) % 6], C.body); }
+      for (let i = 0; i < 6; i++) {
+        const j = (i + 1) % 6;
+        seg(R1[i], mid2[i], C.body); seg(mid2[i], tip, C.body); seg(mid2[i], mid2[j], C.body);
+        fx.quad(R1[i], R1[j], mid2[j], mid2[i]); fx.tri(mid2[i], mid2[j], tip);
+      }
       seg(P(sN, -1.1, 3.0), P(noseEnd + into * 3.2, -0.5, 1.9), C.glass);          // windscreen
       seg(P(sN, 1.1, 3.0), P(noseEnd + into * 3.2, 0.5, 1.9), C.glass);
       seg(P(noseEnd + into * 3.2, -0.5, 1.9), P(noseEnd + into * 3.2, 0.5, 1.9), C.glass);
       seg(P(noseEnd + into * 0.6, -0.5, 1.0), P(noseEnd + into * 0.6, 0.5, 1.0), k === 0 ? C.glass : C.nose);   // headlights / tail lights
     } else R1 = ring(noseEnd);
-    for (let i = 0; i < 6; i++) { seg(R0[i], R0[(i + 1) % 6], C.body); seg(R1[i], R1[(i + 1) % 6], C.body); seg(R0[i], R1[i], C.body); }
+    for (let i = 0; i < 6; i++) {
+      const j = (i + 1) % 6;
+      seg(R0[i], R0[j], C.body); seg(R1[i], R1[j], C.body); seg(R0[i], R1[i], C.body);
+      fx.quad(R0[i], R0[j], R1[j], R1[i]);                                         // the body's sides, solid
+    }
+    // and its ends (a hexagon as four triangles)
+    for (const R of nosed ? [R0] : [R0, R1]) { fx.tri(R[0], R[1], R[2]); fx.tri(R[0], R[2], R[3]); fx.tri(R[0], R[3], R[4]); fx.tri(R[0], R[4], R[5]); }
     const sA = flatEnd, sB = nosed ? flatEnd + Math.sign(noseEnd - flatEnd) * (len - 7) : noseEnd;
     for (const sd of [-1, 1]) {
       seg(P(sA, sd * 1.47, 1.2), P(sB, sd * 1.47, 1.2), C.stripe);                  // the stripe

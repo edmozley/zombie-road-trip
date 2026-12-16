@@ -23,7 +23,7 @@ import { SPECS, GUNS, TAKEN, Fleet } from './vehicles.js';
 import { Dragon, DRAGON } from './dragon.js';
 import { Turrets } from './compounds.js';
 import { Missions } from './missions.js';
-import { linesNear, trainAt, nextAt, drawTrain, railPos, railY, stationDoor, RAIL } from './rail.js';
+import { linesNear, trainAt, nextAt, drawTrain, railPos, trackPos, railY, stationDoor, RAIL } from './rail.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -806,7 +806,7 @@ function leaveTrain(st) {
 // on the train: you go where it goes
 function ride(dt) {
   const L = riding.line, st = trainAt(L, time);
-  const [x, z] = railPos(L, st.s, 0);
+  const [x, z] = trackPos(L, st.s, 0);
   player.pos.set(x, railY(world, L, st.s) + 1.5, z);
   player.vel.set(0, 0, 0); player.vy = 0; player.onGround = true;
   riding.st = st;
@@ -817,11 +817,11 @@ function trainCamera(dt) {
   if (wasCockpit !== 'train') { wasCockpit = 'train'; car.setCockpit(false); camera.fov = 68; camera.near = 0.3; camera.up.set(0, 1, 0); camera.updateProjectionMatrix(); }
   const L = riding.line, st = riding.st || trainAt(L, time), d = st.dir;
   const s = st.s - d * 30;
-  const [x, z] = railPos(L, s, 22);
+  const [x, z] = trackPos(L, s, 24);     // out over the road side, looking back across at the train
   _tc.set(x, railY(world, L, s) + 9, z);
   if (camera.position.distanceTo(_tc) > 60) camera.position.copy(_tc);
   else camera.position.lerp(_tc, 1 - Math.exp(-dt * 4));
-  const [lx, lz] = railPos(L, st.s + d * 15, 0);
+  const [lx, lz] = trackPos(L, st.s + d * 15, 0);
   _tl.set(lx, railY(world, L, st.s) + 1.5, lz);
   camera.lookAt(_tl);
 }
@@ -926,7 +926,7 @@ function frame() {
       player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f);
       // the trains near you (positions from the timetable)
       for (const L of railLines) {
-        const st = trainAt(L, time), [x, z] = railPos(L, st.s);
+        const st = trainAt(L, time), [x, z] = trackPos(L, st.s);
         if (Math.hypot(x - who.pos.x, z - who.pos.z) < viewDist() + 150) drawTrain(f, world, L, st);
       }
     });

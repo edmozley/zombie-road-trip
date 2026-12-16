@@ -2,6 +2,10 @@
 // auto-aim target marker, "spinners" (wind turbine rotors, radar dishes,
 // cooling-tower steam) and the navigation beacon. Everything is rewritten
 // into ONE dynamic line buffer each frame, so it all costs one draw call.
+// A second dynamic buffer holds black faces (fx.tri / fx.quad) for moving
+// things that should be solid - the trains - one more draw call for all of
+// them. The faces sit a touch behind the lines (polygon offset), so the
+// neon edges stay crisp on top.
 // Pickups and spinners arrive/leave with chunk streaming (addChunk/removeChunk).
 import * as THREE from 'three';
 import { rgb } from './geo.js';
@@ -12,6 +16,7 @@ const COL = {
   blade: rgb(0xf0f0ff), radar: rgb(0xc0c0d8), steam: rgb(0xe8eeff),
 };
 const MAXV = 20000;
+const MAXF = 12000;      // face vertices (triangles x 3)
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
   spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
@@ -30,6 +35,13 @@ export class FX {
     this.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true }));
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
+    this.fpos = new Float32Array(MAXF * 3);
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.BufferAttribute(this.fpos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.faces = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    this.faces.frustumCulled = false;
+    scene.add(this.faces);
+    this.f = 0;
     this.tracers = [];
     this.pickups = new Map();       // id -> pickup
     this.collected = new Map();     // id -> time collected
@@ -136,6 +148,16 @@ export class FX {
     this.v += 2;
   }
 
+  // solid black faces (points are [x, y, z])
+  tri(a, b, c) {
+    if (this.f + 3 > MAXF) return;
+    const P = this.fpos;
+    let i = this.f * 3;
+    for (const p of [a, b, c]) { P[i++] = p[0]; P[i++] = p[1]; P[i++] = p[2]; }
+    this.f += 3;
+  }
+  quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
+
   spinBox(x, y, z, s, h, rot, c) {
     const pts = [];
     for (let i = 0; i < 4; i++) {
@@ -154,6 +176,7 @@ export class FX {
   // `extra(fx)` draws anything else into this frame's buffer (the player on foot)
   update(dt, time, car, target, viewDist, extra = null) {
     this.v = 0;
+    this.f = 0;
     const cut = viewDist * viewDist;
     // pickups: spinning crates with a beacon
     for (const p of this.pickups.values()) {
@@ -227,6 +250,12 @@ export class FX {
       }
     }
     if (extra) extra(this);
+    const fg = this.faces.geometry, fa = fg.attributes.position;
+    fg.setDrawRange(0, this.f);
+    fa.clearUpdateRanges();
+    fa.addUpdateRange(0, Math.max(3, this.f * 3));
+    fa.needsUpdate = true;
+    this.faces.visible = this.f > 0;
     const g = this.mesh.geometry;
     g.setDrawRange(0, this.v);
     for (const a of [g.attributes.position, g.attributes.color]) {
