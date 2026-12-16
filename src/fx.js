@@ -13,14 +13,14 @@ import { rgb } from './geo.js';
 const COL = {
   ammo: rgb(0xffe23c), fuel: rgb(0xff7a1a), repair: rgb(0x3cff7a),
   tracer: rgb(0xfff2a0), flash: rgb(0xffffff), target: rgb(0xff3b3b),
-  blade: rgb(0xf0f0ff), radar: rgb(0xc0c0d8), steam: rgb(0xe8eeff),
+  blade: rgb(0xf0f0ff), radar: rgb(0xc0c0d8), steam: rgb(0xe8eeff), beam: rgb(0xfff2a0),
 };
 const MAXV = 20000;
 const MAXF = 12000;      // face vertices (triangles x 3)
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
   spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
-  compound: '3cff7a', depot: 'ffcc00', mission: 'ffffff', rail: '9ab8ff', boats: '00e5ff',
+  compound: '3cff7a', depot: 'ffcc00', mission: 'ffffff', rail: '9ab8ff', boats: '00e5ff', harbour: 'ffcc00', view: 'f0f0ff',
 };
 const RESPAWN_MS = 120000;
 
@@ -95,6 +95,18 @@ export class FX {
           }
           this.seg(sp.x, sp.y + 0.5, sp.z, sp.x + fx * 3, sp.y + 0.5, sp.z + fz * 3, COL.radar);
           this.seg(sp.x, sp.y - 1, sp.z, sp.x, sp.y + 0.5, sp.z, COL.radar);
+        } else if (sp.kind === 'lighthouse') {
+          // two beams sweeping round, fading out to their reach
+          const a = time * 0.9;
+          for (const k of [0, Math.PI]) {
+            const dx = Math.cos(a + k), dz = Math.sin(a + k);
+            for (const sp2 of [-0.04, 0, 0.04]) {
+              const ex = Math.cos(a + k + sp2), ez = Math.sin(a + k + sp2);
+              this.seg(sp.x + dx * 1.8, sp.y, sp.z + dz * 1.8, sp.x + ex * sp.r, sp.y - 2, sp.z + ez * sp.r, COL.beam);
+            }
+          }
+          this.seg(sp.x - 1.2, sp.y, sp.z, sp.x + 1.2, sp.y, sp.z, COL.flash);
+          this.seg(sp.x, sp.y - 1, sp.z, sp.x, sp.y + 1, sp.z, COL.flash);
         } else if (sp.kind === 'steam') {
           // puffs rise, spread and drift downwind (+x), fading as they go
           for (let k = 0; k < 6; k++) {

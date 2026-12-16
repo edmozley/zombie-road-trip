@@ -416,6 +416,10 @@ export class World {
       if (forced || r < 0.1) { kind = 'city'; peak = 0.95 + r2 * 0.1; radius = 420 + r2 * 160; }
       else if (r < 0.3) { kind = 'town'; peak = 0.45 + r2 * 0.2; radius = 240 + r2 * 120; }
       else { kind = 'village'; peak = 0.26 + r2 * 0.1; radius = 130 + r2 * 60; }
+      // Rule: a town near the sea sprawls down to it (seaside towns grow
+      // along the seafront): up to 350 m bigger within 1.2 km of the coast
+      const cst = this.coast(i * HIGHWAY, j * HIGHWAY);
+      if (cst < 1200) radius += (kind === 'village' ? 150 : 350) * (1 - Math.max(0, cst - 300) / 900);
       // names in the country's own style (home: English)
       const country = this.countryAt(i * HIGHWAY, j * HIGHWAY), pool = country.names || [PREFIX, SUFFIX];
       const name = pool[0][Math.floor(rand2(i, j, this.seed, 13) * pool[0].length)] +

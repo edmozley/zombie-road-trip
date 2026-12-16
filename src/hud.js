@@ -11,12 +11,12 @@ const $ = (id) => document.getElementById(id);
 export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
-  car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff', boats: '#00e5ff',
+  car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff', boats: '#00e5ff', harbour: '#ffcc00', view: '#f0f0ff',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
-  car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains', boats: 'boats',
+  car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains', boats: 'boats', harbour: 'harbour', view: 'view',
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
@@ -143,6 +143,8 @@ export class HUD {
     for (const g of s.gunShops) all.push({ id: g.id, name: g.name, kind: 'guns', x: g.x, z: g.z, arrive: 3 });
     for (const p of s.places || []) all.push({ id: p.id, name: p.name, kind: p.type, x: p.x, z: p.z, arrive: 20 });
     for (const y of s.boatyards || []) all.push({ id: y.id, name: 'Boatyard', kind: 'boats', x: y.x, z: y.z, arrive: 8 });
+    for (const h of s.harbours || []) all.push({ id: h.id, name: h.name, kind: 'harbour', x: h.x, z: h.z, arrive: 20 });
+    for (const v of s.viewpoints || []) all.push({ id: v.id, name: v.name, kind: 'view', x: v.x, z: v.z, arrive: 10 });
     // railway stations: navigate to the lift door
     for (const L of (s.rail && s.rail.lines) || []) for (const end of [0, 1]) {
       const [x, z] = stationDoor(L, end);
@@ -154,9 +156,9 @@ export class HUD {
     // a mix: at most the 2 nearest petrol stations, then the closest towns
     // and sites out to ~6km
     let fuel = 0;
-    let guns = 0, havens = 0, depots = 0, trains = 0, yards = 0;
+    let guns = 0, havens = 0, depots = 0, trains = 0, yards = 0, ports = 0, views = 0;
     const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)
-      && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1) && (p.kind !== 'rail' || trains++ < 1) && (p.kind !== 'boats' || yards++ < 1)).slice(0, 8);
+      && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1) && (p.kind !== 'rail' || trains++ < 1) && (p.kind !== 'boats' || yards++ < 1) && (p.kind !== 'harbour' || ports++ < 1) && (p.kind !== 'view' || views++ < 1)).slice(0, 8);
     // keep a selected car's position live (it can roll), and drop it once you're back in
     if (this.selected && this.selected.kind === 'car') {
       if (!s.onFoot) this.selected = null;
@@ -364,6 +366,9 @@ export class HUD {
       ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x, yy - 4); ctx.lineTo(x + 4, yy); ctx.lineTo(x, yy + 4); ctx.lineTo(x - 4, yy); ctx.closePath(); ctx.stroke();
     }
+    // harbours (a yellow anchor-ish mark) and viewpoints (a white eye)
+    for (const h of s.harbours || []) { const [x, y] = toMap(h.x, h.z); ctx.strokeStyle = '#ffcc00'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); ctx.stroke(); }
+    for (const v of s.viewpoints || []) { const [x, y] = toMap(v.x, v.z); ctx.strokeStyle = '#f0f0ff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, 4, 2.4, 0, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#f0f0ff'; ctx.fillRect(x - 1, y - 1, 2, 2); }
     // compounds (green, walled) and food depots (yellow)
     for (const p of s.places || []) {
       const [x, y] = toMap(p.x, p.z), r = 40 * scale / 2 + 1;

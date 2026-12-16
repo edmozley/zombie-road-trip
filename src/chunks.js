@@ -12,6 +12,7 @@ import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { buildCompound, buildDepot } from './compounds.js';
 import { buildRail, railClearance } from './rail.js';
 import { boatyardFor, buildBoatyard, nearBoatyard } from './boatyards.js';
+import { seafront, harbourFor, nearHarbour, buildHarbourChunk, viewpointFor, buildViewpoint } from './seaside.js';
 import { buildSiteChunk, siteItems } from './sites.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
@@ -45,7 +46,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -60,6 +61,14 @@ export function buildChunk(world, cx, cz) {
   if (site) buildSiteChunk(world, b, out, site, x0, z0);
   const yard = boatyardFor(world, cx, cz);    // a boatyard on the river, if this chunk has one
   if (yard) buildBoatyard(world, b, out, yard);
+  // the harbours of the towns round about (each chunk draws its own pieces)
+  const hi = Math.floor(x0 / HIGHWAY), hj = Math.floor(z0 / HIGHWAY);
+  for (let i = hi; i <= hi + 1; i++) for (let j = hj; j <= hj + 1; j++) {
+    const H = harbourFor(world, world.settlementAt(i, j));
+    if (H) buildHarbourChunk(world, b, out, H, x0, z0);
+  }
+  const view = viewpointFor(world, cx, cz);   // a clifftop viewpoint, if this chunk has one
+  if (view) buildViewpoint(world, b, out, view);
   out.geo = b.build();
   return out;
 }
@@ -572,6 +581,11 @@ function buildBlock(world, b, out, bx, bz, site) {
   }
 
   // ---- Urban ----
+  // By the sea (before anything draws from rng, so no other block changes):
+  // the blocks round a harbour's quay are its car park, and a block one
+  // back from a beach is the seafront - promenade, hotels or shops
+  if (nearHarbour(world, mx, mz, 75)) { parking(world, b, out, lx0, lz0, lx1, lz1); return; }
+  if (seafront(world, b, out, lx0, lz0, lx1, lz1, d, bx, bz)) return;
   // A compound or a food depot takes the whole block (world.placeForBlock has
   // the rules). Checked before anything draws from rng, so no other block
   // changes. The gate faces a street, as front doors do.
