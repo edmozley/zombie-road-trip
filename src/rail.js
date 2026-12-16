@@ -211,7 +211,7 @@ function trackChunk(world, b, out, line, v0) {
       b.line(P(s, W - 0.3, 5.9), P(s, -0.2, 5.6), C.wire);
     }
   }
-  // pillars at block midpoints, in the central reservation
+  // pillars at block midpoints, on the verge under the track
   for (let s = Math.ceil((lo - 25) / 50) * 50 + 25; s < hi; s += 50) {
     if (s < lo) continue;
     const [x, z] = trackPos(line, s), g = world.height(x, z) - 0.5, top = railY(world, line, s) - 1;
