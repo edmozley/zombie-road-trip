@@ -13,7 +13,9 @@ import { FX } from './fx.js';
 import { HUD, relative } from './hud.js';
 import { DRIVER } from './car.js';
 import { Sky, SKIES } from './sky.js';
-import { Player, PISTOL } from './player.js';
+import { Player } from './player.js';
+import { WEAPONS, WEAPON_ORDER, AMMO, KILL_CASH, Grenades, owns } from './weapons.js';
+import { Shop } from './shop.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -87,7 +89,12 @@ const car = new Car(world, chunks, chunks.faceMat, chunks.lineMat);
 scene.add(car.root);
 const player = new Player(world, chunks);
 let onFoot = false;
+const grenades = new Grenades(world, chunks);
+const shop = new Shop();
+
 zombies = new Zombies(world, chunks, scene, Q.zombies);
+// every kill pays, in the car or on foot (a runner is worth more)
+zombies.onKill = (z) => { player.inv.cash += z.runner ? KILL_CASH.runner : KILL_CASH.walker; };
 const hud = new HUD(world);
 applyQuality();
 
@@ -108,13 +115,16 @@ const keys = new Set();
 let mouseFire = false;
 const input = { throttle: 0, steer: 0, handbrake: false, fire: false };
 addEventListener('keydown', (e) => {
+  // the shop page has the keyboard while it's open
+  if (shop.open) { e.preventDefault(); if (!e.repeat) shop.key(e.code); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) hud.cyclePOI(e.shiftKey ? -1 : 1); return; }
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'Enter' && !started) start();
   if (e.code === 'KeyR' && !gameOver) respawn();
-  if (e.code === 'KeyE' && started && !gameOver) toggleVehicle();
+  if (e.code === 'KeyE' && started && !gameOver) { if (onFoot && nearShop) openShop(); else toggleVehicle(); }
+  if (e.code === 'KeyQ' && onFoot) cycleWeapon(1);
   if (e.code === 'KeyO') setAim(AIM_MODES[(AIM_MODES.indexOf(aimMode) + 1) % AIM_MODES.length], true);
   if (e.code === 'KeyC' && !onFoot) { camMode = (camMode + 1) % CAMS.length; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
   if (e.code === 'KeyV' && !onFoot) { camMode = camMode === COCKPIT ? 0 : COCKPIT; hud.message('Camera: ' + CAM_NAMES[camMode], 1); }
@@ -127,10 +137,17 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyP') paused = !paused;
   if (e.code === 'KeyH') document.getElementById('help').classList.toggle('hidden');
+  if (e.code === 'Digit1' && onFoot) { selectWeapon(WEAPON_ORDER[0]); return; }
   if (e.code === 'Digit1') { qualityName = 'low'; applyQuality(); hud.message('Quality: LOW'); }
+  if (e.code === 'Digit2' && onFoot) { selectWeapon(WEAPON_ORDER[1]); return; }
   if (e.code === 'Digit2') { qualityName = 'medium'; applyQuality(); hud.message('Quality: MEDIUM'); }
+  if (e.code === 'Digit3' && onFoot) { selectWeapon(WEAPON_ORDER[2]); return; }
   if (e.code === 'Digit3') { qualityName = 'high'; applyQuality(); hud.message('Quality: HIGH'); }
+  if (e.code === 'Digit4' && onFoot) selectWeapon(WEAPON_ORDER[3]);
+  if (e.code === 'Digit5' && onFoot) selectWeapon(WEAPON_ORDER[4]);
 });
+// mouse wheel cycles weapons on foot
+addEventListener('wheel', (e) => { if (onFoot && !shop.open && !gameOver) cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); mouseFire = false; });
 renderer.domElement.addEventListener('mousedown', (e) => {
@@ -262,6 +279,37 @@ for (const b of document.querySelectorAll('#aim-pick button')) {
   b.addEventListener('click', (e) => { e.stopPropagation(); setAim(b.dataset.aim, false); });
 }
 
+// ---- weapons and the gun shop ----
+function selectWeapon(id) {
+  if (!id || !owns(player.inv, id)) { if (id) hud.message(`No ${WEAPONS[id].name.toLowerCase()} - try a gun shop`, 1.2); return; }
+  player.inv.current = id;
+  fireCooldown = Math.max(fireCooldown, 0.25);      // a moment to swap
+  hud.message(WEAPONS[id].name.toUpperCase(), 0.8);
+}
+function cycleWeapon(dir) {
+  const have = WEAPON_ORDER.filter((id) => owns(player.inv, id));
+  if (have.length < 2) return;
+  const i = have.indexOf(player.inv.current);
+  selectWeapon(have[(i + dir + have.length) % have.length]);
+}
+// Gun shops come from the loaded chunks (like petrol stations). You go in by
+// walking up to the glowing door.
+let nearShop = null;
+function findShop() {
+  nearShop = null;
+  if (!onFoot || player.health <= 0) return;
+  for (const ch of chunks.chunks.values()) {
+    for (const s of ch.shops) if (Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < 2.8) { nearShop = s; return; }
+  }
+}
+function openShop() {
+  unlockMouse();
+  mouseFire = false;
+  keys.clear();
+  shop.onClose = () => { if (!player.inv.owned.size && !player.inv.ammo.grenades) hud.message('Unarmed. Bold.', 2); };
+  shop.show(nearShop, player.inv);
+}
+
 // The run's score: kills, distance and time since the start (or the last resurrection)
 const run = { t: 0, dist: 0, lastX: 0, lastZ: 0 };
 function resetRun() { run.t = 0; run.dist = 0; run.lastX = NaN; zombies.kills = 0; }
@@ -299,7 +347,9 @@ function resurrect() {
   onFoot = false;
   player.active = false;
   player.health = 100;
-  player.ammo = Math.max(player.ammo, PISTOL.start);
+  // the resurrection kit includes a pistol, in case you sold yours
+  player.inv.owned.add('pistol');
+  player.inv.ammo['9mm'] = Math.max(player.inv.ammo['9mm'], 24);
   car.engineOn = true;
   car.health = Math.max(car.health, 50);
   car.fuel = Math.max(car.fuel, 25);
@@ -315,42 +365,73 @@ document.getElementById('go-restart').addEventListener('click', () => location.r
 const _fwd = new THREE.Vector3(), _muzzle = new THREE.Vector3(), _end = new THREE.Vector3();
 const _desired = new THREE.Vector3(), _look = new THREE.Vector3();
 
-// ---- the pistol on foot ----
-const _o = new THREE.Vector3(), _d = new THREE.Vector3();
+// ---- weapons on foot ----
+// Every shot starts from the same ray: from the camera through the screen
+// centre (where the crosshair is). The aim setting decides what happens when
+// that ray misses; the weapon's kind decides what the shot does.
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3(), _p = new THREE.Vector3();
+const _u = new THREE.Vector3(), _v = new THREE.Vector3();
+// a random direction within `spread` radians of `dir`
+function jitter(dir, spread, out) {
+  if (!spread) return out.copy(dir);
+  _u.set(-dir.z, 0, dir.x).normalize(); _v.crossVectors(dir, _u);
+  const a = Math.random() * Math.PI * 2, r = spread * Math.sqrt(Math.random());
+  return out.copy(dir).addScaledVector(_u, Math.cos(a) * r).addScaledVector(_v, Math.sin(a) * r).normalize();
+}
+const LASER = [1, 0.25, 0.85], PELLET = [1, 0.85, 0.5];
 function footShoot(dt) {
-  // where the crosshair points: from the camera through the screen centre
   camera.getWorldPosition(_o);
   camera.getWorldDirection(_d);
-  if (aimMode === 'auto') target = zombies.findTarget(player, 60, 0.7);
-  else if (aimMode === 'assist') target = zombies.nearestToRay(_o, _d, PISTOL.range);
+  const inv = player.inv, w = WEAPONS[inv.current];
+  if (w.kind === 'throw') target = null;
+  else if (aimMode === 'auto') target = zombies.findTarget(player, Math.min(w.range, 70), 0.7);
+  else if (aimMode === 'assist') target = zombies.nearestToRay(_o, _d, w.range);
   else target = null;
   fireCooldown -= dt;
   ammoMsgT -= dt;
   if (!input.fire || player.health <= 0 || fireCooldown > 0) return;
-  if (player.ammo <= 0) {
-    if (ammoMsgT <= 0) { hud.message('Pistol empty - find a yellow crate', 1.5); ammoMsgT = 1.5; }
+  if (inv.ammo[w.ammo] <= 0) {
+    if (ammoMsgT <= 0) { hud.message(`Out of ${AMMO[w.ammo].name.toLowerCase()} - Q to switch, or find a gun shop`, 1.6); ammoMsgT = 1.6; }
     return;
   }
-  fireCooldown = PISTOL.cooldown;
-  player.ammo--;
+  fireCooldown = w.cooldown;
+  inv.ammo[w.ammo]--;
   player.recoil = 1;
   zombies.noise = 4;
-  shake = Math.max(shake, 0.03);
+  shake = Math.max(shake, w.kind === 'spread' ? 0.08 : 0.03);
   player.muzzle(_muzzle);
-  let hit = aimMode === 'auto' ? null : zombies.rayHit(_o, _d, PISTOL.range);
-  if (!hit && target) {
-    // auto, or an assisted near-miss: the shot goes to the target's chest
-    const head = aimMode === 'auto' && Math.random() < 0.15;
-    hit = { z: target, head, x: target.x, y: target.y + (head ? 1.7 : 1.2), z2: target.z };
+
+  if (w.kind === 'throw') {
+    grenades.throw(_muzzle, _d);
+    if (!inv.ammo.grenades) cycleWeapon(1);
+    return;
   }
-  if (hit) {
-    const dmg = hit.head ? PISTOL.headDamage : PISTOL.damage;
-    zombies.hit(hit.z, dmg, _d.x * 6, 2 + Math.random() * 2, _d.z * 6);
-    _end.set(hit.x, hit.y, hit.z2);
-  } else {
-    _end.copy(_o).addScaledVector(_d, PISTOL.range);
+  // which way the shot goes: the crosshair, unless the aim setting steers it
+  // to a target (auto always; assisted only if the exact ray misses)
+  const exact = aimMode === 'auto' ? null : zombies.rayHit(_o, _d, w.range);
+  _c.copy(_d);
+  if (!exact && target) _c.set(target.x - _o.x, target.y + 1.2 - _o.y, target.z - _o.z).normalize();
+
+  if (w.kind === 'beam') {
+    // the laser burns through everything in line
+    for (const h of zombies.rayHitAll(_o, _c, w.range)) zombies.hit(h.z, w.damage, _c.x * 4, 3, _c.z * 4);
+    _end.copy(_o).addScaledVector(_c, w.range);
+    fx.tracer(_muzzle, _end, LASER, 0.14);
+    return;
   }
-  fx.tracer(_muzzle, _end);
+  const n = w.kind === 'spread' ? w.pellets : 1;
+  for (let i = 0; i < n; i++) {
+    jitter(_c, w.spread, _p);
+    const hit = zombies.rayHit(_o, _p, w.range);
+    if (hit) {
+      const k = w.knock || 6;
+      zombies.hit(hit.z, hit.head ? w.head : w.damage, _p.x * k, 2 + Math.random() * 2, _p.z * k);
+      _end.set(hit.x, hit.y, hit.z2);
+    } else {
+      _end.copy(_o).addScaledVector(_p, w.range);
+    }
+    fx.tracer(_muzzle, _end, n > 1 ? PELLET : null);
+  }
 }
 
 function shoot(dt) {
@@ -485,7 +566,7 @@ function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
   lastDt = dt;
-  if (!paused && !gameOver) {
+  if (!paused && !gameOver && !shop.open) {
     time += dt;
     readInput();
     if (!started) { input.throttle = 0; input.steer = 0; input.fire = false; }
@@ -515,7 +596,11 @@ function frame() {
     // jerry cans stay where they are (too heavy to carry)
     if (onFoot) {
       for (const p of fx.collect(player, (q) => q.type !== 'fuel')) {
-        if (p.type === 'ammo') { player.ammo += PISTOL.crate; hud.message(`+${PISTOL.crate} PISTOL ROUNDS`); }
+        if (p.type === 'ammo') {
+          // a crate holds half a pack of whatever you're holding
+          const t = WEAPONS[player.inv.current].ammo, n = Math.ceil(AMMO[t].pack / 2);
+          player.inv.ammo[t] += n; hud.message(`+${n} ${AMMO[t].name.toUpperCase()}`);
+        }
         if (p.type === 'repair') { player.health = Math.min(100, player.health + 40); hud.message('+40 HEALTH'); }
       }
     } else for (const p of fx.collect(car)) {
@@ -527,7 +612,17 @@ function frame() {
     if (started) shoot(dt);
     zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
     fx.waypoint = hud.selected;
-    fx.update(dt, time, who, target, viewDist(), (f) => player.draw(f));
+    // grenades: blasts kill everything nearby - and hurt you if you're close
+    for (const b of grenades.update(dt)) {
+      zombies.blast(b.x, b.y, b.z, WEAPONS.grenade.radius);
+      const R = WEAPONS.grenade.radius;
+      const dp = Math.hypot(player.pos.x - b.x, player.pos.z - b.z);
+      if (onFoot && dp < R) player.health = Math.max(0, player.health - 120 * (1 - dp / R));
+      const dc = Math.hypot(car.pos.x - b.x, car.pos.z - b.z);
+      if (dc < R) car.health = Math.max(0, car.health - 45 * (1 - dc / R));
+      shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
+    }
+    fx.update(dt, time, who, target, viewDist(), (f) => { player.draw(f); grenades.draw(f); });
     updateCamera(dt);
 
     if (onFoot) {
@@ -537,7 +632,11 @@ function frame() {
     } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
     else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || gameOver || player.health <= 0);
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || gameOver || shop.open || player.health <= 0);
+  findShop();
+  const promptEl = document.getElementById('prompt');
+  promptEl.classList.toggle('hidden', !nearShop || shop.open);
+  if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
   document.getElementById('hurt').style.opacity = onFoot ? Math.min(0.7, (100 - player.health) / 140 + (zombies.attackers ? 0.25 : 0)) : 0;
   const focus = onFoot ? player : car;
   const pending = chunks.update(focus.pos.x, focus.pos.z, 5);
@@ -545,13 +644,14 @@ function frame() {
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
 
-  const stations = [], water = [], pickups = [...fx.pickups.values()];
+  const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [];
   for (const ch of chunks.chunks.values()) {
     for (const s of ch.stations) stations.push(s);
+    for (const s of ch.shops) gunShops.push(s);
     water.push(ch.water);
   }
   hud.update(dt, {
-    car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
+    car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
     calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water,
   });
@@ -581,4 +681,6 @@ addEventListener('resize', () => {
 });
 
 // handy for debugging from the console
-window.zrt = { world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect };
+// fire one shot of the current weapon now (testing: headless runs few frames)
+const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
+window.zrt = { fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); } };

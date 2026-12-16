@@ -32,11 +32,13 @@
       </div>
       <div class="counts">
         <div><label id="ammo-label">AMMO</label><span id="ammo">0</span></div>
+        <div><label>CASH</label><span id="cash">£0</span></div>
         <div><label>KILLS</label><span id="kills">0</span></div>
       </div>
     </div>
     <div id="msg"></div>
     <div id="crosshair" class="hidden"></div>
+    <div id="prompt" class="hidden"></div>
     <div id="hurt"></div>
     <div id="help" class="hidden">
       <b>W / S</b> accelerate / brake &amp; reverse<br>
@@ -44,6 +46,7 @@
       <b>Mouse / F</b> fire (auto-aims ahead)<br>
       <b>E</b> get out / get in &nbsp; on foot: <b>W A S D</b> walk, <b>Shift</b> run, <b>Space</b> jump, <b>mouse</b> aim<br>
       <b>O</b> aim setting: mouse / assisted / auto<br>
+      On foot: <b>Q</b> / wheel / <b>1-5</b> switch weapon &nbsp; <b>E</b> at a red <span style="color:#ff2a2a">GUNS</span> door: shop<br>
       <b>C</b> camera &nbsp; <b>V</b> cockpit &nbsp; <b>K</b> sky &nbsp; <b>R</b> respawn &nbsp; <b>P</b> pause<br>
       <b>Tab</b> pick a destination (or click one in NEARBY)<br>
       <b>1 / 2 / 3</b> quality low / medium / high<br>
@@ -64,6 +67,24 @@
       <button data-aim="mouse">Mouse</button><button data-aim="assist">Assisted</button><button data-aim="auto">Auto</button>
     </div>
     <p class="go">click or press ENTER to start</p>
+  </div>
+
+  <div id="shop" class="hidden">
+    <div class="shop-glass">
+      <header>
+        <div class="shop-brand"><small>LICENSED FIREARMS DEALER · EST. BEFORE THE END</small><h1 id="shop-name">Gun shop</h1></div>
+        <div class="shop-wallet"><small>YOUR CASH</small><span id="shop-cash">£0</span></div>
+        <button id="shop-leave">Leave</button>
+      </header>
+      <nav><button class="shop-tab on" data-tab="buy">Buy</button><button class="shop-tab" data-tab="sell">Sell</button>
+        <p id="shop-say"></p></nav>
+      <div class="shop-body">
+        <div id="shop-list"></div>
+        <div id="shop-view"></div>
+        <div id="shop-detail"></div>
+      </div>
+      <footer>↑ ↓ choose · ← → buy / sell · Enter to deal · drag the model to spin it · E or Esc to leave</footer>
+    </div>
   </div>
 
   <div id="gameover" class="hidden">

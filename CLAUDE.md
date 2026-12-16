@@ -31,7 +31,9 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `geo.js` | `GeoBuilder` (faces, decals, lines, surface weights) and 2D footprint helpers |
 | `ground.js` | One ShaderMaterial for all faces: grass, sand, rock, snow, pavements, concrete, water, lit windows |
 | `car.js` | Arcade physics, collisions, the car model, and the cockpit interior with moving needles and steering wheel |
-| `player.js` | On foot: walking, jumping, collisions, the pistol (`PISTOL` stats) and the cyan figure, drawn into the FX buffer (no extra draw calls) |
+| `player.js` | On foot: walking, jumping, collisions, the inventory (`player.inv`) and the cyan figure holding the selected weapon, drawn into the FX buffer (no extra draw calls) |
+| `weapons.js` | The five weapons (stats, prices, ammo packs, wireframe models shared by the hands and the shop), `KILL_CASH`, `SELL_RATE`, and thrown `Grenades` |
+| `shop.js` | The gun shop page: DOM overlay plus its own small turntable renderer, created on open and disposed on close |
 | `zombies.js` | Spawning, AI and the batched rendering |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |

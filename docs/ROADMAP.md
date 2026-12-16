@@ -18,6 +18,7 @@ _Last updated: 2026-12-16_
 13. The NEARBY points-of-interest panel with waypoint navigation and a beacon
 14. The cockpit camera with working dials, steering wheel and sat-nav; the drone camera
 15. On foot: E to get out and back in, walking/running/jumping, a pistol, an over-the-shoulder camera, the aim setting (mouse / assisted / auto), game over with a score and resurrection at your car
+16. Gun shops in town centres (red neon GUNS sign, door registered in `out.shops`), cash from kills, five weapons (pistol, shotgun, machine gun, grenades, laser rifle) with their own ammo, and a glossy shop page with a turning 3D model, stats, buying and selling at half price
 
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
@@ -33,7 +34,8 @@ _Last updated: 2026-12-16_
 
 ## Ideas: next steps (agreed or likely)
 - **Other vehicles, all stealable (agreed 16 Dec):** `Car` becomes a `Vehicle` with a spec (size, model, engine, grip, weight, armour, weapon). Placed by rules: motorbikes in towns, vans and trucks at petrol stations and car parks, buggies in the desert, armoured vehicles or a tank at military bases. "Your vehicle" is whichever you last got out of.
-- **More weapons on foot:** shotgun (spread, knockback), rifle; separate ammo per weapon.
+- **Car upgrades in shops:** turret ammo, armour, a better turret (garages rather than gun shops?).
+- **Saving:** cash and weapons are lost on reload; saving to localStorage would make the shop matter more.
 - **On foot loose ends:** bullets go through buildings (no wall check on the shot); you can't enter buildings (they're solid).
 - **Sound:** engine pitch from speed, gunfire, zombie groans, splashes, radio static.
 - **Gamepad support:** the Gamepad API is easy to add to `readInput`.

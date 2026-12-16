@@ -1,5 +1,6 @@
-// The player on foot: walking, jumping, collisions, the pistol, and the
-// cyan wireframe figure.
+// The player on foot: walking, jumping, collisions, the inventory (cash,
+// weapons, ammo - see weapons.js), and the cyan wireframe figure holding
+// whichever weapon is selected.
 //
 // Rules:
 //  - The figure is drawn into the FX dynamic line buffer (fx.seg), so being on
@@ -13,6 +14,7 @@
 import * as THREE from 'three';
 import { rgb } from './geo.js';
 import { clamp } from './noise.js';
+import { newInventory, weaponModel } from './weapons.js';
 
 const G = 22;
 const RADIUS = 0.45;
@@ -21,15 +23,6 @@ const WALK = 4.2, SPRINT = 7.6;      // m/s (a brisk walk, a flat-out run)
 // figure into parts, which reads far better than one colour all over
 const BODY = rgb(0x3ce8ff), HEAD = rgb(0xb8f6ff), TROUSERS = rgb(0x3d6bff), BOOT = rgb(0xa8a8bc),
   PACK = rgb(0xff8a00), GUN = rgb(0xffe23c);
-
-export const PISTOL = {
-  range: 80,          // metres
-  cooldown: 0.22,     // seconds between shots (hold to keep firing)
-  damage: 1,          // a walker takes two body shots, a runner one
-  headDamage: 3,      // a head shot always kills
-  start: 48,          // rounds you get out of the car with
-  crate: 24,          // rounds in an ammo crate on foot
-};
 
 export class Player {
   constructor(world, chunks) {
@@ -41,7 +34,7 @@ export class Player {
     this.heading = 0;      // body facing = aim yaw (shared name with the car so the HUD can follow either)
     this.pitch = 0;        // aim pitch, + is up
     this.health = 100;
-    this.ammo = PISTOL.start;
+    this.inv = newInventory();
     this.vy = 0;
     this.onGround = true;
     this.phase = 0;
@@ -205,12 +198,16 @@ export class Player {
     limb([-0.24, shY - 0.04, 0], eL, 0.055, BODY);
     limb(eL, [-0.1, gy - 0.03, reach - 0.03], 0.045, BODY);
     box(-0.11, gy - 0.07, reach - 0.08, 0.03, gy + 0.03, reach + 0.02, HEAD);    // hands
-    // pistol: barrel, grip and a trigger guard
-    const gz = reach + 0.02, up = Math.sin(this.pitch) * 0.22;
-    seg([-0.04, gy + 0.06, gz - 0.04], [-0.04, gy + 0.06 + up, gz + 0.22], GUN);
-    seg([-0.04, gy + 0.1, gz - 0.04], [-0.04, gy + 0.1 + up, gz + 0.22], GUN);
-    seg([-0.04, gy + 0.06 + up, gz + 0.22], [-0.04, gy + 0.1 + up, gz + 0.22], GUN);
-    seg([-0.04, gy + 0.06, gz - 0.02], [-0.04, gy - 0.08, gz - 0.06], GUN);
-    seg([-0.04, gy + 0.01, gz + 0.02], [-0.04, gy - 0.04, gz + 0.06], GUN);
+    // the selected weapon, from its model: tilted with the aim, kicked back by recoil
+    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const hx = -0.04, hy = gy, hz = reach + 0.02;
+    const grenade = this.inv.current === 'grenade';
+    for (const m of weaponModel(this.inv.current)) {
+      // drawn 30% over real size: at real size a gun is a few thin lines from
+      // over the shoulder (games cheat this way too)
+      const put = (x, y, z) => { x *= 1.3; y *= 1.3; z *= 1.3;
+        return grenade ? [hx + x, hy + y + 0.05, hz + z] : [hx + x, hy + y * cp + z * sp, hz + z * cp - y * sp]; };
+      seg(put(m[0], m[1], m[2]), put(m[3], m[4], m[5]), m[6]);
+    }
   }
 }

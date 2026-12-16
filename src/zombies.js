@@ -73,6 +73,7 @@ export class Zombies {
       z.spin = (Math.random() * 6 + 4) * (Math.random() < 0.5 ? -1 : 1);
       z.deadT = 0;
       this.kills++;
+      if (this.onKill) this.onKill(z);     // cash for the kill (main.js)
       return true;
     }
     z.x += kx * 0.05; z.z += kz * 0.05;
@@ -238,6 +239,39 @@ export class Zombies {
       bestT = t; best = { z, t, head: h > 1.5, x: qx, y: qy, z2: qz };
     }
     return best;
+  }
+
+  // Every zombie a ray passes through, nearest first (the laser goes through
+  // a whole queue of them)
+  rayHitAll(o, d, range, r = 0.38) {
+    const hh = d.x * d.x + d.z * d.z, out = [];
+    if (hh < 1e-6) return out;
+    for (const z of this.list) {
+      if (z.state === 'dead') continue;
+      const t = ((z.x - o.x) * d.x + (z.z - o.z) * d.z) / hh;
+      if (t < 0 || t > range) continue;
+      const qx = o.x + d.x * t, qy = o.y + d.y * t, qz = o.z + d.z * t;
+      if (Math.hypot(qx - z.x, qz - z.z) > r) continue;
+      const h = qy - z.y;
+      if (h < 0 || h > 1.9) continue;
+      out.push({ z, t, head: h > 1.5, x: qx, y: qy, z2: qz });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+
+  // A blast: everything within `radius` dies, thrown outwards and upwards.
+  // Returns the zombies it killed (for the cash).
+  blast(x, y, z, radius) {
+    const killed = [];
+    for (const zb of this.list) {
+      if (zb.state === 'dead') continue;
+      const dx = zb.x - x, dz = zb.z - z, d = Math.hypot(dx, dz);
+      if (d > radius || Math.abs(zb.y - y) > radius) continue;
+      const k = (1 - d / radius) * 18 + 4;
+      if (this.hit(zb, 99, dx / (d || 1) * k, 6 + k * 0.6, dz / (d || 1) * k)) killed.push(zb);
+    }
+    this.noise = 6;
+    return killed;
   }
 
   // Assisted aim: the living zombie nearest the crosshair, if it's within

@@ -22,10 +22,28 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **Rivers** wind across the country; highways bridge them | **Wind farms** sit on the hills above town |
 | ![On foot with the pistol, facing a horde](docs/images/on-foot.png) | ![The game-over screen](docs/images/game-over.png) |
 | **On foot**: get out with E and take on the horde with a pistol | **Die on foot** and it's game over, with a score and an offer you can't refuse |
+| ![A gun shop in town, with its neon sign](docs/images/gun-shop.png) | ![The laser rifle burning through a queue of zombies](docs/images/laser.png) |
+| **Gun shops** trade in town centres: walk up to the red door | **The laser rifle** goes straight through a whole queue of them |
+
+![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
 ## On foot
 
 Press **E** to get out of the car and walk, with a pistol. The car stays where you left it and shows on the minimap and in NEARBY. Aiming on foot is a setting (**Mouse**, **Assisted** or **Auto**). Ammo crates fill the pistol, repair kits patch you up, and dying on foot is game over: you get your score, and an offer of resurrection at your car.
+
+## Gun shops and weapons
+
+Kills earn cash (£10 a walker, £15 a runner, in the car or on foot). Spend it in the **gun shops** in town and city centres: look for the red neon GUNS sign, or the red squares on the minimap. Walk up to the door and press **E**, and the game pauses for a glossy shop page with each weapon turning on a turntable, its stats, the price, and its ammo. Shops buy back at half price.
+
+| Weapon | Price | Ammo | What it does |
+|---|---|---|---|
+| Pistol | £150 (you start with one) | 9mm, 24 for £20 | Two body shots or one head shot |
+| Shotgun | £450 | shells, 8 for £30 | Eight pellets in a cone: brutal up close |
+| Machine gun | £900 | 5.56, 60 for £45 | Hold the trigger |
+| Hand grenades | | 3 for £75 | Lobbed, 2.2 s fuse, kills everything within 7.5 m (you too) |
+| Laser rifle | £2,000 | power cells, 12 for £90 | The beam goes through every zombie in line |
+
+On foot, switch weapons with **Q**, the mouse wheel or **1-5**.
 
 ## Run it
 
@@ -55,6 +73,8 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | On foot: W A S D, Shift, Space | walk, run, jump |
 | On foot: mouse or arrow keys | aim (click once to capture the mouse; Esc frees it) |
 | O | aim setting on foot: mouse / assisted / auto (also on the start screen) |
+| On foot: Q, mouse wheel, 1-5 | switch weapon (in the car 1-3 still set the quality) |
+| E at a red GUNS door | go into the gun shop |
 | C | camera: chase / far / close / drone / cockpit |
 | V | jump straight to / from the cockpit view |
 | Tab / Shift+Tab | pick a destination from NEARBY (or click it) |
@@ -79,7 +99,9 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/world.js` | terrain height, biomes, settlements, urban density |
 | `src/chunks.js` | builds and streams 100 m chunks: terrain, roads, pavements, buildings |
 | `src/car.js` | arcade driving |
-| `src/player.js` | on foot: walking, jumping, collisions, the pistol, the wireframe figure |
+| `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
+| `src/weapons.js` | the five weapons: stats, prices, ammo, wireframe models; thrown grenades |
+| `src/shop.js` | the gun shop page and its turntable renderer |
 | `src/zombies.js` | horde AI, drawn in one batch |
 | `src/fx.js` | pickups, tracers, target marker |
 | `src/buildings.js` | tower styles, rooftops, walls, street furniture |

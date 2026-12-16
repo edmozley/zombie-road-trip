@@ -41,7 +41,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -520,6 +520,11 @@ function buildBlock(world, b, out, bx, bz, site) {
   if (d < ZONE.CITY) { nx = 2; nz = 2; }
   else if (d < ZONE.DOWNTOWN && rng() < 0.5) { if (rng() < 0.5) nx = 2; else nz = 2; }
 
+  // Rule: gun shops trade in town and city centres, roughly one block in
+  // seven (a little more in cities), at most one per block, in a shop unit
+  let gunShop = d >= ZONE.TOWN && rand2(bx, bz, world.seed, 41) < (d >= ZONE.CITY ? 0.18 : 0.14);
+  const GUN_NAMES = ['Arms', 'Guns & Ammo', 'Armoury', 'Firearms', 'Outfitters'];
+
   let n = 0;
   for (let ix = 0; ix < nx; ix++) {
     for (let iz = 0; iz < nz; iz++) {
@@ -555,7 +560,15 @@ function buildBlock(world, b, out, bx, bz, site) {
       const front = choice[Math.floor(rng() * choice.length)][0];
       if (floors >= 25) skyscraper(world, b, out, ax, az, bxx, bzz, floors, rng, front);
       else if (floors >= 6) office(world, b, out, ax, az, bxx, bzz, floors, rng, front);
-      else if (ld >= ZONE.TOWN && floors >= 2) shop(world, b, out, ax, az, bxx, bzz, floors, rng, front);
+      else if (ld >= ZONE.TOWN && floors >= 2) {
+        let gun = null;
+        if (gunShop) {
+          const town = world.densityInfo(mx, mz).s;
+          gun = { name: `${town ? town.name : 'Wasteland'} ${GUN_NAMES[Math.floor(rand2(bx, bz, world.seed, 42) * GUN_NAMES.length)]}` };
+          gunShop = false;
+        }
+        shop(world, b, out, ax, az, bxx, bzz, floors, rng, front, gun);
+      }
       else house(world, b, out, ax, az, bxx, bzz, floors, rng, ld < ZONE.TOWN, C.fence, front);
     }
   }

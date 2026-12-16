@@ -10,13 +10,15 @@ const $ = (id) => document.getElementById(id);
 export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
-  car: '#ff8a00',
+  car: '#ff8a00', guns: '#ff2a2a',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
-  car: 'parked',
+  car: 'parked', guns: 'guns',
 };
+const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
+const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
 // Where is (x,z) relative to the car? right/fwd in metres from the driver's
@@ -44,7 +46,7 @@ export class HUD {
       fps: $('fps'), debug: $('debug'), place: $('place'),
       speed: $('speed'), fuel: $('fuel-bar'), health: $('health-bar'),
       ammo: $('ammo'), kills: $('kills'), msg: $('msg'),
-      bar1: $('bar1-label'), bar2: $('bar2-label'), ammoLabel: $('ammo-label'),
+      bar1: $('bar1-label'), bar2: $('bar2-label'), ammoLabel: $('ammo-label'), cash: $('cash'),
     };
     this.footMode = null;
     this.map = $('minimap');
@@ -80,14 +82,22 @@ export class HUD {
       this.footMode = s.onFoot;
       this.el.bar1.textContent = s.onFoot ? 'HEALTH' : 'PETROL';
       this.el.bar2.textContent = s.onFoot ? 'CAR' : 'ARMOUR';
-      this.el.ammoLabel.textContent = s.onFoot ? 'PISTOL' : 'AMMO';
     }
+    // on foot: the weapon in your hands and its ammo; in the car: the turret
+    if (s.onFoot) {
+      const w = WEAPON_LABEL[s.inv.current] || 'GUN', t = AMMO_OF[s.inv.current];
+      this.el.ammoLabel.textContent = w;
+      this.el.ammo.textContent = s.inv.ammo[t];
+    } else {
+      this.el.ammoLabel.textContent = 'AMMO';
+    }
+    this.el.cash.textContent = '£' + s.inv.cash;
     const b1 = s.onFoot ? s.car.health : s.car.fuel, b2 = s.onFoot ? s.vehicle.health : s.car.health;
     this.el.fuel.style.width = b1 + '%';
     this.el.fuel.style.background = s.onFoot ? (b1 < 30 ? '#ff3b3b' : '#3ce8ff') : (b1 < 20 ? '#ff3b3b' : '#ff9a3c');
     this.el.health.style.width = b2 + '%';
     this.el.health.style.background = b2 < 30 ? '#ff3b3b' : '#3cff7a';
-    this.el.ammo.textContent = s.car.ammo;
+    if (!s.onFoot) this.el.ammo.textContent = s.car.ammo;
     this.el.kills.textContent = s.kills;
 
     this.placeT -= dt;
@@ -124,13 +134,15 @@ export class HUD {
     }
     // on foot, your car is the most important place in the world
     if (s.onFoot) all.push({ id: 'car', name: 'Your car', kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
+    for (const g of s.gunShops) all.push({ id: g.id, name: g.name, kind: 'guns', x: g.x, z: g.z, arrive: 3 });
     for (const p of s.stations) all.push({ id: `p${Math.round(p.x)},${Math.round(p.z)}`, name: 'Petrol station', kind: 'petrol', x: p.x, z: p.z, arrive: 15 });
     for (const p of all) p.dist = Math.hypot(p.x - cx, p.z - cz);
     all.sort((a, b) => a.dist - b.dist);
     // a mix: at most the 2 nearest petrol stations, then the closest towns
     // and sites out to ~6km
     let fuel = 0;
-    const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2)).slice(0, 8);
+    let guns = 0;
+    const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)).slice(0, 8);
     // keep a selected car's position live (it can roll), and drop it once you're back in
     if (this.selected && this.selected.kind === 'car') {
       if (!s.onFoot) this.selected = null;
@@ -296,6 +308,12 @@ export class HUD {
     // petrol stations
     ctx.fillStyle = '#33ff66';
     for (const st of s.stations) { const [x, y] = toMap(st.x, st.z); ctx.fillRect(x - 3, y - 3, 6, 6); }
+    // gun shops: red squares with a white centre
+    for (const g of s.gunShops) {
+      const [x, y] = toMap(g.x, g.z);
+      ctx.fillStyle = '#ff2a2a'; ctx.fillRect(x - 4, y - 4, 8, 8);
+      ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
     // pickups
     for (const p of s.pickups) {
       const [x, y] = toMap(p.x, p.z);

@@ -93,3 +93,72 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #gameover button { font-size: 16px; padding: 8px 22px; margin: 0 6px; }
 #gameover #go-resurrect { border-color: #ff8a00; color: #ff8a00; }
 #gameover .small { font-size: 11px; opacity: 0.5; margin-top: 18px; }
+
+/* ---- gun shops ---- */
+#prompt { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-size: 14px;
+  letter-spacing: 1px; background: rgba(0, 0, 0, 0.7); border: 1px solid #ff2a2a; color: #fff; box-shadow: 0 0 12px rgba(255, 42, 42, 0.4); }
+#prompt b { color: #ff2a2a; margin-right: 6px; }
+#cash { color: #3cff7a; }
+
+/* The shop page: glass over the paused game. A clean sans face here, unlike
+   the monospace HUD, so it reads like a slick online shop. */
+#shop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 5;
+  background: radial-gradient(ellipse at 50% 30%, rgba(30, 10, 40, 0.55), rgba(0, 0, 0, 0.88));
+  backdrop-filter: blur(6px) saturate(1.3); font-family: "Segoe UI", system-ui, sans-serif; }
+.shop-glass { width: min(1180px, 96vw); height: min(700px, 92vh); display: flex; flex-direction: column; border-radius: 18px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 40%, rgba(255, 42, 90, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  overflow: hidden; position: relative; }
+.shop-glass::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 46%; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0)); }
+.shop-glass header { display: flex; align-items: center; gap: 24px; padding: 20px 28px 14px; }
+.shop-brand { flex: 1; }
+.shop-brand small, .shop-wallet small { display: block; font-size: 10px; letter-spacing: 3px; color: rgba(255, 255, 255, 0.45); }
+.shop-brand h1 { margin: 2px 0 0; font-size: 32px; font-weight: 700; letter-spacing: 1px;
+  background: linear-gradient(90deg, #fff, #ff7a9a 60%, #ff2a2a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.shop-wallet { text-align: right; }
+.shop-wallet span { font-size: 28px; font-weight: 700; color: #3cff7a; text-shadow: 0 0 14px rgba(60, 255, 122, 0.45); }
+.shop-glass button { font: inherit; cursor: pointer; border-radius: 10px; }
+#shop-leave { padding: 9px 20px; background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); }
+#shop-leave:hover { background: rgba(255, 255, 255, 0.16); }
+.shop-glass nav { display: flex; align-items: center; gap: 8px; padding: 0 28px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.shop-tab { padding: 7px 22px; background: transparent; color: rgba(255, 255, 255, 0.6); border: 1px solid rgba(255, 255, 255, 0.15); }
+.shop-tab.on { background: linear-gradient(180deg, #ff4a6a, #c0103a); color: #fff; border-color: #ff6a8a; box-shadow: 0 4px 18px rgba(255, 42, 90, 0.45); }
+#shop-say { flex: 1; text-align: right; margin: 0; font-style: italic; color: rgba(255, 220, 230, 0.75); font-size: 14px; }
+.shop-body { flex: 1; display: grid; grid-template-columns: 270px 1fr 340px; min-height: 0; }
+#shop-list { padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; border-right: 1px solid rgba(255, 255, 255, 0.06); }
+.shop-item { display: flex; align-items: center; gap: 8px; padding: 13px 14px; text-align: left; color: #fff;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); transition: background 0.15s, border-color 0.15s, transform 0.15s; }
+.shop-item:hover { background: rgba(255, 255, 255, 0.08); transform: translateX(2px); }
+.shop-item.on { background: linear-gradient(90deg, rgba(255, 42, 90, 0.28), rgba(255, 42, 90, 0.06)); border-color: rgba(255, 90, 130, 0.7); }
+.shop-item .n { flex: 1; font-weight: 600; }
+.shop-item .p { color: #ffe23c; font-weight: 600; }
+.shop-item .badge { font-size: 10px; letter-spacing: 1px; padding: 2px 7px; border-radius: 20px; background: rgba(60, 255, 122, 0.15); color: #3cff7a; }
+.shop-empty { color: rgba(255, 255, 255, 0.5); font-size: 14px; padding: 8px; }
+#shop-view { position: relative; cursor: grab; min-height: 0;
+  background: radial-gradient(ellipse at 50% 62%, rgba(60, 232, 255, 0.12), rgba(0, 0, 0, 0) 60%); }
+#shop-view:active { cursor: grabbing; }
+#shop-view canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important;
+  filter: drop-shadow(0 0 4px rgba(120, 240, 255, 0.9)) drop-shadow(0 0 14px rgba(60, 232, 255, 0.45)); }
+#shop-view::after { content: attr(data-name); position: absolute; left: 0; right: 0; bottom: 18px; text-align: center;
+  font-size: 13px; letter-spacing: 6px; text-transform: uppercase; color: rgba(255, 255, 255, 0.35); }
+#shop-detail { padding: 22px 26px; overflow-y: auto; border-left: 1px solid rgba(255, 255, 255, 0.06); color: #eef; }
+#shop-detail h2 { margin: 0 0 8px; font-size: 26px; }
+#shop-detail .blurb { color: rgba(230, 235, 255, 0.75); line-height: 1.5; font-size: 14px; margin: 0 0 18px; }
+.stat { display: grid; grid-template-columns: 76px 1fr 86px; align-items: center; gap: 10px; margin: 9px 0; font-size: 12px; }
+.stat label { color: rgba(255, 255, 255, 0.55); }
+.stat .track { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.stat .track div { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #3ce8ff, #ff4ad8); box-shadow: 0 0 10px rgba(255, 74, 216, 0.6); }
+.stat span { text-align: right; color: rgba(255, 255, 255, 0.8); }
+.deal, .ammo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 20px; padding: 14px 16px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); }
+.ammo > div { flex: 1; display: flex; flex-direction: column; }
+.ammo > div span { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.big { font-size: 26px; font-weight: 700; color: #ffe23c; text-shadow: 0 0 12px rgba(255, 226, 60, 0.35); }
+.deal .big { margin-right: auto; }
+.act { padding: 10px 26px; font-weight: 700; color: #fff; border: 0; background: linear-gradient(180deg, #ff4a6a, #c0103a);
+  box-shadow: 0 6px 20px rgba(255, 42, 90, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35); transition: transform 0.1s, box-shadow 0.15s; }
+.act:hover:not([disabled]) { transform: translateY(-1px); box-shadow: 0 8px 26px rgba(255, 42, 90, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.act[disabled] { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.4); box-shadow: none; cursor: default; }
+.why { width: 100%; font-size: 12px; color: #ff7a8a; }
+.shop-glass footer { padding: 10px 28px; font-size: 11px; letter-spacing: 1px; color: rgba(255, 255, 255, 0.35); border-top: 1px solid rgba(255, 255, 255, 0.06); }

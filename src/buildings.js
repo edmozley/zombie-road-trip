@@ -430,7 +430,35 @@ export function office(world, b, out, ax, az, bx, bz, floors, rng, front = 'n') 
 // =====================================================================
 // Shops: display windows + door, awning, sign, paned windows upstairs
 // =====================================================================
-export function shop(world, b, out, ax, az, bx, bz, floors, rng, front = 'n') {
+// Neon letters on a wall, a little stroke font (only the letters we need).
+// Each glyph is polylines in a 0..0.6 wide, 0..1 high box.
+const GLYPHS = {
+  G: [[[0.6, 1], [0, 1], [0, 0], [0.6, 0], [0.6, 0.45], [0.3, 0.45]]],
+  U: [[[0, 1], [0, 0], [0.6, 0], [0.6, 1]]],
+  N: [[[0, 0], [0, 1], [0.6, 0], [0.6, 1]]],
+  S: [[[0.6, 1], [0, 1], [0, 0.5], [0.6, 0.5], [0.6, 0], [0, 0]]],
+};
+// TRAP: a wall's `along` direction runs to the LEFT of someone standing in
+// front of it looking at it (see boxFaces), so text is laid out with u
+// DECREASING as you read, or every sign comes out mirrored.
+function wallText(b, f, uc, y0, h, text, col, out = 0.35) {
+  const adv = h * 0.85, W = adv * text.length - h * 0.25;
+  let x = 0;
+  for (const ch of text) {
+    for (const line of GLYPHS[ch] || []) {
+      for (let i = 0; i < line.length - 1; i++) {
+        const [ax0, ay0] = line[i], [bx0, by0] = line[i + 1];
+        b.line(fp(f, uc + W / 2 - (x + ax0 * h), y0 + ay0 * h, out), fp(f, uc + W / 2 - (x + bx0 * h), y0 + by0 * h, out), col);
+      }
+    }
+    x += adv;
+  }
+}
+
+// gun: null for an ordinary shop, or { name } for a gun shop: same building,
+// but a red neon GUNS sign, and its door is registered in out.shops so the
+// player can walk in.
+export function shop(world, b, out, ax, az, bx, bz, floors, rng, front = 'n', gun = null) {
   // shops sit right up against the pavement
   const [x0, z0, x1, z1] = snapFront(...shrink(ax, az, bx, bz, 0.8 + rng() * 0.15, rng), ax, az, bx, bz, front, 0.3);
   const g = groundRange(world, x0, z0, x1, z1);
@@ -444,6 +472,7 @@ export function shop(world, b, out, ax, az, bx, bz, floors, rng, front = 'n') {
 
   // shop front: big display windows either side of a door in the middle bay
   const sg = bays(F.len, 4, 0.6, true);
+  const doorU = sg ? sg.start + sg.w * (Math.floor(sg.n / 2) + 0.5) : F.len / 2;
   if (sg) {
     const mid = Math.floor(sg.n / 2);
     for (let i = 0; i < sg.n; i++) {
@@ -462,13 +491,21 @@ export function shop(world, b, out, ax, az, bx, bz, floors, rng, front = 'n') {
   b.line(fp(F, 0, base + 3.4, aw), fp(F, F.len, base + 3.4, aw), col);
   for (let i = 0; i <= 6; i++) { const u = F.len * i / 6; b.line(fp(F, u, base + 3.9, 0), fp(F, u, base + 3.4, aw), col); }
   // sign above the awning
-  const sc = pick(rng, PAL.sign), sw = F.len * (0.3 + rng() * 0.25);
+  const sc = gun ? GUN_RED : pick(rng, PAL.sign), sw = gun ? Math.min(F.len * 0.7, 7) : F.len * (0.3 + rng() * 0.25);
   wallBox(b, F, F.len / 2 - sw / 2, F.len / 2 + sw / 2, base + 4.2, base + 5.4, 0, 0.3, sc);
+  if (gun) {
+    wallText(b, F, F.len / 2, base + 4.4, 0.8, 'GUNS', GUN_NEON);
+    door(b, F, doorU, base, 1.8, 2.4, GUN_NEON);                 // the door glows too: this one's open
+    const d = fp(F, doorU, base, 1.6);
+    out.shops.push({ id: `g${Math.round(d[0])},${Math.round(d[2])}`, name: gun.name, x: d[0], y: d[1], z: d[2], nx: F.n[0], nz: F.n[1] });
+  }
   // parapet
   b.rect(x0 + 0.4, top + 0.8, z0 + 0.4, x1 - 0.4, z1 - 0.4, col);
   if (rng() < 0.3) billboard(b, (x0 + x1) / 2, (z0 + z1) / 2, top, Math.min(x1 - x0, 12) * 0.8, true, rng);
   out.colliders.push({ x0, z0, x1, z1, top });
 }
+
+const GUN_RED = rgb(0x8a1010), GUN_NEON = rgb(0xff2a2a);
 
 // =====================================================================
 // Houses: front door under a porch, paned windows, gable roof, chimney

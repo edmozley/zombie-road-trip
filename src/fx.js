@@ -14,7 +14,7 @@ const COL = {
 const MAXV = 20000;
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
-  spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00',
+  spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
 };
 const RESPAWN_MS = 120000;
 
@@ -119,8 +119,9 @@ export class FX {
     return got;
   }
 
-  tracer(a, b) {
-    this.tracers.push({ a: a.clone(), b: b.clone(), life: 0.07 });
+  // col: null = the usual yellow; life: how long it stays (the laser lingers)
+  tracer(a, b, col = null, life = 0.07) {
+    this.tracers.push({ a: a.clone(), b: b.clone(), life, col });
   }
 
   // ---- drawing helpers ----
@@ -197,7 +198,13 @@ export class FX {
       const t = this.tracers[i];
       t.life -= dt;
       if (t.life <= 0) { this.tracers.splice(i, 1); continue; }
-      this.seg(t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, COL.tracer);
+      this.seg(t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.col || COL.tracer);
+      if (t.life > 0.08) {
+        // a beam: two more lines just off the core, so it reads thicker
+        const o = 0.05;
+        this.seg(t.a.x + o, t.a.y, t.a.z, t.b.x + o, t.b.y, t.b.z, t.col);
+        this.seg(t.a.x, t.a.y + o, t.a.z, t.b.x, t.b.y + o, t.b.z, t.col);
+      }
       // little impact star
       const s = 0.5;
       this.seg(t.b.x - s, t.b.y, t.b.z, t.b.x + s, t.b.y, t.b.z, COL.flash);
