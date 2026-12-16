@@ -23,6 +23,7 @@ import { SPECS, GUNS, TAKEN, Fleet } from './vehicles.js';
 import { Dragon, DRAGON } from './dragon.js';
 import { Turrets } from './compounds.js';
 import { Missions } from './missions.js';
+import { linesNear, trainAt, nextAt, drawTrain, railPos, railY, stationDoor, RAIL } from './rail.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -183,7 +184,12 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Enter' && !started) start();
   if (e.code === 'KeyR' && !gameOver) respawn();
-  if (e.code === 'KeyE' && started && !gameOver) { if (onFoot && nearShop) openShop(); else toggleVehicle(); }
+  if (e.code === 'KeyE' && started && !gameOver) {
+    if (riding) { const st = trainAt(riding.line, time); if (st.end !== null) leaveTrain({ line: riding.line, end: st.end }); else hud.message('Wait for the next stop', 1); }
+    else if (onFoot && nearShop) openShop();
+    else if (platformNearby()) boardTrain(platformNearby());
+    else toggleVehicle();
+  }
   if (e.code === 'KeyQ' && onFoot) cycleWeapon(1);
   if (e.code === 'KeyM' && started && !gameOver) openBoard();
   if (e.code === 'KeyO') setAim(AIM_MODES[(AIM_MODES.indexOf(aimMode) + 1) % AIM_MODES.length], true);
@@ -713,6 +719,7 @@ function footCamera(dt) {
 const _camCols = [];
 
 function updateCamera(dt) {
+  if (riding) return trainCamera(dt);
   if (onFoot) return footCamera(dt);
   const cockpit = camMode === COCKPIT && !!car.spec.cockpit;
   if (cockpit !== wasCockpit) {
@@ -770,6 +777,54 @@ let lastDt = 0;
 camera.position.set(car.pos.x, car.pos.y + 5, car.pos.z - 12);
 
 const focusPos = () => (onFoot ? player.pos : car.pos);
+// ---- trains: the lines near you, whether you're riding one
+let railLines = [], railT = 0, riding = null;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// the station door you're standing at (on foot, on the pavement)
+function platformNearby() {
+  if (!onFoot || riding || !player.onGround) return null;
+  for (const ch of chunks.chunks.values()) for (const p of ch.platforms) if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 3.2) return p;
+  return null;
+}
+function boardTrain(p) {
+  const st = trainAt(p.line, time);
+  if (st.end !== p.end) { hud.message(`The train to ${p.dest} is due in ${mmss(nextAt(p.line, p.end, time))}`, 2.5); return; }
+  riding = { line: p.line };
+  player.active = false;
+  unlockMouse();
+  mouseFire = false;
+  hud.message(`All aboard for ${p.dest}`, 2.5);
+}
+function leaveTrain(st) {
+  const [x, z] = stationDoor(st.line || riding.line, st.end);
+  riding = null;
+  player.active = true;
+  player.place(x, z, player.heading);
+  hud.message('Mind the gap', 1.5);
+  lockMouse();
+}
+// on the train: you go where it goes
+function ride(dt) {
+  const L = riding.line, st = trainAt(L, time);
+  const [x, z] = railPos(L, st.s, 0);
+  player.pos.set(x, railY(world, L, st.s) + 1.5, z);
+  player.vel.set(0, 0, 0); player.vy = 0; player.onGround = true;
+  riding.st = st;
+}
+// alongside the train, a little behind and above, looking at it
+const _tc = new THREE.Vector3(), _tl = new THREE.Vector3();
+function trainCamera(dt) {
+  if (wasCockpit !== 'train') { wasCockpit = 'train'; car.setCockpit(false); camera.fov = 68; camera.near = 0.3; camera.up.set(0, 1, 0); camera.updateProjectionMatrix(); }
+  const L = riding.line, st = riding.st || trainAt(L, time), d = st.dir;
+  const s = st.s - d * 30;
+  const [x, z] = railPos(L, s, 22);
+  _tc.set(x, railY(world, L, s) + 9, z);
+  if (camera.position.distanceTo(_tc) > 60) camera.position.copy(_tc);
+  else camera.position.lerp(_tc, 1 - Math.exp(-dt * 4));
+  const [lx, lz] = railPos(L, st.s + d * 15, 0);
+  _tl.set(lx, railY(world, L, st.s) + 1.5, lz);
+  camera.lookAt(_tl);
+}
 let placesT = 0, places = [];
 function frame() {
   requestAnimationFrame(frame);
@@ -780,7 +835,8 @@ function frame() {
     readInput();
     if (!started) { input.throttle = 0; input.steer = 0; input.fire = false; }
     car.update(dt, onFoot ? parked : input);
-    if (onFoot) player.update(dt, footInput);
+    if (riding) ride(dt);
+    else if (onFoot) player.update(dt, footInput);
     const who = onFoot ? player : car;
     saveT += dt;
     if (saveT > 15) { saveT = 0; saveGame(); }
@@ -805,7 +861,8 @@ function frame() {
 
     // on foot: ammo crates fill the pistol, repair kits patch you up, and
     // jerry cans stay where they are (too heavy to carry)
-    if (onFoot) {
+    if (riding) { /* nothing to pick up on a train */ }
+    else if (onFoot) {
       for (const p of fx.collect(player, (q) => q.type !== 'fuel')) {
         if (p.type === 'ammo') {
           // a crate holds half a pack of whatever you're holding
@@ -820,7 +877,7 @@ function frame() {
       if (p.type === 'repair') { car.health = Math.min(100, car.health + 40); hud.message('+40 REPAIR'); }
     }
 
-    if (started) shoot(dt);
+    if (started && !riding) shoot(dt);
     zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
     fx.waypoint = hud.selected;
     // grenades: blasts kill everything nearby - and hurt you if you're close
@@ -865,7 +922,14 @@ function frame() {
       if (dc < R) car.damage(45 * (1 - dc / R));
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
-    fx.update(dt, time, who, target, viewDist(), (f) => { player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); });
+    fx.update(dt, time, who, target, viewDist(), (f) => {
+      player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f);
+      // the trains near you (positions from the timetable)
+      for (const L of railLines) {
+        const st = trainAt(L, time), [x, z] = railPos(L, st.s);
+        if (Math.hypot(x - who.pos.x, z - who.pos.z) < viewDist() + 150) drawTrain(f, world, L, st);
+      }
+    });
     updateCamera(dt);
 
     if (onFoot) {
@@ -875,13 +939,21 @@ function frame() {
     } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
     else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || gameOver || shop.open || missions.open || player.health <= 0);
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || gameOver || shop.open || missions.open || player.health <= 0);
   findShop();
   const promptEl = document.getElementById('prompt');
   const nearCar = onFoot && player.onGround && !nearShop && player.health > 0 && !gameOver ? vehicleNearby() : null;
-  const here = started && !gameOver ? compoundAt(focusPos().x, focusPos().z) : null;
-  promptEl.classList.toggle('hidden', (!nearShop && !nearCar && !here) || shop.open || missions.open);
-  if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
+  const here = started && !gameOver && !riding ? compoundAt(focusPos().x, focusPos().z) : null;
+  const plat = started && !gameOver ? platformNearby() : null;
+  promptEl.classList.toggle('hidden', (!nearShop && !nearCar && !here && !plat && !riding) || shop.open || missions.open);
+  if (riding) {
+    const st = riding.st || trainAt(riding.line, time), L = riding.line;
+    promptEl.innerHTML = st.end !== null ? `<b>E</b> get off at ${L.names[st.end]} · leaves in ${Math.ceil(st.leaves)} s`
+      : `Next stop ${L.names[st.dir > 0 ? 1 : 0]} · ${mmss(st.arrives)} · ${Math.round(st.speed * 2.237)} mph`;
+  } else if (plat) {
+    const st = trainAt(plat.line, time);
+    promptEl.innerHTML = st.end === plat.end ? `<b>E</b> board the train to ${plat.dest}` : `Train to ${plat.dest} in ${mmss(nextAt(plat.line, plat.end, time))}`;
+  } else if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
   else if (nearCar) promptEl.innerHTML = nearCar.from === 'parked' ? `<b>E</b> take the ${name(nearCar.rec.type)}` : `<b>E</b> get in`;
   else if (here) promptEl.innerHTML = `<b>M</b> ${here.name} job board`;
   // the job you're on, under the place name
@@ -899,7 +971,8 @@ function frame() {
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
 
-  placesT -= dt;
+  placesT -= dt; railT -= dt;
+  if (railT <= 0) { railT = 2; railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }
   if (placesT <= 0) { placesT = 2; places = world.placesNear(focusPos().x, focusPos().z, 3000); }
   const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left];
   for (const ch of chunks.chunks.values()) {
@@ -911,7 +984,7 @@ function frame() {
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, places, dragon: dragon.active ? dragon.pos : null,
+    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
@@ -942,7 +1015,8 @@ addEventListener('resize', () => {
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
 window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); },
-  fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard, setFoot: (v) => { onFoot = v; player.active = v; },
+  fleet, toggleVehicle, vehicleNearby, input, grenades, TAKEN, dragon, missions, turrets, compoundAt, openBoard,
+  rail: { lines: () => railLines, refresh: () => { railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }, platformNearby, boardTrain, riding: () => riding, time: () => time, setTime: (t) => { time = t; } }, setFoot: (v) => { onFoot = v; player.active = v; },
   // testing: settle the camera at once (headless Chrome draws very few frames)
   settle: () => { car.pose(0); for (let i = 0; i < 4; i++) updateCamera(1); },
   // testing: one shot of the vehicle's gun now

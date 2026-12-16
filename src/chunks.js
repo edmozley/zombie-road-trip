@@ -10,6 +10,7 @@ import {
 import { createGroundMaterial } from './ground.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { buildCompound, buildDepot } from './compounds.js';
+import { buildRail } from './rail.js';
 import { buildSiteChunk, siteItems } from './sites.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
@@ -43,12 +44,13 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
   buildTerrain(world, b, out, x0, z0, site);
   buildRoads(world, b, out, x0, z0);
+  buildRail(world, b, out, x0, z0);      // the viaduct over the highway, where a line runs
   for (let bx = 0; bx < CHUNK / BLOCK; bx++) {
     for (let bz = 0; bz < CHUNK / BLOCK; bz++) {
       buildBlock(world, b, out, Math.round(x0 / BLOCK) + bx, Math.round(z0 / BLOCK) + bz, site);

@@ -3,6 +3,7 @@
 // pickups, zombies) and the NEARBY points-of-interest panel with waypoint
 // navigation (Tab / click to select; minimap shows the way and distance).
 import { HIGHWAY } from './world.js';
+import { railPos, trainAt, stationDoor } from './rail.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -10,12 +11,12 @@ const $ = (id) => document.getElementById(id);
 export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
-  car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff',
+  car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
-  car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job',
+  car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains',
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
@@ -141,15 +142,20 @@ export class HUD {
     if (s.onFoot) all.push({ id: 'car', name: 'Your ' + s.vehicle.spec.name.toLowerCase(), kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
     for (const g of s.gunShops) all.push({ id: g.id, name: g.name, kind: 'guns', x: g.x, z: g.z, arrive: 3 });
     for (const p of s.places || []) all.push({ id: p.id, name: p.name, kind: p.type, x: p.x, z: p.z, arrive: 20 });
+    // railway stations: navigate to the lift door
+    for (const L of (s.rail && s.rail.lines) || []) for (const end of [0, 1]) {
+      const [x, z] = stationDoor(L, end);
+      all.push({ id: L.id + ':' + end, name: L.names[end] + ' station', kind: 'rail', x, z, arrive: 4 });
+    }
     for (const p of s.stations) all.push({ id: `p${Math.round(p.x)},${Math.round(p.z)}`, name: 'Petrol station', kind: 'petrol', x: p.x, z: p.z, arrive: 15 });
     for (const p of all) p.dist = Math.hypot(p.x - cx, p.z - cz);
     all.sort((a, b) => a.dist - b.dist);
     // a mix: at most the 2 nearest petrol stations, then the closest towns
     // and sites out to ~6km
     let fuel = 0;
-    let guns = 0, havens = 0, depots = 0;
+    let guns = 0, havens = 0, depots = 0, trains = 0;
     const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)
-      && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1)).slice(0, 8);
+      && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1) && (p.kind !== 'rail' || trains++ < 1)).slice(0, 8);
     // keep a selected car's position live (it can roll), and drop it once you're back in
     if (this.selected && this.selected.kind === 'car') {
       if (!s.onFoot) this.selected = null;
@@ -333,6 +339,16 @@ export class HUD {
       if (z.state === 'dead') continue;
       const [x, y] = toMap(z.x, z.z);
       ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    // railways: the line, the stations at its ends, and the train on it
+    if (s.rail) for (const L of s.rail.lines) {
+      const [ax, ay] = toMap(...railPos(L, L.s0)), [bx, by] = toMap(...railPos(L, L.s1));
+      ctx.strokeStyle = 'rgba(154,184,255,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 3]);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#9ab8ff';
+      for (const [x, y] of [[ax, ay], [bx, by]]) ctx.fillRect(x - 3, y - 3, 6, 6);
+      const st = trainAt(L, s.rail.time), [tx, ty] = toMap(...railPos(L, st.s));
+      ctx.fillStyle = '#fff'; ctx.fillRect(tx - 3, ty - 3, 6, 6);
     }
     // compounds (green, walled) and food depots (yellow)
     for (const p of s.places || []) {

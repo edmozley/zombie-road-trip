@@ -1,0 +1,314 @@
+// High-speed railways between cities, on a viaduct above the highways.
+//
+// Rules:
+//  - A line joins each city to the next city along the same highway, up to
+//    8 junctions (6.4 km) away. It passes over the towns and villages between.
+//  - The track rides on a viaduct above the highway, because the highway has
+//    already solved the terrain: graded through hills, bridged over rivers,
+//    and kept clear of buildings. The deck is 8 m above the road, its height
+//    averaged over 120 m so the line flows over humps instead of following
+//    every one - so stations at different heights are no problem: the line
+//    just climbs or falls gently between them.
+//  - Pillars stand in the central reservation, only at block midpoints
+//    (multiples of 50 m plus 25), never where a side street crosses.
+//  - A station at each end, over the highway 200 m out from the city's
+//    junction (so not in the junction), with a lift tower down to the
+//    pavement. Named after the city and the side it's on: "Dunbridge North".
+//  - One train per line shuttles back and forth to a timetable: up to 70 m/s
+//    (about 157 mph), smooth acceleration and braking, 20 s at each end. Its
+//    position is worked out from the clock, so it's always where it should
+//    be, even when nobody was watching.
+//  - You board on foot from the lift door when the train is in; your vehicle
+//    stays where you left it.
+//
+// The track is chunk geometry (like the roads); trains are lines in the FX
+// buffer (no draw calls of their own). South is +z and east +x.
+import { rgb } from './geo.js';
+import { HIGHWAY, HIGHWAY_HALF } from './world.js';
+import { rand2 } from './noise.js';
+
+export const RAIL = {
+  reach: 8,          // junctions to look along for the next city
+  out: 200,          // station centre, metres out from the city junction
+  lift: 8,           // deck height above the road
+  smooth: 60,        // averaging half-window for the deck height
+  grade: 0.04,       // steepest the deck climbs to clear a high point
+  vmax: 70, accel: 1.3, dwell: 20,
+  cars: 4, carLen: 25, gap: 1,
+};
+const C = {
+  deck: rgb(0xc8ccdc), rail: rgb(0x9a9ab0), sleeper: rgb(0x6a6a80), pillar: rgb(0xb0b4c8), wire: rgb(0x8a8aa0),
+  platform: rgb(0xe8ecff), edge: rgb(0xffcc00), canopy: rgb(0x3d8bff), lift: rgb(0x5ce1ff), sign: rgb(0x3d8bff),
+  body: rgb(0xf0f4ff), stripe: rgb(0x3d8bff), glass: rgb(0x5ce1ff), nose: rgb(0xff3b3b),
+};
+const DIRS = { v: ['South', 'North'], h: ['East', 'West'] };
+
+// ---------------------------------------------------------------- the network
+function cache(world) { return world.rail || (world.rail = { lines: new Map() }); }
+const isCity = (world, i, j) => { const s = world.settlementAt(i, j); return s && s.kind === 'city' ? s : null; };
+
+// The line (if any) along highway `c` (a column of x = c*HIGHWAY when
+// vertical, a row of z = c*HIGHWAY otherwise) covering the stretch between
+// junctions k and k+1.
+export function railLine(world, vertical, c, k) {
+  const R = cache(world), key = (vertical ? 'v' : 'h') + c + ',' + k;
+  if (R.lines.has(key)) return R.lines.get(key);
+  const at = (n) => (vertical ? isCity(world, c, n) : isCity(world, n, c));
+  let line = null;
+  // the nearest city at or before k, then the next one after it
+  for (let a = k; a > k - RAIL.reach; a--) {
+    const A = at(a);
+    if (!A) continue;
+    for (let b = a + 1; b <= a + RAIL.reach; b++) {
+      const B = at(b);
+      if (!B) continue;
+      if (b > k) line = makeLine(world, vertical, c, a, b, A, B);
+      break;
+    }
+    break;
+  }
+  R.lines.set(key, line);
+  return line;
+}
+
+function makeLine(world, vertical, c, a, b, A, B) {
+  const id = (vertical ? 'v' : 'h') + c + ':' + a;
+  const R = cache(world);
+  if (R.lines.has(id)) return R.lines.get(id);
+  const d = DIRS[vertical ? 'v' : 'h'];
+  const line = {
+    id, vertical, c, a, b,
+    s0: a * HIGHWAY + RAIL.out, s1: b * HIGHWAY - RAIL.out,
+    names: [`${A.name} ${d[0]}`, `${B.name} ${d[1]}`],
+    phase: rand2(c, a, world.seed, 81) * 500,
+  };
+  R.lines.set(id, line);
+  return line;
+}
+
+// every line within `range` of (x, z)
+export function linesNear(world, x, z, range) {
+  const out = new Set();
+  const i0 = Math.floor((x - range) / HIGHWAY), i1 = Math.ceil((x + range) / HIGHWAY);
+  const j0 = Math.floor((z - range) / HIGHWAY), j1 = Math.ceil((z + range) / HIGHWAY);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const v = railLine(world, true, i, j), h = railLine(world, false, j, i);
+    if (v) out.add(v);
+    if (h) out.add(h);
+  }
+  return [...out];
+}
+
+// a point along a line: s = metres along, u = metres across (+ = east/south side)
+export function railPos(line, s, u = 0) {
+  const c = line.c * HIGHWAY;
+  return line.vertical ? [c + u, s] : [s, c + u];
+}
+
+// Deck height at s. Rules: never less than 8 m above the road anywhere; a
+// high point (a bridge, a crest, a city's plateau) pulls the deck up on a 4%
+// slope either side, so the line ramps up well before it instead of
+// stepping over it; and the whole thing is averaged over 120 m so the line
+// flows over small humps instead of following each one.
+// Worked out once per line (the road every 5 m from end to end, a forward
+// and a backward pass for the slope limit, running sums for the average),
+// then it's just a lookup. Stations are held level (see below).
+// TRAP: doing this per point with a window broke at the window's edge: a
+// high point entering it jumped the deck up in one step (a 51% "slope").
+function profile(world, line) {
+  if (line.prof) return line.prof;
+  const from = line.s0 - 400, n = Math.ceil((line.s1 + 400 - from) / 5) + 1;
+  const road = new Float32Array(n), env = new Float32Array(n), ys = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const [x, z] = railPos(line, from + i * 5); road[i] = world.height(x, z); }
+  const drop = RAIL.grade * 5;
+  for (let i = 0; i < n; i++) env[i] = Math.max(road[i], i ? env[i - 1] - drop : -Infinity);
+  for (let i = n - 2; i >= 0; i--) env[i] = Math.max(env[i], env[i + 1] - drop);
+  const w = RAIL.smooth / 5, sum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + env[i];
+  for (let i = 0; i < n; i++) {
+    const lo = Math.max(0, i - w), hi = Math.min(n - 1, i + w);
+    ys[i] = Math.max((sum[hi + 1] - sum[lo]) / (hi - lo + 1), env[i]) + RAIL.lift;   // env >= road, and 4%-limited
+  }
+  // Stations are level, as real ones are: flat along the platforms at the
+  // height that keeps the clearance everywhere on them, and the 4% limit
+  // again to ramp the line in and out (only ever raising it, never lowering)
+  for (const sc of [line.s0, line.s1]) {
+    const a = Math.max(0, Math.floor((sc - 75 - from) / 5)), b = Math.min(n - 1, Math.ceil((sc + 75 - from) / 5));
+    let level = -Infinity;
+    for (let i = a; i <= b; i++) level = Math.max(level, ys[i]);
+    for (let i = a; i <= b; i++) ys[i] = level;
+  }
+  for (let i = 1; i < n; i++) ys[i] = Math.max(ys[i], ys[i - 1] - drop);
+  for (let i = n - 2; i >= 0; i--) ys[i] = Math.max(ys[i], ys[i + 1] - drop);
+  return (line.prof = { from, ys, n });
+}
+
+export function railY(world, line, s) {
+  const p = profile(world, line);
+  const f = Math.min(p.n - 1.001, Math.max(0, (s - p.from) / 5)), i = Math.floor(f), t = f - i;
+  return p.ys[i] * (1 - t) + p.ys[i + 1] * t;
+}
+
+// the bottom of a station's lift, where you board: on the pavement beside
+// the tower, at the platform's middle
+export function stationDoor(line, end) {
+  const s = end ? line.s1 : line.s0;
+  return railPos(line, s + 2.6, -(HIGHWAY_HALF + 1.6));
+}
+
+// ---------------------------------------------------------------- track geometry
+// Called for the chunk that owns the highway centreline (x0 or z0 on it).
+export function buildRail(world, b, out, x0, z0) {
+  const md = (v) => ((v % HIGHWAY) + HIGHWAY) % HIGHWAY;
+  if (md(x0) === 0) trackChunk(world, b, out, railLine(world, true, x0 / HIGHWAY, Math.floor(z0 / HIGHWAY)), z0);
+  if (md(z0) === 0) trackChunk(world, b, out, railLine(world, false, z0 / HIGHWAY, Math.floor(x0 / HIGHWAY)), x0);
+}
+
+function trackChunk(world, b, out, line, v0) {
+  if (!line) return;
+  const lo = Math.max(v0, line.s0 - 70), hi = Math.min(v0 + 100, line.s1 + 70);
+  if (lo >= hi) return;
+  const P = (s, u, h) => { const [x, z] = railPos(line, s, u); return [x, railY(world, line, s) + h, z]; };
+  const W = 2.6;
+  for (let s = lo; s < hi - 0.01; s += 5) {
+    const e = Math.min(hi, s + 5);
+    // the deck: solid top and sides, edges top and bottom
+    const tl = P(s, -W, 0), tr = P(s, W, 0), tl2 = P(e, -W, 0), tr2 = P(e, W, 0);
+    const bl = P(s, -W, -1), br = P(s, W, -1), bl2 = P(e, -W, -1), br2 = P(e, W, -1);
+    b.quad(tl, tr, tr2, tl2); b.quad(bl, tl, tl2, bl2); b.quad(tr, br, br2, tr2); b.quad(bl, br, br2, bl2);
+    b.line(tl, tl2, C.deck); b.line(tr, tr2, C.deck); b.line(bl, bl2, C.deck); b.line(br, br2, C.deck);
+    // rails and sleepers
+    for (const u of [-0.75, 0.75]) b.line(P(s, u, 0.25), P(e, u, 0.25), C.rail);
+    for (let q = s; q < e; q += 2.5) b.line(P(q, -1.2, 0.1), P(q, 1.2, 0.1), C.sleeper);
+    // the overhead wire, and a mast every 50 m
+    b.line(P(s, 0, 5.4), P(e, 0, 5.4), C.wire);
+    if (Math.abs(((s % 50) + 50) % 50) < 0.01) {
+      b.line(P(s, W - 0.3, 0), P(s, W - 0.3, 6.2), C.wire);
+      b.line(P(s, W - 0.3, 5.9), P(s, -0.2, 5.6), C.wire);
+    }
+  }
+  // pillars at block midpoints, in the central reservation
+  for (let s = Math.ceil((lo - 25) / 50) * 50 + 25; s < hi; s += 50) {
+    if (s < lo) continue;
+    const [x, z] = railPos(line, s), g = world.height(x, z) - 0.5, top = railY(world, line, s) - 1;
+    if (top - g < 1.5) continue;
+    b.box(x - 0.7, g, z - 0.7, x + 0.7, top, z + 0.7, C.pillar);
+    out.colliders.push({ x0: x - 0.7, z0: z - 0.7, x1: x + 0.7, z1: z + 0.7, top });
+  }
+  // buffer stops at the ends
+  for (const s of [line.s0 - 68, line.s1 + 68]) if (s >= lo && s < hi) {
+    const a = P(s, -1.2, 0), c = P(s, 1.2, 1.2);
+    b.box(Math.min(a[0], c[0]), a[1], Math.min(a[2], c[2]), Math.max(a[0], c[0]) + 0.01, c[1], Math.max(a[2], c[2]) + 0.01, C.nose);
+  }
+  // stations
+  for (const end of [0, 1]) {
+    const sc = end ? line.s1 : line.s0;
+    if (sc < lo - 70 || sc >= hi + 70 || sc < v0 || sc >= v0 + 100) continue;   // drawn whole by the chunk holding its middle
+    station(world, b, out, line, end, sc, P);
+  }
+}
+
+function station(world, b, out, line, end, sc, P) {
+  const half = 66;
+  // platforms either side of the track, at the train's floor
+  for (const sd of [-1, 1]) {
+    const a = P(sc - half, sd * 2.7, -1), c = P(sc + half, sd * 5.6, 1.0);
+    const box = [Math.min(a[0], c[0]), Math.min(a[2], c[2]), Math.max(a[0], c[0]), Math.max(a[2], c[2])];
+    const y0 = Math.min(a[1], c[1]), y1 = Math.max(P(sc - half, 0, 1)[1], P(sc + half, 0, 1)[1]);
+    b.box(box[0], y0, box[1], box[2], y1, box[3], C.platform);
+    b.line(P(sc - half, sd * 3.0, 1.02), P(sc + half, sd * 3.0, 1.02), C.edge);         // mind the gap
+    // canopy on columns
+    for (let s = sc - half + 6; s <= sc + half - 6; s += 12) b.line(P(s, sd * 5.2, 1), P(s, sd * 5.2, 5.2), C.canopy);
+  }
+  const ca = P(sc - half + 4, -5.8, 5.2), cc = P(sc + half - 4, 5.8, 5.6);
+  b.box(Math.min(ca[0], cc[0]), ca[1], Math.min(ca[2], cc[2]), Math.max(ca[0], cc[0]), cc[1], Math.max(ca[2], cc[2]), C.canopy);
+  // the station sign hanging under the canopy, both ends
+  for (const ds of [-half + 10, half - 10]) {
+    const s1 = P(sc + ds - 3, -0.4, 4.0), s2 = P(sc + ds + 3, 0.4, 4.8);
+    b.box(Math.min(s1[0], s2[0]), s1[1], Math.min(s1[2], s2[2]), Math.max(s1[0], s2[0]), s2[1], Math.max(s1[2], s2[2]), C.sign);
+  }
+  // the lift tower down to the pavement, and a walkway across to the platform
+  const u0 = -(HIGHWAY_HALF + 0.4), u1 = -(HIGHWAY_HALF + 2.9);
+  const [ax, az] = railPos(line, sc - 1.6, u0), [bx, bz] = railPos(line, sc + 1.6, u1);
+  const g = world.height((ax + bx) / 2, (az + bz) / 2) - 0.5, top = P(sc, 0, 4.5)[1];
+  const r = { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) };
+  b.box(r.x0, g, r.z0, r.x1, top, r.z1, C.lift);
+  for (let y = g + 3; y < top; y += 3) b.rect(r.x0, y, r.z0, r.x1, r.z1, C.lift);
+  out.colliders.push({ ...r, top });
+  // the door at the bottom, facing along the pavement
+  const [dx, dz] = stationDoor(line, end);
+  b.line([dx, g + 0.5, dz], [dx, g + 2.8, dz], C.edge);
+  out.platforms.push({ id: line.id + ':' + end, line, end, name: line.names[end], dest: line.names[1 - end], x: dx, z: dz });
+}
+
+// ---------------------------------------------------------------- trains
+// Time along a run of length L: accelerate, cruise (if there's room), brake.
+function run(L) {
+  const a = RAIL.accel, v = RAIL.vmax, da = (v * v) / (2 * a);
+  if (L >= 2 * da) { const ta = v / a; return { T: 2 * ta + (L - 2 * da) / v, at: (t) => (t < ta ? 0.5 * a * t * t : t < 2 * ta + (L - 2 * da) / v - ta ? da + v * (t - ta) : L - 0.5 * a * (2 * ta + (L - 2 * da) / v - t) ** 2) }; }
+  const vp = Math.sqrt(a * L), T = (2 * vp) / a;
+  return { T, at: (t) => (t < T / 2 ? 0.5 * a * t * t : L - 0.5 * a * (T - t) ** 2) };
+}
+
+// Where a line's train is at `time`: s (metres along), dir of travel, and if
+// it's standing at a station, which end and how long until it leaves.
+export function trainAt(line, time) {
+  const L = line.s1 - line.s0, r = line.run || (line.run = run(L)), D = RAIL.dwell;
+  const cyc = 2 * (D + r.T);
+  const t = (((time + line.phase) % cyc) + cyc) % cyc;
+  if (t < D) return { s: line.s0, dir: 1, end: 0, leaves: D - t, speed: 0 };
+  if (t < D + r.T) { const q = t - D; return { s: line.s0 + r.at(q), dir: 1, end: null, arrives: r.T - q, speed: (r.at(q + 0.1) - r.at(q)) * 10 }; }
+  if (t < 2 * D + r.T) return { s: line.s1, dir: -1, end: 1, leaves: 2 * D + r.T - t, speed: 0 };
+  const q = t - 2 * D - r.T;
+  return { s: line.s1 - r.at(q), dir: -1, end: null, arrives: r.T - q, speed: (r.at(q + 0.1) - r.at(q)) * 10 };
+}
+
+// How long until the train is next standing at this end (0 if it's there now)
+export function nextAt(line, end, time) {
+  for (let dt = 0; dt < 2000; dt += 1) {
+    const st = trainAt(line, time + dt);
+    if (st.end === end) return dt;
+  }
+  return Infinity;
+}
+
+// A train: two power cars with long sloping noses and two carriages, white
+// with a blue stripe, drawn as lines along the track's own height
+export function drawTrain(fx, world, line, st) {
+  const n = RAIL.cars, len = RAIL.carLen, step = len + RAIL.gap;
+  const P = (s, u, h) => { const [x, z] = railPos(line, s, u); return [x, railY(world, line, s) + 0.35 + h, z]; };
+  const seg = (a, b, c) => fx.seg(a[0], a[1], a[2], b[0], b[1], b[2], c);
+  // body cross-section (u across, h up)
+  const prof = [[-1.45, 0.3], [1.45, 0.3], [1.5, 2.5], [1.15, 3.5], [-1.15, 3.5], [-1.5, 2.5]];
+  for (let k = 0; k < n; k++) {
+    const mid = st.s + st.dir * ((n - 1) / 2 - k) * step;       // k = 0 leads
+    const a = mid - len / 2, b = mid + len / 2;
+    const front = st.dir > 0 ? b : a, back = st.dir > 0 ? a : b;
+    const nosed = k === 0 || k === n - 1;
+    const noseEnd = k === 0 ? front : back, flatEnd = k === 0 ? back : front;
+    const ring = (s, sc = 1, lift = 0) => prof.map(([u, h]) => P(s, u * sc, h * sc + lift));
+    const R0 = ring(flatEnd);
+    let R1;
+    if (nosed) {
+      // the nose: full body until 7 m from the end, then tapering to a point low down
+      const into = Math.sign(flatEnd - noseEnd), sN = noseEnd + into * 7;
+      R1 = ring(sN);
+      const tip = P(noseEnd, 0, 1.1), mid2 = ring(noseEnd + into * 3, 0.55, 0.4);
+      for (let i = 0; i < 6; i++) { seg(R1[i], mid2[i], C.body); seg(mid2[i], tip, C.body); seg(mid2[i], mid2[(i + 1) % 6], C.body); }
+      seg(P(sN, -1.1, 3.0), P(noseEnd + into * 3.2, -0.5, 1.9), C.glass);          // windscreen
+      seg(P(sN, 1.1, 3.0), P(noseEnd + into * 3.2, 0.5, 1.9), C.glass);
+      seg(P(noseEnd + into * 3.2, -0.5, 1.9), P(noseEnd + into * 3.2, 0.5, 1.9), C.glass);
+      seg(P(noseEnd + into * 0.6, -0.5, 1.0), P(noseEnd + into * 0.6, 0.5, 1.0), k === 0 ? C.glass : C.nose);   // headlights / tail lights
+    } else R1 = ring(noseEnd);
+    for (let i = 0; i < 6; i++) { seg(R0[i], R0[(i + 1) % 6], C.body); seg(R1[i], R1[(i + 1) % 6], C.body); seg(R0[i], R1[i], C.body); }
+    const sA = flatEnd, sB = nosed ? flatEnd + Math.sign(noseEnd - flatEnd) * (len - 7) : noseEnd;
+    for (const sd of [-1, 1]) {
+      seg(P(sA, sd * 1.47, 1.2), P(sB, sd * 1.47, 1.2), C.stripe);                  // the stripe
+      seg(P(sA, sd * 1.5, 2.25), P(sB, sd * 1.5, 2.25), C.glass);                   // window line
+    }
+    if (k === 0) {                                                                   // pantograph
+      const s = flatEnd + Math.sign(noseEnd - flatEnd) * 6;
+      seg(P(s, 0, 3.5), P(s + 1, 0, 4.6), C.rail); seg(P(s + 1, 0, 4.6), P(s, 0, 5.05), C.rail);
+    }
+  }
+}
