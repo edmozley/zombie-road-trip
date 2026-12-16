@@ -57,6 +57,8 @@ _Last updated: 2026-12-16_
 
 39. The sat nav shows the place (16 Dec, Ed: "if the satnav can somehow show what the point of interest actually looks like"): a second, small ChunkManager builds the chunks round the chosen place into its own scene (the world is a pure function of the seed, so any place can be built anywhere), rendered by its own little WebGLRenderer circling from the air; steeper over small places in town; thrown away on close. And slower zombies (Ed: run a few steps to get away, then turn and shoot): walkers 0.9-1.6 m/s, runners 3-3.8 m/s, all under your 4.2 m/s walk
 
+40. Detailed zombies near you (16 Dec, Ed: "more geometry to the zombies or will it kill compute... are there tricks"): level of detail - `zombiefig.js` templates (hunched, tilted head, open jaw, glowing eyes, clawed hands, 5 outfits) built once and placed on each zombie's bones, for the nearest 20 within 32 m (hysteresis to 36 m); the rest stay as lines (`zombies.js` pick/drawNear); ~500 triangles + 180 lines each, 13 near = 0.29 ms; FX limits 80k/72k
+
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
 - **Cockpit:** the bottom-centre dashboard HUD covers the bottom of the steering wheel. Maybe hide or shrink it in that view.

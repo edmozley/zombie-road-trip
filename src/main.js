@@ -1338,7 +1338,7 @@ function frame() {
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
-      player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
+      player.draw(f); zombies.drawNear(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
       if (flights.flight) flights.flight.draw(f, time);
       golf.draw(f);
       shows.update(dt, who.pos.x, who.pos.z, f, time);   // the amphitheatres' shows near you

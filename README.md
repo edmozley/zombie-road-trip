@@ -351,6 +351,10 @@ Each end has a station beside the highway, 200 m out from the city's junction. T
 
 ## Gun shops and weapons
 
+Zombies near you are drawn in detail: hunched, heads lolling, jaws open, eyes glowing, clawed hands reaching for you when they're after you (hanging when they aren't). They come in five outfits: a torn shirt with the ribs showing, an office suit and tie, a hospital gown, a hi-vis labourer, a tracksuit. Only the nearest 20 get the detail, so a horde of hundreds still costs the same.
+
+![Zombies up close](docs/images/zombies-front.png)
+
 Every zombie is slower than you walk: if one gets you from behind, a few strides (twice as fast sprinting) put distance between you, and you can turn round and shoot. Kills earn cash (£10 a walker, £15 a runner, in the car or on foot). Spend it in the **gun shops** in town and city centres: look for the red neon GUNS sign, or the red squares on the minimap. Walk up to the door and press **E**, and the game pauses for a glossy shop page with each weapon turning on a turntable, its stats, the price, and its ammo. Shops buy back at half price.
 
 | Weapon | Price | Ammo | What it does |

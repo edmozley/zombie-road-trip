@@ -24,7 +24,7 @@ export const FIG = {
 };
 
 // ---- the template builder
-class Part {
+export class Part {
   constructor() { this.p = []; this.t = []; this.l = []; }
   v(x, y, z) { this.p.push([x, y, z]); return this.p.length - 1; }
   tri(a, b, c) { this.t.push(a, b, c); }
@@ -220,7 +220,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // a frame along a bone from a to b: Y runs the bone's length, Z faces the way
 // `ref` says (forward for legs, up for arms - whichever isn't along the bone),
 // X = the side (times `side`, so a left leg's pocket is on its outside too)
-function boneFrame(a, b, side = 1) {
+export function boneFrame(a, b, side = 1) {
   const Y = sub(b, a), u = norm(Y);
   let ref = [0, 0, 1];
   if (Math.abs(dot(u, ref)) > 0.8) ref = [0, 1, 0];

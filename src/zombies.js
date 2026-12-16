@@ -1,7 +1,10 @@
 // Zombie horde. All zombies are written into ONE dynamic line buffer each
-// frame, so 300+ zombies cost a single draw call.
+// frame, so 300+ zombies cost a single draw call. The nearest few (up to 20,
+// within 32 m) are drawn in detail instead, by zombiefig.js (level of detail:
+// pick(), drawNear()).
 import * as THREE from 'three';
 import { rgb } from './geo.js';
+import { drawZombie, ZDETAIL, OUTFITS } from './zombiefig.js';
 
 const SEGS = 30;                       // line segments per zombie
 const BODY = rgb(0xff2a2a), HEAD = rgb(0xff8a8a);
@@ -58,6 +61,7 @@ export class Zombies {
       // turn round and shoot. Runners are the quick ones, still under a walk
       speed: runner ? 3 + Math.random() * 0.8 : 0.9 + Math.random() * 0.7,
       runner, hp: runner ? 1 : 2, phase: Math.random() * 10,
+      outfit: OUTFITS[Math.floor(Math.random() * OUTFITS.length)], tilt: (Math.random() - 0.5) * 0.7, lod: false,
       state: 'wander', wanderT: 0,
       vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, deadT: 0, flash: 0,
     };
@@ -169,7 +173,29 @@ export class Zombies {
       else car.damage(attackers * 6 * dt);
     }
     this.attackers = attackers;
+    this.pick(px, pz);
     this.draw(car, viewDist);
+  }
+
+  // Level of detail: the nearest (up to ZDETAIL.max, within `near`) get a real
+  // body; one keeps it until it's past `far`, so none flickers between the two
+  pick(px, pz) {
+    const near = [];
+    for (const z of this.list) {
+      const d = Math.hypot(z.x - px, z.z - pz);
+      if (d < (z.lod ? ZDETAIL.far : ZDETAIL.near)) near.push([d, z]);
+      z.lod = false;
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < near.length && i < ZDETAIL.max; i++) near[i][1].lod = true;
+  }
+  // the detailed ones, into the FX buffer (main.js calls this while it fills it)
+  drawNear(f) {
+    for (const z of this.list) {
+      if (!z.lod) continue;
+      const fade = z.state === 'dead' ? Math.max(0, 1 - Math.max(0, z.deadT - 5) / 3) : 1;
+      if (fade > 0) drawZombie(f, z, fade);
+    }
   }
 
   draw(car, viewDist) {
@@ -177,6 +203,7 @@ export class Zombies {
     let v = 0;
     const cut = viewDist * viewDist;
     for (const z of this.list) {
+      if (z.lod) continue;                 // drawn in detail instead (drawNear)
       const dx = z.x - car.pos.x, dz = z.z - car.pos.z;
       if (dx * dx + dz * dz > cut) continue;
       const cy = Math.cos(z.yaw), sy = Math.sin(z.yaw);
