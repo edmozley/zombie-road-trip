@@ -25,6 +25,7 @@ _Last updated: 2026-12-16_
 20. Compounds and missions (16 Dec): walled compounds in towns (`world.placeForBlock`, `compounds.js`) that zombies can't enter, with corner turrets; food depots in the suburbs; a job board (M) with food runs, passengers and rescues (`missions.js`), cargo and seats per vehicle
 21. Railways (16 Dec): high-speed lines between cities on viaducts beside the highways (`rail.js`; first built over the road, moved beside it so the high cameras can see your car), town blocks set back for them, solid trains (an FX face buffer); the deck's height worked out per line (8 m clearance, 4% max, level stations); stations with lift towers; trains to a timetable you can board on foot and ride
 22. Boatyards and speedboats (16 Dec): a boatyard about every km of river (`boatyards.js`) with a floating jetty and moored speedboats; boats sail on water only (`Car.sail`: aground stops you, rudder needs speed), with a wake
+23. The sea (16 Dec): continents on a hex grid ~17 km apart (~10 min by speedboat), coasts with beaches and cliffs, islands, mountain spines; other countries with their own names, driving on the right. The seaside (`seaside.js`): promenades with hotels and shops, harbours with lighthouses and boats, clifftop viewpoints
 
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
@@ -41,6 +42,7 @@ _Last updated: 2026-12-16_
 - **Vehicles you leave behind:** only the last 8 are kept (`Fleet`, MAX_LEFT); older ones quietly vanish. Taken vehicles aren't saved either: reload and they're all parked again (only the kind you're in is saved).
 - **Only the car has a cockpit view;** V in anything else says so.
 - **The dragon flies through nothing but it doesn't steer round towers either:** it just pulls up over anything in its way. Its numbers (`DRAGON` in `dragon.js`: speed, fire reach, burn) are first guesses too.
+- **The sea:** highways just stop at the coast (no ferries yet, no coast road); only cities and towns near the coast reach it; driving on the right only shows in where abandoned cars sit (there's no traffic); a beach is plain sand (no dunes, no rock pools); towns abroad reuse the same buildings.
 - **Boats:** rivers dwindle in town centres, so there are no boatyards in towns; the river doesn't flow (no current); you can't drive a boat under a low bridge into a town that the river doesn't reach.
 - **Railways:** only cities get stations (towns are passed over); lines only run along one highway, so two cities on different rows and columns aren't joined; trains don't hit anything (you, a helicopter); you can't take a vehicle on the train.
 - **Missions:** the active job isn't saved (reload and it's gone; the cash you earned stays). Passengers aren't drawn in the vehicle. Job pay is a first guess.

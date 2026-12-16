@@ -24,7 +24,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | File | What it does |
 |---|---|
 | `main.js` | Game loop, input, cameras (0 chase, 1 far, 2 close, 3 drone, 4 cockpit, plus the shoulder camera on foot), shooting (vehicle guns and weapons on foot, with the three aim modes), getting in/out and taking vehicles (E), parachute jumps, game over + resurrection, refuelling, URL test options |
-| `world.js` | World rules, pure maths, no rendering: noise terrain, biomes, settlements and urban density, rivers, industrial site planning, and the 3 height layers |
+| `world.js` | World rules, pure maths, no rendering: continents and the sea (`coast(x, z)` = metres inland, `shore`, `cliffiness`, countries), noise terrain, biomes, settlements and urban density, rivers, industrial site planning, and the height layers |
 | `chunks.js` | Builds a chunk: terrain mesh and grid, water, roads, junctions, bridges, blocks and lots, countryside props. Also `ChunkManager` (streaming and colliders) |
 | `buildings.js` | Town architecture: 6 skyscraper styles, offices and flats, shops, houses, facades (windows and doors rules), rooftops, street furniture |
 | `sites.js` | Industrial site layouts: airport, spaceport, military, power, solar, wind. Uses a local frame: u along the gate side, v inward from the gate |
@@ -38,6 +38,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `zombies.js` | Spawning, AI and the batched rendering |
 | `compounds.js` | Walled compounds and food depots (geometry, in a local frame that turns to face the gate's street) and the compounds' `Turrets` (FX buffer, only near you). Where they go: `world.placeForBlock` |
 | `missions.js` | The job board (M in a compound) and jobs: food runs, passengers, rescues; cargo and seats come from `SPECS` |
+| `seaside.js` | Seafront blocks (promenade, hotels/shops), harbours (`harbourFor` per town, built in pieces per chunk), clifftop viewpoints |
 | `boatyards.js` | Boatyards on the rivers (`boatyardFor`: ~1 per km, pure, spaced by a hash contest; `buildBoatyard`; `nearBoatyard` keeps trees off). Speedboats are a vehicle (`SPECS.boat`, `Car.sail`) |
 | `rail.js` | Railways: lines between cities along highways (`railLine`), the track 14 m beside the road (`trackPos`), town blocks set back for it (`railClearance`), the deck height profile per line (`railY`: clearance, 4% slopes, level stations), viaduct/stations geometry (`buildRail`), trains to a timetable (`trainAt`, `drawTrain`, solid via FX faces) |
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
@@ -89,7 +90,8 @@ Colliders are AABBs `{x0, z0, x1, z1, top, bottom?}`. They're stored per chunk, 
 
 - Rules over randomness. When adding content, write the rule that makes it realistic and put the rule in a comment. The user loves this: zoning by density, front doors facing the road, odd numbers of window bays, kerb radii, the type of power station.
 - Colours come from palettes at the top of each file, using `rgb(hex)`, which returns linear RGB for the buffers. Lines are bright neon; faces are black or dark textures.
-- UK setting: drive on the left, right-hand-drive car, mph, "petrol", "pavement".
+- UK setting: drive on the left, right-hand-drive car, mph, "petrol", "pavement". Abroad (other continents) they drive on the right.
+- **Sea level is 0 and the land sits `LAND_LIFT` (18 m) above it.** Any absolute height threshold (tree line, rock, snow) must allow for the lift.
 - Comment the *why* in code, as the existing files do.
 
 ## Testing (no Node, so use headless Chrome)

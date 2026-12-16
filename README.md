@@ -38,6 +38,10 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **Railways** run on viaducts beside the highways between cities | **Ride the train** at up to 157 mph |
 | ![A boatyard on the river](docs/images/boatyard.png) | ![A speedboat at speed on the river](docs/images/speedboat.png) |
 | **Boatyards** about every kilometre of river | **Speedboats**: take one and open it up |
+| ![Cliffs above the sea](docs/images/cliffs.png) | ![A harbour with a lighthouse](docs/images/harbour.png) |
+| **The coast**, 3.5 km south of the start: cliffs here, beaches in the bays | **Harbours** in seaside towns: breakwaters, a lighthouse, boats to take |
+| ![Seafront hotels behind the promenade](docs/images/seafront.png) | ![A clifftop viewpoint](docs/images/viewpoint.png) |
+| **Seafronts**: a promenade, hotels and shops facing the sea | **Viewpoints** on the cliff tops |
 
 ![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
@@ -71,6 +75,15 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 **The dragon:** the sky belongs to it. Stay in the air for a minute - in a helicopter or under a parachute - and it comes for you: faster than any helicopter, making passes and breathing fire whenever it's lined up behind you. Land and it loses interest after 8 seconds. Or shoot it down for £500: vehicle guns lock on to it first, and shots and grenades on foot hit it. It shows on the minimap as a flashing red diamond, pinned to the edge when it's further away so you know which way it's coming from.
 
 The kind of vehicle you're in is saved with your kit, so you start the next visit in it.
+
+## The sea, the coast and other countries
+
+The world is a set of continents in the sea, each its own country, about 17 km apart - roughly **10 minutes flat out in a speedboat** to the next one (a hexagonal grid keeps the gaps even). You start about 3.5 km - a couple of minutes' drive - inland from the south coast of home, Albion. Inland, a mountain range runs down each continent's spine; at sea there are islands.
+
+- **Coasts** are beaches in the bays and in front of towns, and cliffs on high, rugged headlands. Rivers run down to meet the sea; roads, towns and railways stop at it; cars and people can't go into deep water - you need a boat.
+- **Seaside towns** sprawl down to the shore. Their seafront has a promenade (railing, lamps, benches, parasols on the sand) with hotels or shops facing the sea, and each town or city gets a **harbour**: breakwaters, a lighthouse with a sweeping beam, piers with speedboats moored (take one), a crane and the harbourmaster's office.
+- **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
+- **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
 ## Boatyards and speedboats
 
@@ -177,6 +190,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/dragon.js` | the dragon: when it comes, how it chases and breathes fire, being shot down, its wireframe |
 | `src/compounds.js` | walled compounds and food depots (built into chunks) and the compounds' turrets |
 | `src/missions.js` | the job board and the jobs: food runs, passengers, rescues |
+| `src/seaside.js` | the seaside: promenades with hotels and shops, harbours, clifftop viewpoints |
 | `src/boatyards.js` | where boatyards go on the rivers, and what's in one |
 | `src/rail.js` | railways: the network, the viaduct's height profile, stations, trains and their timetable |
 | `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
