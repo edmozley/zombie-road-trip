@@ -2,6 +2,7 @@
 // Pure functions of (seed, x, z) - no rendering code in here.
 
 import { createNoise2D, fbm, rand2, clamp, lerp, smoothstep, mulberry32, hash32 } from './noise.js';
+import { golfGrade } from './golfcourse.js';
 
 export const CHUNK = 100;      // metres per chunk side
 export const BLOCK = 50;       // city street grid spacing
@@ -212,9 +213,18 @@ export class World {
     // Rule: billionaire ESTATES only take cells that no industry wanted (the
     // next 15% of the roll), so adding them moved no airport or power station;
     // RACETRACKS and DERBY stadiums take the slices after that, the same way
-    if (first > 0.76) return null;
+    if (first > 0.84) return null;
     const H = HIGHWAY, cx0 = i * H, cz0 = j * H;
     const corners = [this.settlementAt(i, j), this.settlementAt(i + 1, j), this.settlementAt(i, j + 1), this.settlementAt(i + 1, j + 1)];
+    // GOLF courses take the next slice: on the edge of a town (one within a
+    // cell), not in the desert or the mountains (golf.js)
+    if (first > 0.76) {
+      const bb = this.biome(cx0 + H / 2, cz0 + H / 2);
+      if (bb.desert > 0.4 || bb.mountain > 0.3) return null;
+      let near = false;
+      for (let a = i - 1; a <= i + 2 && !near; a++) for (let c = j - 1; c <= j + 2; c++) { const st = this.settlementAt(a, c); if (st && st.kind !== 'village') { near = true; break; } }
+      return near ? this.placeSite(i, j, 'golf', rnd) : null;
+    }
     if (first > 0.6) {
       const bb = this.biome(cx0 + H / 2, cz0 + H / 2);
       if (bb.mountain > 0.35) return null;                         // they need level ground
@@ -267,9 +277,9 @@ export class World {
   placeSite(i, j, type, rnd) {
     const H = HIGHWAY, cx0 = i * H, cz0 = j * H;
     // footprint: L along the gate side, D deep
-    const DIMS = { airport: [580, 320], spaceport: [520, 500], military: [420, 360], power: [360, 320], solar: [380, 340], wind: [600, 600], estate: [260, 220], race: [520, 340], derby: [240, 200] };
+    const DIMS = { airport: [580, 320], spaceport: [520, 500], military: [420, 360], power: [360, 320], solar: [380, 340], wind: [600, 600], estate: [260, 220], race: [520, 340], derby: [240, 200], golf: [600, 480] };
     const [L, D] = DIMS[type];
-    const flat = type !== 'wind';
+    const flat = type !== 'wind' && type !== 'golf';      // a golf course keeps the lie of the land
     const sides = ['n', 'e', 's', 'w'];
     const start = Math.floor(rnd() * 4);
     let fallback = null;
@@ -471,6 +481,7 @@ export class World {
       estate: `${town} ${ESTATE_NAMES[Math.floor(rnd() * ESTATE_NAMES.length)]}`,
       race: `${town} ${['Motor Circuit', 'Raceway', 'Grand Prix Circuit', 'Speedway'][Math.floor(rnd() * 4)]}`,
       derby: `${town} ${['Demolition Derby', 'Smash Bowl', 'Wreck Arena'][Math.floor(rnd() * 3)]}`,
+      golf: `${town} ${['Golf Club', 'Country Club', 'Golf & Country Club', 'Park Golf Club'][Math.floor(rnd() * 4)]}`,
     }[s.type];
     s.cx = (s.x0 + s.x1) / 2; s.cz = (s.z0 + s.z1) / 2;
     s.items = null;   // detailed layout is built lazily by sites.js
@@ -670,6 +681,8 @@ export class World {
         const out = this.siteOutside(s, x, z);
         if (out < 45) h = lerp(h, s.h0, 1 - smoothstep(0, 45, out));
       }
+      // a golf course keeps its slopes, but its greens and tees are level and its ponds sit in hollows
+      if (s.type === 'golf' && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) h = golfGrade(this, s, x, z, h);
       const a = s.access;
       const across = Math.abs((a.vertical ? x : z) - a.c), along = a.vertical ? z : x;
       if (across < 16 && along >= a.a - 2 && along <= a.b + 2) {

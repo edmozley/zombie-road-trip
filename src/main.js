@@ -29,6 +29,8 @@ import { Events } from './events.js';
 import { Shows } from './shows.js';
 import { Flights, Flight, FLIGHT_CAMS, destinations, planLanding, nearestAirport } from './flights.js';
 import { FarView, FAR } from './far.js';
+import { Golf, CLUBS } from './golfplay.js';
+import { courseOf } from './golfcourse.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -147,6 +149,10 @@ const missions = new Missions(world);
 // the airports' departures desks, and the flight you're on (flights.flight)
 const flights = new Flights(world);
 let flightCam = 0;
+// golf: the hole you're playing (golfplay.js), and the tee you're standing on
+const golf = new Golf(world);
+golf.onPrize = (n) => { player.inv.cash += n; saveGame(); };
+let nearTee = null;
 // the compound whose walls (x, z) is inside, if its chunk is loaded
 function compoundAt(x, z) {
   for (const ch of chunks.chunks.values()) for (const c of ch.compounds) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return c;
@@ -193,6 +199,20 @@ addEventListener('keydown', (e) => {
   if (shop.open) { e.preventDefault(); if (!e.repeat) shop.key(e.code); return; }
   if (missions.open) { e.preventDefault(); if (!e.repeat) missions.key(e.code); return; }
   if (flights.open) { e.preventDefault(); if (!e.repeat) flights.key(e.code); return; }
+  // playing golf: the swing (Space or the mouse), clubs, and E or Esc to walk off
+  if (golf.on) {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === 'Space') golf.press();
+    else if (e.code === 'KeyE' || e.code === 'Escape' || e.code === 'KeyR') { golf.quit(); player.golf = null; hud.message('You walk off the course', 1.5); }
+    else if (e.code === 'BracketLeft') golf.clubStep(-1);
+    else if (e.code === 'BracketRight') golf.clubStep(1);
+    else if (/^Digit[1-8]$/.test(e.code)) golf.clubPick(+e.code[5] - 1);
+    else if (e.code === 'KeyP') paused = !paused;
+    else if (e.code === 'KeyH') document.getElementById('help').classList.toggle('hidden');
+    return;
+  }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) hud.cyclePOI(e.shiftKey ? -1 : 1); return; }
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -203,6 +223,7 @@ addEventListener('keydown', (e) => {
     if (flights.flight) hud.message(flights.flight.phase === 'boarding' ? 'The doors are closed' : 'Please remain seated until the plane is at the gate', 1.8);
     else if (riding) { const st = trainAt(riding.line, time); if (st.end !== null) leaveTrain({ line: riding.line, end: st.end }); else hud.message('Wait for the next stop', 1); }
     else if (!onFoot && events.offer && !events.ev) events.start({ car, player, hud });
+    else if (onFoot && nearTee) { golf.start(nearTee); player.golf = golf.stance(); unlockMouse(); }
     else if (onFoot && nearShop) openShop();
     else if (onFoot && nearDesk) openDepartures();
     else if (stationSpot()) stationKey(stationSpot());
@@ -237,10 +258,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit5' && onFoot) selectWeapon(WEAPON_ORDER[4]);
 });
 // mouse wheel cycles weapons on foot
-addEventListener('wheel', (e) => { if (onFoot && !shop.open && !gameOver) cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('wheel', (e) => { if (golf.on) golf.clubStep(e.deltaY > 0 ? 1 : -1); else if (onFoot && !shop.open && !gameOver) cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+addEventListener('keyup', (e) => { keys.delete(e.code); if (golf.on && e.code === 'Space') golf.release(); });
 addEventListener('blur', () => { keys.clear(); mouseFire = false; });
 renderer.domElement.addEventListener('mousedown', (e) => {
+  if (golf.on) { if (e.button === 0) golf.press(); return; }      // golf: hold to swing back, click to hit
   // on foot, the first click captures the mouse for aiming (and doesn't fire)
   if (onFoot && !gameOver && document.pointerLockElement !== renderer.domElement) { lockMouse(); return; }
   if (e.button === 0) mouseFire = true;
@@ -250,6 +272,7 @@ renderer.domElement.addEventListener('mousedown', (e) => {
 // the left side), so moving the mouse right must DECREASE it.
 const MOUSE_SENS = 0.0024;
 addEventListener('mousemove', (e) => {
+  if (golf.on) { if (document.pointerLockElement === renderer.domElement) golf.aimBy(-e.movementX * 0.0015); return; }
   if (!onFoot || document.pointerLockElement !== renderer.domElement || player.health <= 0) return;
   player.heading -= e.movementX * MOUSE_SENS;
   player.pitch = Math.max(-0.9, Math.min(0.75, player.pitch - e.movementY * MOUSE_SENS));
@@ -259,7 +282,7 @@ function lockMouse() {
   if (p && p.catch) p.catch(() => {});   // refused (no user gesture yet): the next click tries again
 }
 function unlockMouse() { if (document.pointerLockElement) document.exitPointerLock(); }
-addEventListener('mouseup', (e) => { if (e.button === 0) mouseFire = false; });
+addEventListener('mouseup', (e) => { if (e.button === 0) { mouseFire = false; if (golf.on) golf.release(); } });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
 const footInput = { moveF: 0, moveR: 0, sprint: false, jump: false };
@@ -558,6 +581,19 @@ function jetCamera(dt) {
   camera.up.set(0, 1, 0).lerp(_jU, 0.5).normalize();
   _look.copy(car.pos).addScaledVector(_jF, 40).addScaledVector(_jU, 3);
   camera.lookAt(_look);
+}
+
+// ---- golf: you stand at the ball, the swing is golfplay.js's ----
+function playGolf(dt) {
+  const r = golf.update(dt, keys);
+  if (golf.on) {
+    const st = golf.stance();
+    player.golf = st;
+    player.pos.set(st.x, world.height(st.x, st.z), st.z);
+    player.heading = st.heading;
+    player.vel.set(0, 0, 0); player.vy = 0; player.onGround = true;
+  } else player.golf = null;
+  if (r && r.done) lockMouse();
 }
 
 // ---- flights: the departures door at the front of every airport terminal ----
@@ -889,6 +925,10 @@ function footCamera(dt) {
 const _camCols = [];
 
 function updateCamera(dt) {
+  if (golf.on) {
+    if (wasCockpit !== 'golf') { wasCockpit = 'golf'; car.setCockpit(false); camera.fov = 62; camera.near = 0.1; camera.updateProjectionMatrix(); }
+    return golf.camera(camera, dt, _eye, _look);
+  }
   if (flights.flight) return flightCamera(dt);
   if (riding) return trainCamera(dt);
   if (onFoot) return footCamera(dt);
@@ -1036,6 +1076,7 @@ function frame() {
     car.update(dt, onFoot ? parked : input);
     if (riding) ride(dt);
     else if (flights.flight) fly(dt);
+    else if (golf.on) playGolf(dt);
     else if (onFoot) player.update(dt, footInput);
     if (started && !flights.flight) events.update(dt, { car, onFoot, player, hud });
     const who = onFoot ? player : car;
@@ -1097,7 +1138,7 @@ function frame() {
       if (p.type === 'cash') { player.inv.cash += p.amount; hud.message(`THE BUNKER STASH! +£${p.amount}`, 3); }
     }
 
-    if (started && !riding && !flights.flight) shoot(dt);
+    if (started && !riding && !flights.flight && !golf.on) shoot(dt);
     // up in the air, the zombies are left behind (they'd only spawn and vanish under you)
     const highJet = !onFoot && car.spec.jet && car.altitude > 300;
     if ((!flights.flight || flights.flight.pose.agl < 300) && !highJet) zombies.update(dt, car, viewDist(), time, onFoot ? player : null);
@@ -1147,6 +1188,7 @@ function frame() {
     fx.update(dt, time, who, target, viewDist(), (f) => {
       player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
       if (flights.flight) flights.flight.draw(f, time);
+      golf.draw(f);
       shows.update(dt, who.pos.x, who.pos.z, f, time);   // the amphitheatres' shows near you
       // the farm animals near you: they wander, graze, and run from you
       animals.update(dt, onFoot ? { x: player.pos.x, z: player.pos.z, vehicle: false, speed: 0 }
@@ -1181,14 +1223,16 @@ function frame() {
     } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
     else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || !!flights.flight || gameOver || shop.open || missions.open || player.health <= 0);
-  if (!flights.flight) findShop(); else nearShop = null;
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || !!flights.flight || !!golf.on || gameOver || shop.open || missions.open || player.health <= 0);
+  if (!flights.flight && !golf.on) findShop(); else nearShop = null;
   findDesk();
+  nearTee = started && onFoot && !golf.on && !flights.flight && player.onGround && player.health > 0 ? golf.teeAt(player.pos.x, player.pos.z) : null;
+  golf.hud();
   const promptEl = document.getElementById('prompt');
   const nearCar = onFoot && !flights.flight && player.onGround && !nearShop && !nearDesk && player.health > 0 && !gameOver ? vehicleNearby() : null;
   const here = started && !gameOver && !riding && !flights.flight ? compoundAt(focusPos().x, focusPos().z) : null;
   const plat = started && !gameOver ? platformNearby() : null;
-  promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
+  promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearTee && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
   const jetLine = started && !onFoot && car.spec.jet && !gameOver && car.health > 0;
   if (jetLine) promptEl.classList.remove('hidden');
   if (flights.flight) promptEl.innerHTML = flights.prompt();
@@ -1206,6 +1250,7 @@ function frame() {
       : spot.lift ? `<b>E</b> lift down · train to ${plat.dest} in ${due}` : `Train to ${plat.dest} in ${due}`;
   } else if (nearShop) promptEl.innerHTML = `<b>E</b> enter ${nearShop.name}`;
   else if (nearDesk) promptEl.innerHTML = `<b>E</b> departures · ${nearDesk.name}`;
+  else if (nearTee) promptEl.innerHTML = `<b>E</b> play hole ${nearTee.h.n} · par ${nearTee.h.par} · ${nearTee.h.len} m · ${nearTee.s.name}`;
   else if (nearCar) promptEl.innerHTML = nearCar.from === 'parked' ? `<b>E</b> take the ${name(nearCar.rec.type)}` : `<b>E</b> get in`;
   else if (here) promptEl.innerHTML = `<b>M</b> ${here.name} job board`;
   // the job you're on, under the place name
@@ -1301,7 +1346,22 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland,
+window.zrt = { animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland, golf, CLUBS,
+  // testing: play hole n of the nearest golf course, as if you'd walked onto its tee
+  playHole: (n = 1) => {
+    const p = focusPos(), ci = Math.floor(p.x / HIGHWAY), cj = Math.floor(p.z / HIGHWAY);
+    for (let a = ci - 4; a <= ci + 4; a++) for (let b = cj - 4; b <= cj + 4; b++) {
+      const s = world.siteForCell(a, b);
+      if (!s || s.type !== 'golf') continue;
+      const h = courseOf(world, s).holes[n - 1];
+      if (!onFoot) { onFoot = true; car.engineOn = false; }
+      player.active = true;
+      golf.start({ s, c: courseOf(world, s), h });
+      player.golf = golf.stance();
+      return s.name;
+    }
+    return null;
+  },
   // testing: fly from the airport nearest you to its destination i (on the house)
   fly: (i = 0) => {
     let A = null, bd = Infinity;

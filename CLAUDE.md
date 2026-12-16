@@ -55,6 +55,9 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |
+| `golfcourse.js` | A golf course's plan, pure (only noise.js, so world.js can use it): `courseOf` (9 holes from the site + seed), `surfaceAt`, `golfGrade` (levels greens/tees, digs ponds - called by `world.graded`), `pondLevel` |
+| `golf.js` | Golf course rules and drawing: `golfLayout` (clubhouse, carts, fairways, greens with flags, bunkers, ponds, trees); re-exports the plan |
+| `golfplay.js` | The golf game: `CLUBS`, `SWING`, lies, the `Golf` class (hold/let go/click swing, ball physics, prediction, scoring, prizes, camera, the #golf panel) |
 | `far.js` | The far view: what you see from high up - 2 km tiles of land, sea, coast, highways and town lights out to 16 km, built nearest-first into fixed slots of one line and one face buffer (2 draw calls), a hole where the chunks are loaded; main.js draws the fog back with height |
 | `sky.js` | Sky dome and wrapping clouds, plus the cloud deck flights cruise over (`setDeck`) |
 | `noise.js` | Seeded hash, PRNG and simplex noise |

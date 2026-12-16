@@ -221,6 +221,7 @@ export class Player {
       return [X + x * cy + z * sy, Y + y, Z - x * sy + z * cy];
     };
     const seg = (a, b, c) => { const p = tf(...a), q = tf(...b); fx.seg(p[0], p[1], p[2], q[0], q[1], q[2], c); };
+    if (this.golf) return this.drawGolfer(fx, tf, seg);
     const moving = this.speed > 0.4 && this.onGround;
     const sw = moving ? Math.sin(this.phase) * (this.speed > WALK + 0.5 ? 0.7 : 0.45) : 0;
     const bob = moving ? Math.abs(Math.sin(this.phase)) * 0.05 : 0;
@@ -252,6 +253,32 @@ export class Player {
       seg(put(m[0], m[1], m[2]), put(m[3], m[4], m[5]), m[6]);
     }
     if (this.chute > 0) this.drawChute(seg, shY);
+  }
+
+  // On a golf course: side-on to the ball (the target to your left), bent over
+  // it, and the club swung round a circle in front of you - back over your
+  // right shoulder, through the ball, round to the left (golfplay.js sets
+  // `golf.swing`: -2.3 at the top, 0 at the ball, +2.3 the follow-through; a
+  // putt is a short pendulum of the same)
+  drawGolfer(fx, tf, seg) {
+    const g = this.golf, hip = 0.92, shY = hip + 0.56;
+    const a = g.putt ? g.swing * 0.22 : g.swing;
+    const at = (r) => [Math.sin(a) * r, shY - 0.1 - Math.cos(a) * r, 0.25 + (g.putt ? 0.3 : 0.3) * Math.cos(a) * r / 1.45];
+    const grip = at(0.5), head = at(1.45), d = [head[0] - grip[0], head[1] - grip[1], head[2] - grip[2]];
+    const dl = Math.hypot(...d), lower = [grip[0] + d[0] / dl * 0.09, grip[1] + d[1] / dl * 0.09, grip[2] + d[2] / dl * 0.09];
+    const legs = [-0.17, 0.17].map((lx) => ({ hip: [lx * 0.6, hip, 0], knee: [lx, hip - 0.46, 0.07], ankle: [lx, 0.09, 0.02], toe: 0, side: lx > 0 ? -1 : 1 }));
+    const elbow = (sh, w, out) => [(sh[0] + w[0]) / 2 + out, (sh[1] + w[1]) / 2 - 0.05, (sh[2] + w[2]) / 2 + 0.08];
+    const shL = [0.24, shY - 0.04, 0], shR = [-0.24, shY - 0.04, 0];
+    const arms = [{ shoulder: shL, elbow: elbow(shL, grip, 0.06), wrist: grip, side: 1 }, { shoulder: shR, elbow: elbow(shR, lower, -0.06), wrist: lower, side: -1 }];
+    drawFigure(fx, { hip: [0, hip, 0], left: legs[1], right: legs[0], armL: arms[0], armR: arms[1] }, tf, g.putt ? 0.45 : 0.32, -0.55);
+    // the club: grip, shaft, head (a driver's is big and round, an iron's a blade, a putter's flat)
+    const GRIP = [0.15, 0.15, 0.18], SHAFT = [0.75, 0.75, 0.85], HEADC = [1, 0.9, 0.4];
+    seg(grip, lower, GRIP);
+    seg(lower, head, SHAFT);
+    const fwd = [0, 0, 1], w = g.club <= 1 ? 0.12 : 0.08, t = g.club <= 1 ? 0.07 : 0.025;
+    const h0 = [head[0] - fwd[0] * 0.02, head[1], head[2]];
+    const box = [[-w, -0.02, -t], [w * 0.3, -0.02, -t], [w * 0.3, -0.02, t], [-w, -0.02, t]].map(([x, y, z]) => [h0[0] + x, h0[1] + y, h0[2] + z]);
+    for (let i = 0; i < 4; i++) { seg(box[i], box[(i + 1) % 4], HEADC); seg(box[i], [box[i][0], box[i][1] + 0.05, box[i][2]], HEADC); }
   }
 
   // The canopy: an arched wing of 8 cells (orange and white, so it reads as a

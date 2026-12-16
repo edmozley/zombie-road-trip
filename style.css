@@ -199,3 +199,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .job.flight .fit.yes { color: #00e5ff; }
 .job.flight button { position: absolute; right: 18px; bottom: 12px; margin: 0; background: linear-gradient(180deg, #00e5ff, #0090b0); color: #012; }
 .job.flight button[disabled] { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.4); cursor: default; }
+
+/* ---- golf: the hole, the lie, the club, the swing meter ---- */
+#golf { position: absolute; left: 18px; top: 44px; width: 380px; padding: 12px 14px; border-radius: 12px; font-family: 'Segoe UI', system-ui, sans-serif;
+  background: rgba(0, 20, 8, 0.72); border: 1px solid rgba(106, 255, 138, 0.45); color: #dfffe6; font-size: 13px; }
+#golf .g-top { display: flex; justify-content: space-between; font-size: 16px; color: #fff; margin-bottom: 4px; }
+#golf .g-top b { color: #6aff8a; }
+#golf .g-row { display: flex; gap: 12px; margin: 2px 0; color: rgba(223, 255, 230, 0.85); }
+#g-meter { position: relative; height: 16px; margin: 10px 0 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+#g-zone { position: absolute; top: 0; bottom: 0; background: rgba(106, 255, 138, 0.55); }
+#g-fill { position: absolute; top: 3px; bottom: 3px; background: linear-gradient(90deg, #3cff7a, #ffe23c 70%, #ff8a00); border-radius: 4px; opacity: 0.8; }
+#g-mark { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: #fff; box-shadow: 0 0 6px #fff; }
+#golf .g-labels { position: relative; height: 13px; font-size: 10px; letter-spacing: 1px; color: rgba(223, 255, 230, 0.5); }
+#golf .g-labels span { position: absolute; transform: translateX(-50%); }
+#golf .g-labels span:first-child { transform: none; }
+#golf .g-labels span:last-child { transform: translateX(-100%); }
+#g-say { min-height: 18px; margin-top: 6px; font-size: 15px; color: #ffe23c; }
+#golf .g-help { margin-top: 4px; font-size: 11px; color: rgba(223, 255, 230, 0.5); }

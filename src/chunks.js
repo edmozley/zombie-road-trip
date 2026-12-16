@@ -1195,6 +1195,8 @@ export class ChunkManager {
     for (const c of ch.colliders) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
     for (const c of this.extra) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
     if (forZombies) for (const c of ch.compounds) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
+    // Rule: zombies keep off golf courses (the groundskeepers see to that), so a round is peaceful
+    if (forZombies) { const s = this.world.siteAt(x, z); if (s && s.type === 'golf' && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) return true; }
     return false;
   }
 

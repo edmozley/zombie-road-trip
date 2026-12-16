@@ -93,6 +93,12 @@ export const SPECS = {
     name: 'Helicopter', cargo: 4, seats: 4, col: 0xffd23c, radius: 2.2, armour: 1, fly: true, burn: 1, gun: null, ammo: 0, cam: 2.3,
     size: [-1.4, -9.7, 1.4, 3.4], height: 4, rotor: [0, 3.6, 0], wheels: [],
   },
+  // a golf cart: slow, quiet, two seats and room for the clubs
+  cart: {
+    name: 'Golf cart', cargo: 1, seats: 2, col: 0xf0f0f4, radius: 1.4, wheelbase: 1.7, accel: 6, top: 11, grip: 7, steer: 0.6, armour: 0.6,
+    burn: 0.25, gun: null, ammo: 0, cam: 0.85, size: [-0.7, -1.3, 0.7, 1.3], height: 2,
+    wheels: [[-0.6, 0.85, 0.22, 0.16, 1], [0.6, 0.85, 0.22, 0.16, 1], [-0.6, -0.8, 0.22, 0.16, 0], [0.6, -0.8, 0.22, 0.16, 0]],
+  },
   // a fast jet: off the ground at 70 m/s, past Mach 1 flat out, a long-range
   // cannon; it can't hover and it stalls if it's too slow (car.js jetFly)
   jet: {
@@ -311,6 +317,21 @@ function tankModel(w, col) {
   }
 }
 
+// A golf cart: a low tub with a bench seat, a canopy on four posts, a bag of clubs on the back
+function cartModel(w, col) {
+  const GREEN = rgb(0x3cff7a);
+  w.hull(rect(-0.65, -1.2, 0.65, 1.25, 0.3), rect(-0.68, -1.25, 0.68, 1.3, 0.75), col);
+  w.hull(rect(-0.6, 0.6, 0.6, 1.3, 0.75), rect(-0.55, 0.85, 0.55, 1.3, 1.0), col);           // the bonnet
+  w.box(-0.6, 0.75, -0.55, 0.6, 0.95, 0.05, GREEN);                                          // the seat
+  w.box(-0.6, 0.95, -0.6, 0.6, 1.5, -0.5, GREEN, false);                                    // the seat back
+  for (const [x, z] of [[-0.6, 0.55], [0.6, 0.55], [-0.6, -0.95], [0.6, -0.95]]) w.line([x, 0.75, z], [x, 1.95, z], STEEL);
+  w.hull(rect(-0.7, -1.05, 0.7, 0.65, 1.95), rect(-0.68, -1.0, 0.68, 0.6, 2.02), col);      // the canopy
+  w.line([-0.45, 0.95, 0.55], [-0.35, 1.2, 0.3], STEEL); ringXZ(w, -0.33, 0.28, 0.14, 1.2, STEEL);   // the steering wheel
+  // a golf bag with clubs sticking out
+  w.box(-0.2, 0.75, -1.2, 0.2, 1.5, -0.9, rgb(0xff3b3b));
+  for (const x of [-0.12, 0, 0.12]) w.line([x, 1.5, -1.05], [x + 0.04, 1.75, -1.02], STEEL);
+}
+
 // A fighter: a six-sided fuselage tapering to a pointed nose, the canopy,
 // swept wings with a missile under each, tailplanes, twin fins leaning out,
 // intakes either side and the nozzle; a nose wheel and two main legs.
@@ -457,6 +478,7 @@ export function drawVehicle(w, type, colHex, parked) {
   else if (type === 'tank') tankModel(w, col);
   else if (type === 'boat') boatModel(w, col);
   else if (s.jet) jetModel(w, col);
+  else if (type === 'cart') cartModel(w, col);
   else if (s.fly) heliModel(w, col, !!s.military);
   if (!parked) return;
   for (const [x, z, r, wd] of s.wheels) wheel(w, x, r, z, r, wd);

@@ -138,6 +138,28 @@ Helicopters are for pottering about a city. For going high and fast, every airpo
 ![Low over Dunbridge](docs/images/jet-low.png)
 ![Autoland on the final approach](docs/images/auto-final.png)
 
+## Golf
+
+Golf courses sit on the edge of towns: green squares on the minimap, "... Golf Club" in NEARBY. Each has nine holes on the natural roll of the land, plus a clubhouse with golf carts you can take. The holes have fairways with doglegs, level greens with a flag, bunkers, a pond or two and trees between. Walk onto any tee and press **E**.
+
+![On the tee](docs/images/golf-address.png)
+
+- **The swing:**
+  1. **Hold** the mouse button (or Space) to swing back, which builds the power. Then let go.
+  2. **Click** as the marker crosses the green sweet spot.
+  3. **Early** hooks the ball left, **late** slices it right.
+- **Clubs:** driver to putter, and the right one is picked for every shot. The wheel, `[` `]` or 1-8 change it. A/D or the mouse aim.
+- **Very forgiving:**
+  - **Swing:** a wide sweet spot, and the worst hook or slice only bends a drive about 15 m.
+  - **Aim line:** the shot's flight is drawn ahead of you, and a putt's whole roll, breaks and all.
+  - **Short putts:** the cup is generous, and anything that stops within 1.2 m on the green is given.
+  - **Water:** drops you on the far bank, for one stroke.
+  - **Picking up:** you pick up at par + 5.
+- **Prizes, never fines:** par £50, birdie £150, eagle £500, hole in one £1,000.
+- **No zombies on the course:** the groundskeepers see to that.
+
+![The course from above](docs/images/golf-course.png)
+
 ## Amphitheatres: robots v zombies
 
 Crowds pack amphitheatres to watch robots fight zombies:
@@ -345,6 +367,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | On foot: Q, mouse wheel, 1-5 | switch weapon (in the car 1-3 still set the quality) |
 | E at a red GUNS door | go into the gun shop |
 | E at an airport's cyan DEPARTURES door | the departures board: 1-7 buys a ticket |
+| E on a golf tee | play the hole: hold click (or Space) to swing back, let go, click in the green; wheel / [ ] / 1-8 club; A D or mouse aim; E walk off |
 | On a flight: C, hold Space | camera: chase / window / cockpit / flyby; speed time up (not during take-off or landing) |
 | Jet: W / S, A / D, Space / Shift | throttle up / down (it stays put), roll, nose up / down; pull up past 160 mph to take off |
 | Jet: L, E, V | autoland at the nearest airport (again: take back control); eject; cockpit view |
@@ -392,6 +415,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/fx.js` | pickups, tracers, target marker |
 | `src/buildings.js` | tower styles, rooftops, walls, street furniture |
 | `src/sites.js` | industrial site layouts: airports, spaceports, military bases, power stations, solar and wind farms |
+| `src/golf.js`, `golfcourse.js`, `golfplay.js` | golf: the courses (where, the layout, levelling the greens) and the game (clubs, the swing, the ball) |
 | `src/far.js` | the far view: a coarse version of the land out to 14 km, seen from high up |
 | `src/sky.js` | gradient sky dome and wrapping wireframe clouds (plus the cloud deck a flight cruises over) |
 | `src/hud.js` | dashboard and minimap |

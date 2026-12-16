@@ -18,6 +18,7 @@ import { grandHouse, lampPost, statue, balustrade, poolTemple } from './mansion.
 import { govLayout } from './capitol.js';
 import { raceLayout, derbyLayout } from './arena.js';
 import { amphiLayout } from './amphi.js';
+import { golfLayout } from './golf.js';
 import { airlinerModel } from './flights.js';
 
 const C = {
@@ -367,7 +368,7 @@ function layoutSite(world, s) {
   const T = toolkit(world, s, list);
   const rnd = mulberry32(hash32(s.i, s.j, world.seed * 13 + 77));
   const out = { list, turbines: [] };
-  ({ airport, spaceport, military, power, solar, wind, estate, gov: govLayout, race: raceLayout, derby: derbyLayout, amphi: amphiLayout })[s.type](T, s, rnd, out, world);
+  ({ airport, spaceport, military, power, solar, wind, estate, gov: govLayout, race: raceLayout, derby: derbyLayout, amphi: amphiLayout, golf: golfLayout })[s.type](T, s, rnd, out, world);
   return out;
 }
 
