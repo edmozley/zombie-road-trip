@@ -11,12 +11,12 @@ const $ = (id) => document.getElementById(id);
 export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
-  car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff',
+  car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff', boats: '#00e5ff',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
-  car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains',
+  car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains', boats: 'boats',
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
@@ -142,6 +142,7 @@ export class HUD {
     if (s.onFoot) all.push({ id: 'car', name: 'Your ' + s.vehicle.spec.name.toLowerCase(), kind: 'car', x: s.vehicle.pos.x, z: s.vehicle.pos.z, arrive: 4 });
     for (const g of s.gunShops) all.push({ id: g.id, name: g.name, kind: 'guns', x: g.x, z: g.z, arrive: 3 });
     for (const p of s.places || []) all.push({ id: p.id, name: p.name, kind: p.type, x: p.x, z: p.z, arrive: 20 });
+    for (const y of s.boatyards || []) all.push({ id: y.id, name: 'Boatyard', kind: 'boats', x: y.x, z: y.z, arrive: 8 });
     // railway stations: navigate to the lift door
     for (const L of (s.rail && s.rail.lines) || []) for (const end of [0, 1]) {
       const [x, z] = stationDoor(L, end);
@@ -153,9 +154,9 @@ export class HUD {
     // a mix: at most the 2 nearest petrol stations, then the closest towns
     // and sites out to ~6km
     let fuel = 0;
-    let guns = 0, havens = 0, depots = 0, trains = 0;
+    let guns = 0, havens = 0, depots = 0, trains = 0, yards = 0;
     const list = all.filter((p) => p.dist < 6000 && (p.kind !== 'petrol' || fuel++ < 2) && (p.kind !== 'guns' || guns++ < 2)
-      && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1) && (p.kind !== 'rail' || trains++ < 1)).slice(0, 8);
+      && (p.kind !== 'compound' || havens++ < 2) && (p.kind !== 'depot' || depots++ < 1) && (p.kind !== 'rail' || trains++ < 1) && (p.kind !== 'boats' || yards++ < 1)).slice(0, 8);
     // keep a selected car's position live (it can roll), and drop it once you're back in
     if (this.selected && this.selected.kind === 'car') {
       if (!s.onFoot) this.selected = null;
@@ -349,6 +350,12 @@ export class HUD {
       for (const [x, y] of [[ax, ay], [bx, by]]) ctx.fillRect(x - 3, y - 3, 6, 6);
       const st = trainAt(L, s.rail.time), [tx, ty] = toMap(...railPos(L, st.s));
       ctx.fillStyle = '#fff'; ctx.fillRect(tx - 3, ty - 3, 6, 6);
+    }
+    // boatyards: a cyan anchor-ish diamond on the water's edge
+    for (const y of s.boatyards || []) {
+      const [x, yy] = toMap(y.x, y.z);
+      ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x, yy - 4); ctx.lineTo(x + 4, yy); ctx.lineTo(x, yy + 4); ctx.lineTo(x - 4, yy); ctx.closePath(); ctx.stroke();
     }
     // compounds (green, walled) and food depots (yellow)
     for (const p of s.places || []) {

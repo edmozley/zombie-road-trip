@@ -20,7 +20,7 @@ const MAXF = 12000;      // face vertices (triangles x 3)
 const POI_HEX = {
   city: '00e5ff', town: 'ff4fd8', village: 'ffe066', petrol: '33ff66', airport: '00e5ff',
   spaceport: 'ff8a00', military: '9acd32', power: 'b04dff', solar: '3d6bff', wind: 'f0f0ff', car: 'ff8a00', guns: 'ff2a2a',
-  compound: '3cff7a', depot: 'ffcc00', mission: 'ffffff', rail: '9ab8ff',
+  compound: '3cff7a', depot: 'ffcc00', mission: 'ffffff', rail: '9ab8ff', boats: '00e5ff',
 };
 const RESPAWN_MS = 120000;
 

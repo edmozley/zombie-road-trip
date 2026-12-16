@@ -202,8 +202,10 @@ export class Car {
   }
 
   reset(x, z, heading) {
-    // cars drop the last metre onto their wheels; a helicopter sits on its skids (a drop would hurt)
-    this.pos = new THREE.Vector3(x, this.world.height(x, z) + (this.spec.fly ? 0 : 1), z);
+    // cars drop the last metre onto their wheels; a helicopter sits on its
+    // skids (a drop would hurt); a boat floats
+    const w = this.spec.boat ? this.world.waterAt(x, z) : null;
+    this.pos = new THREE.Vector3(x, w !== null ? w + 0.05 : this.world.height(x, z) + (this.spec.fly ? 0 : 1), z);
     this.vel = new THREE.Vector3();
     this.heading = heading;
     this.steer = 0;
@@ -249,6 +251,7 @@ export class Car {
 
   update(dt, input) {
     if (this.spec.fly) this.fly(dt, input);
+    else if (this.spec.boat) this.sail(dt, input);
     else this.drive(dt, input);
     this.pose(dt);
   }
@@ -395,6 +398,51 @@ export class Car {
     this.rotorAngle += this.rotorSpeed * 38 * dt;
   }
 
+  // Speedboats. Rules: water only - wherever the river is too shallow (the
+  // bank, a sandbar, the land) you run aground: you stop dead, and it hurts
+  // if you were going fast. A rudder needs water flowing past it, so the
+  // boat only turns when it's moving, and it slides through a corner. The
+  // bow lifts as it speeds up; it bobs on the water when it's still.
+  sail(dt, input) {
+    const s = this.spec;
+    const alive = this.health > 0, hasFuel = this.fuel > 0 && alive && this.engineOn !== false;
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    let vF = this.vel.x * fx + this.vel.z * fz;
+    let vR = this.vel.x * -fz + this.vel.z * fx;
+    const throttle = hasFuel ? input.throttle : 0;
+    if (throttle > 0) vF += throttle * s.accel * (1 - clamp(vF / s.top, 0, 1)) * dt;
+    else if (throttle < 0) vF = Math.max(vF + throttle * (vF > 0.5 ? 18 : 6) * dt, -6);   // reverse is slow
+    vF -= vF * (0.25 + Math.abs(vF) * 0.01) * dt;                                       // water drag
+    vR *= Math.exp(-s.grip * dt);
+    this.steer += ((alive ? input.steer : 0) * s.steer - this.steer) * Math.min(1, dt * 6);
+    this.heading += this.steer * clamp(Math.abs(vF) / 8, 0, 1) * 1.6 * dt * Math.sign(vF || 1);
+    if (hasFuel) this.fuel = Math.max(0, this.fuel - (0.03 + Math.max(0, throttle) * 0.3) * s.burn * dt);
+    const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
+    this.vel.x = nfx * vF - nfz * vR;
+    this.vel.z = nfz * vF + nfx * vR;
+    const ox = this.pos.x, oz = this.pos.z;
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    // aground? (no water here, or too shallow for the hull)
+    const w = this.world.waterAt(this.pos.x, this.pos.z);
+    if (w === null || this.world.height(this.pos.x, this.pos.z) > w - 0.5) {
+      const hit = this.speed;
+      this.pos.x = ox; this.pos.z = oz;
+      this.vel.multiplyScalar(-0.15);
+      if (hit > 10) { this.damage((hit - 10) * 1.5); this.impact = Math.max(this.impact, hit * 0.4); }
+    }
+    this.collide(8, 1.2);                       // jetties, bridge piers, other boats
+    const water = this.world.waterAt(this.pos.x, this.pos.z);
+    if (water !== null) this.pos.y = water + 0.05;
+    this.vy = 0; this.onGround = true; this.inWater = false;
+    // the bow lifts with speed and settles back, the hull leans into turns, and it bobs
+    this.bob = (this.bob || 0) + dt;
+    const tp = -clamp(vF / s.top, 0, 1) * 0.12 + Math.sin(this.bob * 2.1) * 0.015;
+    const tr = -this.steer * clamp(Math.abs(vF) / 15, 0, 1) * 0.18 + Math.sin(this.bob * 1.7) * 0.02;
+    this.pitch += (tp - this.pitch) * Math.min(1, dt * 4);
+    this.roll += (tr - this.roll) * Math.min(1, dt * 4);
+  }
+
   // Buildings, trees, parked vehicles. Above a box's top you fly over it.
   // `hard` = impact speed before it hurts; `k` = damage per m/s over that.
   collide(hard, k) {
@@ -491,5 +539,6 @@ export class Car {
 // where the rider sits on each open vehicle
 function riderFor(w, type) {
   if (type === 'bike') riderModel(w, 0.9, -0.3, 1.06, 0.42, true);
+  else if (type === 'boat') riderModel(w, 1.25, -0.8, 1.35, 0.25, false);
   else riderModel(w, 0.75, -0.7, 1.1, 0.35, false);
 }

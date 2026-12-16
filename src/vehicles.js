@@ -77,6 +77,11 @@ export const SPECS = {
     burn: 2, gun: 'cannon', ammo: 20, turret: [0, 1.7, -0.2], cam: 1.3, size: [-2.0, -3.9, 2.0, 3.9], height: 2.7,
     wheels: [-2.6, -1.3, 0, 1.3, 2.6].flatMap((z) => [[-1.7, z, 0.38, 0.3, 0], [1.7, z, 0.38, 0.3, 0]]),
   },
+  // speedboats only go on water; a rudder needs speed to turn, and they slide
+  boat: {
+    name: 'Speedboat', cargo: 1, seats: 4, col: 0xf0f4ff, radius: 1.6, wheelbase: 3, accel: 14, top: 30, grip: 2.2, steer: 0.6,
+    armour: 0.8, burn: 0.8, gun: null, ammo: 0, cam: 1.1, size: [-1.15, -3.5, 1.15, 3.5], height: 1.5, boat: true, rider: true, wheels: [],
+  },
   heli: {
     name: 'Helicopter', cargo: 4, seats: 4, col: 0xffd23c, radius: 2.2, armour: 1, fly: true, burn: 1, gun: null, ammo: 0, cam: 2.3,
     size: [-1.4, -9.7, 1.4, 3.4], height: 4, rotor: [0, 3.6, 0], wheels: [],
@@ -311,6 +316,29 @@ function heliModel(w, col, military) {
   }
 }
 
+// Speedboat: y = 0 is the waterline. A pointed bow, a deck at 0.9 m, a
+// windscreen, two seats, an outboard motor; the hull is solid
+function boatModel(w, col) {
+  const deck = [[0, 0.95, 3.5], [-0.95, 0.9, 2.1], [-1.12, 0.9, -0.4], [-1.05, 0.9, -3.0], [1.05, 0.9, -3.0], [1.12, 0.9, -0.4], [0.95, 0.9, 2.1]];
+  const keel = [[0, -0.05, 3.1], [-0.6, -0.3, 1.8], [-0.85, -0.35, -0.4], [-0.8, -0.3, -3.0], [0.8, -0.3, -3.0], [0.85, -0.35, -0.4], [0.6, -0.3, 1.8]];
+  w.ring(deck, col); w.ring(keel, col);
+  for (let i = 0; i < 7; i++) {
+    const j = (i + 1) % 7;
+    w.line(deck[i], keel[i], col);
+    w.quad(deck[i], deck[j], keel[j], keel[i]);
+  }
+  for (let i = 1; i < 6; i++) w.tri(deck[0], deck[i], deck[i + 1]);                 // the deck
+  for (const s of [-1, 1]) w.line([s * 1.02, 0.55, 2.0], [s * 1.06, 0.55, -2.95], STEEL);   // rubbing strake
+  // windscreen and its frame
+  w.ring([[-0.85, 0.92, 0.7], [0.85, 0.92, 0.7], [0.7, 1.5, 0.3], [-0.7, 1.5, 0.3]], GLASS);
+  w.line([0, 0.92, 0.75], [0, 1.5, 0.3], GLASS);
+  for (const x of [-0.45, 0.45]) w.box(x - 0.28, 0.9, -1.1, x + 0.28, 1.25, -0.5, STEEL, false);   // seats
+  // the outboard: a box on the transom with its leg down into the water
+  w.box(-0.28, 0.6, -3.45, 0.28, 1.45, -3.0, STEEL);
+  w.line([0, 0.6, -3.25], [0, -0.55, -3.25], STEEL);
+  w.ring([[-0.3, 0.92, 3.0], [0.3, 0.92, 3.0], [0, 0.92, 3.3]], LIGHT);              // nav light
+}
+
 // rotor blades (the moving rotor in car.js uses this at the mast top)
 export function rotorBlades(w, y, angle, col = STEEL, r = 6) {
   for (let k = 0; k < 4; k++) {
@@ -357,6 +385,7 @@ export function drawVehicle(w, type, colHex, parked) {
   else if (type === 'truck') truckModel(w, col);
   else if (type === 'armoured') armouredModel(w, col);
   else if (type === 'tank') tankModel(w, col);
+  else if (type === 'boat') boatModel(w, col);
   else if (s.fly) heliModel(w, col, !!s.military);
   if (!parked) return;
   for (const [x, z, r, wd] of s.wheels) wheel(w, x, r, z, r, wd);
@@ -398,7 +427,8 @@ const placer = (rec, y) => {
 
 // Bake a parked vehicle into a chunk being built
 export function bakeVehicle(b, out, world, rec) {
-  const y = world.height(rec.x, rec.z);
+  // boats float: they sit at the water's surface, not on the river bed
+  const y = SPECS[rec.type].boat ? (world.waterAt(rec.x, rec.z) ?? world.height(rec.x, rec.z)) : world.height(rec.x, rec.z);
   rec.y = y;
   drawVehicle(writer(b, placer(rec, y)), rec.type, rec.col, true);
   const c = footprint(rec, y);

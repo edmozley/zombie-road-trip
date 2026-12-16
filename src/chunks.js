@@ -11,6 +11,7 @@ import { createGroundMaterial } from './ground.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
 import { buildCompound, buildDepot } from './compounds.js';
 import { buildRail, railClearance } from './rail.js';
+import { boatyardFor, buildBoatyard, nearBoatyard } from './boatyards.js';
 import { buildSiteChunk, siteItems } from './sites.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
@@ -44,7 +45,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -57,6 +58,8 @@ export function buildChunk(world, cx, cz) {
     }
   }
   if (site) buildSiteChunk(world, b, out, site, x0, z0);
+  const yard = boatyardFor(world, cx, cz);    // a boatyard on the river, if this chunk has one
+  if (yard) buildBoatyard(world, b, out, yard);
   out.geo = b.build();
   return out;
 }
@@ -517,6 +520,7 @@ function buildBlock(world, b, out, bx, bz, site) {
       if (h > 55 || world.wet(tx, tz, 3)) continue;
       if (turbines && turbines.some(([ux, uz]) => Math.hypot(ux - tx, uz - tz) < 14)) continue;
       if (buggy && Math.hypot(buggy[0] - tx, buggy[1] - tz) < 6) continue;
+      if (nearBoatyard(world, tx, tz, 3)) continue;
       if (desert) cactus(b, out, tx, h, tz, rng);
       else tree(b, out, tx, h, tz, rng);
     }
@@ -679,7 +683,7 @@ function cactus(b, out, x, y, z, rng) {
 // Low-poly boulder: three jittered rings (base, shoulder, crown) joined up.
 // Faces use the rock surface so they pick up the rock texture.
 function boulder(world, b, out, x, z, r, col, rng) {
-  if (world.wet(x, z, r + 2)) return;
+  if (world.wet(x, z, r + 2) || nearBoatyard(world, x, z, r)) return;
   const y = world.height(x, z) - 0.3 * r;
   const n = 6 + Math.floor(rng() * 3);
   const h = r * (0.55 + rng() * 0.6);

@@ -374,7 +374,12 @@ function toggleVehicle() {
   }
   if (car.speed > 4) { hud.message('Slow down to get out', 1.2); return; }
   const side = s.radius + 0.5, end = Math.max(-s.size[1], s.size[3]) + 1.2;
-  const spots = [[rx * side, rz * side], [-rx * side, -rz * side], [-fx * end, -fz * end], [fx * end, fz * end]];
+  let spots = [[rx * side, rz * side], [-rx * side, -rz * side], [-fx * end, -fz * end], [fx * end, fz * end]];
+  // from a boat you step onto the jetty or the bank - anywhere dry within a stride or two
+  if (s.boat) {
+    spots = [];
+    for (const d of [side, side + 1.5, side + 3]) for (let k = 0; k < 8; k++) { const a = car.heading + (k * Math.PI) / 4 - Math.PI / 2; spots.push([Math.sin(a) * d, Math.cos(a) * d]); }
+  }
   for (const [dx, dz] of spots) {
     if (player.place(car.pos.x + dx, car.pos.z + dz, car.heading, car.pos.y)) {
       onFoot = true;
@@ -387,7 +392,7 @@ function toggleVehicle() {
       return;
     }
   }
-  hud.message('No room to get out', 1.2);
+  hud.message(s.boat ? 'Nowhere to step off - pull up at the bank or a jetty' : 'No room to get out', 1.6);
 }
 
 function setAim(mode, announce) {
@@ -924,6 +929,21 @@ function frame() {
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
       player.draw(f); grenades.draw(f); dragon.draw(f); turrets.draw(f);
+      // a boat's wake: a V spreading from the stern, longer the faster it goes
+      if (car.spec.boat && car.speed > 2 && !onFoot) {
+        const h = car.heading, fx2 = Math.sin(h), fz2 = Math.cos(h), y = car.pos.y + 0.05, k = Math.min(1, car.speed / 25);
+        const sx = car.pos.x - fx2 * 3.4, sz = car.pos.z - fz2 * 3.4, L = 6 + 22 * k, spread = 0.45;
+        const foam = [0.75 * k + 0.25, 0.85 * k + 0.15, 1];
+        for (const sd of [-1, 1]) {
+          const a = h + Math.PI + sd * spread;
+          f.seg(sx, y, sz, sx + Math.sin(a) * L, y, sz + Math.cos(a) * L, foam);
+          for (let i = 1; i <= 4; i++) {
+            const t = i / 5, px = sx + Math.sin(a) * L * t, pz = sz + Math.cos(a) * L * t, w = 0.6 + t;
+            f.seg(px, y, pz, px + Math.cos(a) * w * sd, y, pz - Math.sin(a) * w * sd, foam);
+          }
+        }
+        f.seg(sx, y, sz, sx - fx2 * L * 0.6, y, sz - fz2 * L * 0.6, foam);        // the prop wash
+      }
       // the trains near you (positions from the timetable)
       for (const L of railLines) {
         const st = trainAt(L, time), [x, z] = trackPos(L, st.s);
@@ -974,17 +994,18 @@ function frame() {
   placesT -= dt; railT -= dt;
   if (railT <= 0) { railT = 2; railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }
   if (placesT <= 0) { placesT = 2; places = world.placesNear(focusPos().x, focusPos().z, 3000); }
-  const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left];
+  const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left], boatyards = [];
   for (const ch of chunks.chunks.values()) {
     for (const s of ch.stations) stations.push(s);
     for (const v of ch.vehicles) vehicles.push(v);
+    for (const y of ch.boatyards) boatyards.push(y);
     for (const s of ch.shops) gunShops.push(s);
     water.push(ch.water);
   }
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
+    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, boatyards, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
