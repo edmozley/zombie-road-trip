@@ -94,7 +94,7 @@ What you can carry depends on the vehicle: a lorry takes 12 crates or 12 people,
 
 High-speed lines join each city to the next one along the same highway (up to 6.4 km), on a viaduct beside the road - 14 m to the west or north of it, 8 m up, so side streets pass underneath and the train races along next to you. Pale blue dashes on the minimap. The highway has already dealt with the terrain, so the line simply follows it: smoothed over hills, never steeper than 4%, and held level through the stations, so cities at different heights are joined by a gentle climb. Town blocks on the railway's side are set back so nothing stands under it, and pillars stand between side streets, never in them. Trains are solid.
 
-Each end has a station beside the highway, 200 m out from the city's junction, with a lift tower straight down to the pavement. Walk to the lift door: when the train's in, **E** boards it (the prompt counts down until it is). Your vehicle stays where you left it. The train runs to a timetable - up to 157 mph, 20 seconds at each end - with a camera riding alongside; press **E** at a stop to get off at the bottom of that station's lift.
+Each end has a station beside the highway, 200 m out from the city's junction. To catch a train, walk up the **steps** at the station's town end (or press **E** at the lift's street door) to the platform, and wait - the prompt counts down to the next train. When it's in, **E** boards it; your vehicle stays where you left it. The train runs to a timetable - up to 157 mph, 20 seconds at each end - with a camera riding alongside; press **E** at a stop to step off onto that station's platform, then take the steps or the lift (**E** beside it) down to the street.
 
 ## Gun shops and weapons
 
@@ -146,7 +146,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | On foot: Q, mouse wheel, 1-5 | switch weapon (in the car 1-3 still set the quality) |
 | E at a red GUNS door | go into the gun shop |
 | M | inside a compound: its job board (elsewhere: what your job needs next) |
-| E at a station's lift door | board the train (when it's in); on the train, E at a stop gets off |
+| E at a station | at the lift's street door: up to the platform; on the platform: board the train when it's in (or, by the lift, back down); on the train at a stop: get off |
 | C | camera: chase / far / close / drone / cockpit (the cockpit is the car's only) |
 | V | jump straight to / from the cockpit view |
 | Tab / Shift+Tab | pick a destination from NEARBY (or click it) |
