@@ -28,6 +28,10 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **Take anything**: the army keeps its tanks fuelled and armed | **Helicopters** fly: Space climbs, Shift descends, it hovers when you let go |
 | ![A parachute jump over the suburbs](docs/images/parachute.png) | ![Every vehicle parked in a row](docs/images/vehicles.png) |
 | **Jump out in mid-air** and a static line opens your parachute | **The line-up**: tank, armoured car, lorry, buggy, van, hatchback, motorbike |
+| ![Flying a helicopter between the towers of Dunbridge](docs/images/heli-city.png) | ![A parachute jump over the city](docs/images/parachute-city.png) |
+| **Fly over the city**, between towers over 200 m tall | **Bail out** over the city and pick a roof |
+| ![Coming in to land on a skyscraper roof](docs/images/roof-landing.png) | ![A dragon breathing fire at a helicopter](docs/images/dragon.png) |
+| **Land on a skyscraper**, then base-jump off it | **Stay up too long** and the dragon comes for you |
 
 ![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
@@ -54,6 +58,10 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 **Where they're left follows rules:** the busier the town, the fuller its car parks; half the petrol stations have a vehicle at the pump (someone was filling up when it all started), a buggy in the desert; the army keeps its vehicles fuelled and armed, while anything civilian has whatever was left in the tank. Parked vehicles show on the minimap in their own colour.
 
 **Helicopters:** W / S tilt the nose to fly forward and back, A / D turn, **Space** climbs and **Shift** descends. Let go and it hovers. The rotor takes a couple of seconds to spin up, and the autopilot slows the last few metres of a landing. Press **E** in the air and you jump: a static line opens your parachute 0.7 s later (if there's room), the canopy glides forward (W faster, S slower, A / D slip sideways, mouse to turn - you can still shoot), and the helicopter, with nobody flying it, falls out of the sky and explodes. Falls without a parachute hurt.
+
+**Roofs:** anything wider than 3 m is a floor. Helicopters land on skyscraper roofs and you can step out onto one. A parachute can land there too (hold S to slow the canopy - it always glides forward), and a roof landing bundles it up again: walk off the edge and it reopens. Base jumping. It's only spent when you land on the ground.
+
+**The dragon:** the sky belongs to it. Stay in the air for a minute - in a helicopter or under a parachute - and it comes for you: faster than any helicopter, making passes and breathing fire whenever it's lined up behind you. Land and it loses interest after 8 seconds. Or shoot it down for £500: vehicle guns lock on to it first, and shots and grenades on foot hit it. It shows on the minimap as a flashing red diamond, pinned to the edge when it's further away so you know which way it's coming from.
 
 The kind of vehicle you're in is saved with your kit, so you start the next visit in it.
 
@@ -122,6 +130,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 - `?x=..&z=..&heading=..`: start position
 - `?foot=1`: start on foot; `?aim=mouse|assist|auto`: the aim setting
 - `?vehicle=bike|hatch|van|buggy|truck|armoured|tank|heli|gunship`: start in that vehicle
+- `?dragon=N`: the dragon comes after N seconds in the air (normally 60)
 - `?demo=N`: auto-start and drive for N seconds (on foot: keep firing); `?horde=N` drops N zombies ahead; `?nav=N` preselects the Nth nearby place; `?cam=0-4` picks the camera (testing)
 
 ## How the world is made
@@ -132,6 +141,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/chunks.js` | builds and streams 100 m chunks: terrain, roads, pavements, buildings |
 | `src/car.js` | the vehicle you're in: arcade driving per vehicle, tracks, helicopter flight |
 | `src/vehicles.js` | every vehicle: handling, guns, wireframe models, parking them in chunks, the ones you left behind |
+| `src/dragon.js` | the dragon: when it comes, how it chases and breathes fire, being shot down, its wireframe |
 | `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
 | `src/weapons.js` | the five weapons: stats, prices, ammo, wireframe models; thrown grenades |
 | `src/shop.js` | the gun shop page and its turntable renderer |

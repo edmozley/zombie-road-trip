@@ -36,6 +36,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `weapons.js` | The five weapons (stats, prices, ammo packs, wireframe models shared by the hands and the shop), `KILL_CASH`, `SELL_RATE`, and thrown `Grenades` |
 | `shop.js` | The gun shop page: DOM overlay plus its own small turntable renderer, created on open and disposed on close |
 | `zombies.js` | Spawning, AI and the batched rendering |
+| `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |
 | `sky.js` | Sky dome and wrapping clouds |
@@ -108,6 +109,7 @@ Select-String -Path "$out\err.txt" -Pattern "\[zrt\]|Uncaught|Error"
   - `horde=N`: drop N zombies ahead
   - `nav=N`: preselect the Nth nearby place
   - `foot=1`: start on foot; `aim=mouse|assist|auto`: the aim setting
+  - `vehicle=tank` etc: start in that vehicle; `dragon=N`: the dragon after N seconds in the air
 - **Limits of headless testing:** it renders only a few frames, and SwiftShader FPS means nothing. Use it for errors and visuals, not performance or long simulations.
 - **`[zrt]` console log:** reports how many chunks were built at spawn and how long they took. Watch the per-chunk time.
 - **Testing pure logic:** put a temporary HTML page in `tools/` with an import map (`{"three":"../vendor/three.module.js"}`), import `../src/world.js` etc, write results into the DOM and read them with `--dump-dom`. Delete `tools/` afterwards.
