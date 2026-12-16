@@ -2,10 +2,40 @@
 
 A procedurally generated, endless wireframe world. Drive, shoot zombies, find petrol.
 
+![Driving into Dunbridge at dusk](docs/images/city-chase.png)
+
+The world never ends and is never stored. Every hill, river, town, skyscraper window and airport runway is worked out on the fly from a seed and a position, and the same seed always builds the same world. The world follows a town planner's rules, not dice rolls: front doors face the road, power stations only get cooling towers if there's a river behind them for water, and rivers dwindle as they reach a town centre.
+
+It runs in the browser on plain JavaScript modules and [Three.js](https://threejs.org/), with no build step, and is designed to hold about 60fps on an ordinary laptop with integrated graphics.
+
+## What it looks like
+
+| | |
+|---|---|
+| ![City from the drone camera](docs/images/city-drone.png) | ![The cockpit camera, looking at the skyline](docs/images/cockpit.png) |
+| **City streets** from the drone camera: pavements, rounded kerbs, lit windows | **Cockpit view** with working dials and steering wheel |
+| ![A horde of zombies in town](docs/images/horde.png) | ![A coal power station with cooling towers](docs/images/power.png) |
+| **The horde**: hundreds of zombies, all drawn in one draw call | **A power station** with cooling towers, because a river runs behind it |
+| ![A spaceport in the desert](docs/images/spaceport.png) | ![A fortified military base in the woods](docs/images/military.png) |
+| **A spaceport**, only ever built far from any town | **A military base**: walls, watchtowers, hangars |
+| ![A river beside the highway](docs/images/bridge.png) | ![A town with wind turbines on the hills](docs/images/wind.png) |
+| **Rivers** wind across the country; highways bridge them | **Wind farms** sit on the hills above town |
+
 ## Run it
 
-With WAMP running, open <http://localhost/zombie-road-trip/>.
-It's static files (Three.js is in `vendor/`), so any web server works. Opening `index.html` directly from disk won't work, because ES modules need a server.
+It's static files (Three.js is in `vendor/`), so any web server works. Serve the folder and open `index.html`, for example:
+
+```
+python -m http.server 8000
+```
+
+then open <http://localhost:8000/>. Opening `index.html` directly from disk won't work, because ES modules need a server.
+
+## How it works: the wiki
+
+The game is simple to play; the code that builds the world is not. The **[developer wiki](https://github.com/edmozley/zombie-road-trip/wiki)** walks through it with real code: the world maths, the height layers, chunk streaming, the ground shader, the architecture rules, the industrial sites, the car physics, the zombie batching, the performance rules and how to test.
+
+The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Controls
 
@@ -56,7 +86,7 @@ It's static files (Three.js is in `vendor/`), so any web server works. Opening `
   - 6 or more: office
   - 2 or more: shops
   - otherwise: house
-- **Rendering**: every chunk is black faces (which hide what's behind) plus coloured edges. That's two draw calls per chunk, and fog hides the streaming edge.
+- **Rendering**: every chunk is black faces (which hide what's behind) plus coloured edges, with flat decals (runways, pads) on top. That's at most three draw calls per chunk, and fog hides the streaming edge.
 
 ## Industrial sites
 
@@ -74,4 +104,4 @@ Each 800 m highway square can hold one site. `world.js` decides where it goes an
 
 ## Browser caching
 
-The included `.htaccess` makes browsers check for updated files on every load. It needs Apache's `headers_module`, which WAMP ships switched off. You can enable it from the WAMP tray menu under Apache, then Apache modules. Until then, use Ctrl+F5 after updating the game.
+The included `.htaccess` makes browsers check for updated files on every load. It needs Apache's `headers_module` (WAMP ships it switched off: tray menu, Apache, Apache modules). Without it, use Ctrl+F5 after updating the game.
