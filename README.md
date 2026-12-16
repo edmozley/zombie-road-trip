@@ -43,7 +43,9 @@ Kills earn cash (£10 a walker, £15 a runner, in the car or on foot). Spend it 
 | Hand grenades | | 3 for £75 | Lobbed, 2.2 s fuse, kills everything within 7.5 m (you too) |
 | Laser rifle | £2,000 | power cells, 12 for £90 | The beam goes through every zombie in line |
 
-On foot, switch weapons with **Q**, the mouse wheel or **1-5**.
+On foot, switch weapons with **Q**, the mouse wheel or **1-5**. Shots stop at buildings, and auto-aim won't lock on to zombies you can't see.
+
+**Your kit is saved** in the browser (cash, weapons, ammo): the start screen shows what you've got, with **Forget** to start afresh. **Restart** after a game over also starts afresh; **Resurrect** keeps it.
 
 ## Run it
 

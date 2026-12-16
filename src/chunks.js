@@ -850,6 +850,42 @@ export class ChunkManager {
     return out;
   }
 
+  // How far along a ray (o + d*t, d normalised) until it hits a wall?
+  // Returns t of the first collider it enters, or `range` if nothing's in the
+  // way. Used so shots stop at buildings.
+  // The test is the classic slab method on each box: work out where the ray
+  // enters and leaves the box's x range and z range; it's inside the box
+  // where those two overlap. Then check the height there is below the top
+  // (and above the bottom, for bridge railings): a shot over a wall misses it.
+  rayBlock(o, d, range) {
+    let best = range;
+    const x1 = o.x + d.x * range, z1 = o.z + d.z * range;
+    const c0x = Math.floor(Math.min(o.x, x1) / CHUNK), c1x = Math.floor(Math.max(o.x, x1) / CHUNK);
+    const c0z = Math.floor(Math.min(o.z, z1) / CHUNK), c1z = Math.floor(Math.max(o.z, z1) / CHUNK);
+    const ix = 1 / (d.x || 1e-9), iz = 1 / (d.z || 1e-9);
+    for (let cx = c0x; cx <= c1x; cx++) {
+      for (let cz = c0z; cz <= c1z; cz++) {
+        const ch = this.chunks.get(this.key(cx, cz));
+        if (!ch) continue;
+        for (const c of ch.colliders) {
+          let ta = (c.x0 - o.x) * ix, tb = (c.x1 - o.x) * ix;
+          if (ta > tb) { const t = ta; ta = tb; tb = t; }
+          let tc = (c.z0 - o.z) * iz, td = (c.z1 - o.z) * iz;
+          if (tc > td) { const t = tc; tc = td; td = t; }
+          if (Math.max(ta, tc) < 0 && Math.min(tb, td) > 0) continue;   // starts inside this box: ignore it
+          const tin = Math.max(ta, tc, 0), tout = Math.min(tb, td);
+          if (tin > tout || tin >= best) continue;
+          // height where the ray is inside the box: entering and leaving
+          const yin = o.y + d.y * tin, yout = o.y + d.y * tout;
+          if (Math.min(yin, yout) > c.top) continue;                       // over it
+          if (c.bottom !== undefined && Math.max(yin, yout) < c.bottom) continue;   // under it
+          best = tin;
+        }
+      }
+    }
+    return best;
+  }
+
   // Is a point inside any building? (used by zombies)
   blocked(x, z) {
     const ch = this.chunks.get(this.key(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));

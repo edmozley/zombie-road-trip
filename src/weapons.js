@@ -192,6 +192,24 @@ export function newInventory() {
     current: 'pistol',
   };
 }
+// ---- saving: the inventory to and from plain JSON ----
+// Version 1. Loading checks everything, so an old, damaged or hand-edited
+// save can never break the game: unknown weapons and ammo are dropped,
+// numbers are clamped, and anything unreadable gives a fresh inventory.
+export function inventoryToSave(inv) {
+  return { v: 1, cash: inv.cash, owned: [...inv.owned], ammo: { ...inv.ammo }, current: inv.current };
+}
+export function inventoryFromSave(data) {
+  const inv = newInventory();
+  if (!data || data.v !== 1) return inv;
+  const num = (n) => (Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
+  inv.cash = num(data.cash);
+  if (Array.isArray(data.owned)) inv.owned = new Set(data.owned.filter((id) => WEAPONS[id] && id !== 'grenade'));
+  for (const t of Object.keys(inv.ammo)) inv.ammo[t] = num(data.ammo && data.ammo[t]);
+  inv.current = owns(inv, data.current) ? data.current : WEAPON_ORDER.find((id) => owns(inv, id)) || 'pistol';
+  return inv;
+}
+
 // Grenades are "owned" while you have any
 export function owns(inv, id) { return id === 'grenade' ? inv.ammo.grenades > 0 : inv.owned.has(id); }
 export function sellPrice(id) { return Math.round(WEAPONS[id].price * SELL_RATE); }

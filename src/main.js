@@ -14,7 +14,7 @@ import { HUD, relative } from './hud.js';
 import { DRIVER } from './car.js';
 import { Sky, SKIES } from './sky.js';
 import { Player } from './player.js';
-import { WEAPONS, WEAPON_ORDER, AMMO, KILL_CASH, Grenades, owns } from './weapons.js';
+import { WEAPONS, WEAPON_ORDER, AMMO, KILL_CASH, Grenades, owns, inventoryToSave, inventoryFromSave } from './weapons.js';
 import { Shop } from './shop.js';
 
 // ---------------------------------------------------------------- settings
@@ -91,6 +91,21 @@ const player = new Player(world, chunks);
 let onFoot = false;
 const grenades = new Grenades(world, chunks);
 const shop = new Shop();
+
+// ---- saving your kit (cash, weapons, ammo) between visits ----
+// The world needs no saving (it's rebuilt from the seed); your kit does.
+// Saved when you leave a shop, every 15 s, and when the tab is hidden or
+// closed. Restart (game over) and Forget (start screen) wipe it.
+const SAVE_KEY = 'zrt-save';
+let wiping = false, saveT = 0;
+function saveGame() {
+  if (wiping) return;      // TRAP: pagehide fires during the reload a wipe triggers - don't save it straight back
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(inventoryToSave(player.inv))); } catch (e) { /* storage full or blocked: play on */ }
+}
+function wipeSave() { wiping = true; localStorage.removeItem(SAVE_KEY); }
+try { const raw = localStorage.getItem(SAVE_KEY); if (raw) player.inv = inventoryFromSave(JSON.parse(raw)); } catch (e) { /* unreadable: fresh kit */ }
+addEventListener('pagehide', saveGame);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
 zombies = new Zombies(world, chunks, scene, Q.zombies);
 // every kill pays, in the car or on foot (a runner is worth more)
@@ -306,7 +321,10 @@ function openShop() {
   unlockMouse();
   mouseFire = false;
   keys.clear();
-  shop.onClose = () => { if (!player.inv.owned.size && !player.inv.ammo.grenades) hud.message('Unarmed. Bold.', 2); };
+  shop.onClose = () => {
+    saveGame();
+    if (!player.inv.owned.size && !player.inv.ammo.grenades) hud.message('Unarmed. Bold.', 2);
+  };
   shop.show(nearShop, player.inv);
 }
 
@@ -360,7 +378,21 @@ function resurrect() {
   hud.message('Resurrected. Maybe stay in the car.', 3);
 }
 document.getElementById('go-resurrect').addEventListener('click', resurrect);
-document.getElementById('go-restart').addEventListener('click', () => location.reload());
+// Restart means a fresh start: the saved kit goes too
+document.getElementById('go-restart').addEventListener('click', () => { wipeSave(); location.reload(); });
+
+// The start screen shows what you've got saved, with a way to forget it
+(function showSaved() {
+  const el = document.getElementById('save-line'), inv = player.inv;
+  if (!localStorage.getItem(SAVE_KEY)) { el.classList.add('hidden'); return; }
+  const kit = WEAPON_ORDER.filter((id) => owns(inv, id)).map((id) => WEAPONS[id].name).join(', ') || 'no weapons';
+  document.getElementById('save-kit').textContent = `£${inv.cash} · ${kit}`;
+  el.addEventListener('click', (e) => e.stopPropagation());
+  document.getElementById('save-forget').addEventListener('click', () => {
+    wipeSave();
+    location.reload();
+  });
+})();
 
 const _fwd = new THREE.Vector3(), _muzzle = new THREE.Vector3(), _end = new THREE.Vector3();
 const _desired = new THREE.Vector3(), _look = new THREE.Vector3();
@@ -379,6 +411,15 @@ function jitter(dir, spread, out) {
   return out.copy(dir).addScaledVector(_u, Math.cos(a) * r).addScaledVector(_v, Math.sin(a) * r).normalize();
 }
 const LASER = [1, 0.25, 0.85], PELLET = [1, 0.85, 0.5];
+// Is there a clear line from `from` to a zombie's chest? (auto/assisted aim
+// and the car's turret mustn't lock on to zombies behind buildings)
+const _los = new THREE.Vector3();
+function canSee(from, z) {
+  _los.set(z.x - from.x, z.y + 1.2 - from.y, z.z - from.z);
+  const dist = _los.length();
+  _los.divideScalar(dist || 1);
+  return chunks.rayBlock(from, _los, dist) >= dist - 0.3;
+}
 function footShoot(dt) {
   camera.getWorldPosition(_o);
   camera.getWorldDirection(_d);
@@ -387,6 +428,7 @@ function footShoot(dt) {
   else if (aimMode === 'auto') target = zombies.findTarget(player, Math.min(w.range, 70), 0.7);
   else if (aimMode === 'assist') target = zombies.nearestToRay(_o, _d, w.range);
   else target = null;
+  if (target && !canSee(_o, target)) target = null;     // no locking on through walls
   fireCooldown -= dt;
   ammoMsgT -= dt;
   if (!input.fire || player.health <= 0 || fireCooldown > 0) return;
@@ -408,27 +450,29 @@ function footShoot(dt) {
   }
   // which way the shot goes: the crosshair, unless the aim setting steers it
   // to a target (auto always; assisted only if the exact ray misses)
-  const exact = aimMode === 'auto' ? null : zombies.rayHit(_o, _d, w.range);
+  const exact = aimMode === 'auto' ? null : zombies.rayHit(_o, _d, chunks.rayBlock(_o, _d, w.range));
   _c.copy(_d);
   if (!exact && target) _c.set(target.x - _o.x, target.y + 1.2 - _o.y, target.z - _o.z).normalize();
 
   if (w.kind === 'beam') {
-    // the laser burns through everything in line
-    for (const h of zombies.rayHitAll(_o, _c, w.range)) zombies.hit(h.z, w.damage, _c.x * 4, 3, _c.z * 4);
-    _end.copy(_o).addScaledVector(_c, w.range);
+    // the laser burns through everything in line - up to the first wall
+    const reach = chunks.rayBlock(_o, _c, w.range);
+    for (const h of zombies.rayHitAll(_o, _c, reach)) zombies.hit(h.z, w.damage, _c.x * 4, 3, _c.z * 4);
+    _end.copy(_o).addScaledVector(_c, reach);
     fx.tracer(_muzzle, _end, LASER, 0.14);
     return;
   }
   const n = w.kind === 'spread' ? w.pellets : 1;
   for (let i = 0; i < n; i++) {
     jitter(_c, w.spread, _p);
-    const hit = zombies.rayHit(_o, _p, w.range);
+    const reach = chunks.rayBlock(_o, _p, w.range);       // shots stop at buildings
+    const hit = zombies.rayHit(_o, _p, reach);
     if (hit) {
       const k = w.knock || 6;
       zombies.hit(hit.z, hit.head ? w.head : w.damage, _p.x * k, 2 + Math.random() * 2, _p.z * k);
       _end.set(hit.x, hit.y, hit.z2);
     } else {
-      _end.copy(_o).addScaledVector(_p, w.range);
+      _end.copy(_o).addScaledVector(_p, reach);         // the spark lands on the wall
     }
     fx.tracer(_muzzle, _end, n > 1 ? PELLET : null);
   }
@@ -437,6 +481,9 @@ function footShoot(dt) {
 function shoot(dt) {
   if (onFoot) return footShoot(dt);
   target = zombies.findTarget(car);
+  // the turret sits 1.9m up: it can't lock on to zombies behind buildings
+  _o.set(car.pos.x, car.pos.y + 1.9, car.pos.z);
+  if (target && !canSee(_o, target)) target = null;
   // swing the turret towards the target
   let want = 0;
   if (target) {
@@ -464,7 +511,9 @@ function shoot(dt) {
     _end.set(target.x + (Math.random() - 0.5) * 0.3, target.y + 1.1 + Math.random() * 0.5, target.z);
     zombies.hit(target, 1, dx * 9, 3 + Math.random() * 3, dz * 9);
   } else {
-    _end.set(_muzzle.x + dx * 90, _muzzle.y + (Math.random() - 0.5), _muzzle.z + dz * 90);
+    // no target: the burst flies ahead and stops at the first wall
+    _d.set(dx, (Math.random() - 0.5) / 90, dz).normalize();
+    _end.copy(_muzzle).addScaledVector(_d, chunks.rayBlock(_muzzle, _d, 90));
   }
   fx.tracer(_muzzle, _end);
   shake = Math.max(shake, 0.05);
@@ -573,6 +622,8 @@ function frame() {
     car.update(dt, onFoot ? parked : input);
     if (onFoot) player.update(dt, footInput);
     const who = onFoot ? player : car;
+    saveT += dt;
+    if (saveT > 15) { saveT = 0; saveGame(); }
     if (started) {
       run.t += dt;
       const step = Math.hypot(who.pos.x - run.lastX, who.pos.z - run.lastZ);
@@ -683,4 +734,4 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); } };
+window.zrt = { saveGame, fireOnce, world, chunks, car, zombies, scene, camera, renderer, player, showGameOver, resurrect, shop, openShop: (s) => { nearShop = s; openShop(); } };
