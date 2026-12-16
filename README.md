@@ -85,6 +85,18 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - **Viewpoints** on the cliff tops: a fence at the edge, a coin telescope, a bench and a car park.
 - **Other countries** have their own names and their own style of town names, and **they drive on the right** - you'll see the abandoned cars sit in the other lane. A message welcomes you when you arrive.
 
+## Coastal forts and naval bases
+
+The big countries guard their coasts:
+
+- **Forts** every few kilometres along the mainland shore (never on the little islands): star forts with four arrowhead bastions, a level rampart you can climb to by steps inside, cannons pointing out to sea, a gate on the landward side, a keep with battlements, a powder magazine and a flag. Ammo and a repair kit inside. Sandstone stars on the minimap.
+- **Naval bases**, much rarer (about one every 10-15 km of suitable coast), on low shores with deep water off them. A long quay on reclaimed land with an **aircraft carrier** moored alongside: a 300 m hull with an angled flight deck, landing markings, catapults, its island tower with turning radar, parked jets, and two **army helicopters you can take**. Walk up the gangway (or land on the deck: it's solid). At one end a concrete **submarine pen**, at the other a pier with two **submarines** moored alongside (sail, planes, missile hatches). Gantry cranes with containers on the hook, and behind the fence the headquarters, barracks, warehouses, a fuel tank farm, a radar mast, helipads with more helicopters, army lorries and armoured cars. Blue squares on the minimap.
+
+![A naval base from the air](docs/images/navy-aerial.png)
+![The carrier from the sea](docs/images/navy-carrier.png)
+![Submarines at the pier](docs/images/navy-subs.png)
+![A coastal fort](docs/images/fort.png)
+
 ## Billionaire estates
 
 Out in the countryside, away from the towns, the rich have walled themselves in - gold squares on the minimap, "<Name> Hall", "Manor", "Park", "Towers" in NEARBY. Drive in through the gate piers and up the tree-lined avenue:

@@ -452,7 +452,8 @@ const placer = (rec, y) => {
 // Bake a parked vehicle into a chunk being built
 export function bakeVehicle(b, out, world, rec) {
   // boats float: they sit at the water's surface, not on the river bed
-  const y = SPECS[rec.type].boat ? (world.waterAt(rec.x, rec.z) ?? world.height(rec.x, rec.z)) : world.height(rec.x, rec.z);
+  // (rec.deck: parked on a deck above the ground - a carrier's flight deck)
+  const y = rec.deck ?? (SPECS[rec.type].boat ? (world.waterAt(rec.x, rec.z) ?? world.height(rec.x, rec.z)) : world.height(rec.x, rec.z));
   rec.y = y;
   drawVehicle(writer(b, placer(rec, y)), rec.type, rec.col, true);
   const c = footprint(rec, y);

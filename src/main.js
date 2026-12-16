@@ -1039,12 +1039,13 @@ function frame() {
   if (car.tooDeep && !onFoot) { car.tooDeep = 0; if (!car.spec.boat) hud.message('Too deep - you need a boat', 1.2); }
   if (railT <= 0) { railT = 2; railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }
   if (placesT <= 0) { placesT = 2; places = world.placesNear(focusPos().x, focusPos().z, 3000); }
-  const stations = [], water = [], seaChunks = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left], boatyards = [], harbours = [], viewpoints = [];
+  const stations = [], water = [], seaChunks = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left], boatyards = [], harbours = [], viewpoints = [], coastal = [];
   for (const ch of chunks.chunks.values()) {
     for (const s of ch.stations) stations.push(s);
     for (const v of ch.vehicles) vehicles.push(v);
     for (const y of ch.boatyards) boatyards.push(y);
     for (const h of ch.harbours) harbours.push(h);
+    for (const c of ch.coastal || []) coastal.push(c);
     for (const v of ch.viewpoints) viewpoints.push(v);
     for (const s of ch.shops) gunShops.push(s);
     water.push(ch.water);
@@ -1053,7 +1054,7 @@ function frame() {
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, seaChunks, vehicles, boatyards, harbours, viewpoints, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
+    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, seaChunks, vehicles, boatyards, harbours, viewpoints, coastal, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }

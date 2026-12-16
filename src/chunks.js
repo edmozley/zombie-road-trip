@@ -14,6 +14,7 @@ import { buildRail, railClearance } from './rail.js';
 import { boatyardFor, buildBoatyard, nearBoatyard } from './boatyards.js';
 import { seafront, harbourFor, nearHarbour, buildHarbourChunk, viewpointFor, buildViewpoint } from './seaside.js';
 import { buildSiteChunk, siteItems } from './sites.js';
+import { coastalFor, coastalClaim, buildFort, buildDock } from './navy.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
   PAL, groundRange, skyscraper, office, shop, house, lamp, trafficLight, wreck,
@@ -46,7 +47,7 @@ function mixCol(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), ler
 export function buildChunk(world, cx, cz) {
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const b = new GeoBuilder(x0, 0, z0);
-  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [], animals: [] };
+  const out = { colliders: [], stations: [], pickups: [], water: [], spinners: [], shops: [], vehicles: [], compounds: [], depots: [], platforms: [], boatyards: [], harbours: [], viewpoints: [], animals: [], coastal: [] };
   // a chunk always lies inside one 800m highway cell, so it has at most one site
   const site = world.siteForCell(Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY));
 
@@ -69,6 +70,9 @@ export function buildChunk(world, cx, cz) {
   }
   const view = viewpointFor(world, cx, cz);   // a clifftop viewpoint, if this chunk has one
   if (view) buildViewpoint(world, b, out, view);
+  // the forts and naval dockyards that reach into this chunk
+  const navy = coastalFor(world, cx, cz);
+  if (navy) for (const [kind, X] of navy) (kind === 'fort' ? buildFort : buildDock)(world, b, out, X, x0, z0);
   out.geo = b.build();
   return out;
 }
@@ -539,6 +543,8 @@ function buildBlock(world, b, out, bx, bz, site) {
 
   if (d < ZONE.SUBURB) {
     // ---- Countryside ----
+    // a fort or a naval dockyard has the ground to itself
+    if (coastalClaim(world, mx, mz, 30)) return;
     const bio = world.biome(mx, mz);
     const roll = rng();
     const blockWet = world.wet(mx, mz, 30) || !!turbines;   // rule: no structures by the river (or in a wind farm)
@@ -798,7 +804,7 @@ function farmAt(world, bx, bz, site) {
   // TRAP: the neighbour can be in the next highway cell - ask for ITS site
   const s = site && Math.floor(X0 / HIGHWAY) === site.i && Math.floor(Z0 / HIGHWAY) === site.j ? site : world.siteAt(mx, mz);
   if (s && (s.type === 'wind' || (X0 + BLOCK > s.x0 - 15 && X0 < s.x1 + 15 && Z0 + BLOCK > s.z0 - 15 && Z0 < s.z1 + 15))) return false;
-  return true;
+  return !coastalClaim(world, mx, mz, 30);
 }
 function farmNear(world, bx, bz, site) {
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((i || j) && farmAt(world, bx + i, bz + j, site)) return true;
