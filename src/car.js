@@ -295,8 +295,17 @@ export class Car {
     this.vel.x = nfx * vF + -nfz * vR;
     this.vel.z = nfz * vF + nfx * vR;
 
+    const px = this.pos.x, pz = this.pos.z;
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
+    // Rule: you can ford a river, but not the sea: water deeper than 1.6 m
+    // stops a car dead (a boat is the way across)
+    const deep = this.world.waterAt(this.pos.x, this.pos.z);
+    if (deep !== null && deep - this.world.ground(this.pos.x, this.pos.z) > 1.6) {
+      this.pos.x = px; this.pos.z = pz;
+      this.vel.multiplyScalar(-0.2);
+      this.tooDeep = 1;
+    }
     this.collide(12, 0.8);
 
     // Vertical: follow the ground, but leave it if the ground falls away

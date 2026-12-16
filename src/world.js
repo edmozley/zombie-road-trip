@@ -13,6 +13,35 @@ export const PAVEMENT = 3;       // pavement width
 export const RIVER_FREQ = 0.00045;   // rivers ~1-2km apart
 export const RIVER_BANK = 10;        // bank slope width
 
+// ---- Land and sea ----------------------------------------------------------
+// The world is a set of continents - countries - in the sea. Rules:
+//  - Continents sit on a hexagonal grid (every other row shifted half a
+//    step, so all six neighbours are the same distance away - on a square
+//    grid the diagonal ones are 41% further), 59 km apart, each about 42 km
+//    across with a lumpy outline (bays, headlands) and coastline detail at
+//    1 km and 250 m scales; smaller islands rise out of the open sea.
+//  - So there's typically about 17 km of sea to the next country: about 10
+//    minutes flat out in a speedboat (28-30 m/s).
+//  - Home is placed so its south coast is ~3 km south of the start (2
+//    minutes' drive), and home drives on the left; abroad they drive on the
+//    right, with their own names.
+//  - Mountain ranges run down each continent's spine, well inland.
+//  - The land is lifted LAND_LIFT so it sits above the sea; near the coast it
+//    blends into a beach (bays, resort towns) or a cliff (high, rugged
+//    ground), then shelves down into deep water.
+export const SEA = 0;                 // sea level
+export const LAND_LIFT = 18;
+export const COUNTRY = { spacing: 59000, radius: 21000, jitter: 2000 };
+const ROW = COUNTRY.spacing * Math.sqrt(3) / 2;     // hex grid: distance between rows
+const COUNTRIES = ['Albion', 'Valdoria', 'Norland', 'Estria', 'Kalmar', 'Ostmark', 'Lusenia', 'Merovia', 'Trevania', 'Ardenne', 'Corvinia', 'Halvard'];
+// town names abroad: other syllables, so you notice you've arrived somewhere else
+const ABROAD = [
+  [['Val', 'Mont', 'Bel', 'Lor', 'Sain', 'Ver', 'Cor', 'Mar', 'Rou', 'Fon'], ['ac', 'ville', 'mont', 'ay', 'ignac', 'onne', 'ery', 'esse']],
+  [['Ber', 'Hol', 'Stein', 'Wald', 'Ros', 'Kron', 'Lin', 'Eis', 'Falk', 'Sch'], ['heim', 'burg', 'dorf', 'stadt', 'feld', 'berg', 'au', 'hausen']],
+  [['Sant', 'Cas', 'Mon', 'Vil', 'Riv', 'Ter', 'Ser', 'Lun', 'Cal', 'Bor'], ['ona', 'ia', 'ello', 'ano', 'ara', 'ino', 'osa', 'enza']],
+  [['Kar', 'Ost', 'Vas', 'Hel', 'Ny', 'Sko', 'Tor', 'Lund', 'Bjor', 'Sva'], ['vik', 'by', 'holm', 'strand', 'sund', 'fjord', 'dal', 'nes']],
+];
+
 // Density thresholds that decide what kind of place you're in
 export const ZONE = {
   SUBURB: 0.12,    // streets + pavements start here
@@ -41,10 +70,108 @@ export class World {
     this.nRiver = createNoise2D(seed + 8);
     this.nRiverMask = createNoise2D(seed + 9);
     this.nRiverWidth = createNoise2D(seed + 10);
+    this.nCoast = createNoise2D(seed + 11);
+    this.nCoast2 = createNoise2D(seed + 12);
+    this.nCliff = createNoise2D(seed + 13);
+    this.nIsle = createNoise2D(seed + 14);
+    this.continents = new Map();
     this.settlements = new Map();
     this.places = new Map();     // compounds and depots, per block (placeForBlock)
     this.sites = new Map();
   }
+
+  // ---- Land and sea ----------------------------------------------------------
+  // The continent (country) for grid cell (I, J), cached
+  continent(I, J) {
+    const key = I + ',' + J;
+    let c = this.continents.get(key);
+    if (c) return c;
+    const r = (salt) => rand2(I, J, this.seed, 200 + salt);
+    const R = COUNTRY.radius * (0.92 + r(1) * 0.16);
+    const ph = [r(2) * 6.28, r(3) * 6.28, r(4) * 6.28];
+    const home = I === 0 && J === 0;
+    const [gx, gz] = this.gridPoint(I, J);
+    c = {
+      I, J, R, ph, home,
+      cx: gx + (home ? 0 : (r(5) - 0.5) * 2 * COUNTRY.jitter),
+      cz: gz + (home ? 0 : (r(6) - 0.5) * 2 * COUNTRY.jitter),
+      name: home ? COUNTRIES[0] : COUNTRIES[1 + Math.floor(r(7) * (COUNTRIES.length - 1))],
+      drive: home ? 'left' : 'right',
+      names: home ? null : ABROAD[Math.floor(r(8) * ABROAD.length)],
+      ridge: r(9) * Math.PI,                 // the direction its mountain spine runs
+    };
+    this.continents.set(key, c);
+    return c;
+  }
+
+  // Where grid cell (I, J) is. The whole grid is shifted so that home's
+  // south coast passes 3 km south of the start (it's moved with the grid,
+  // not on its own, so it keeps even gaps to its neighbours).
+  gridPoint(I, J) {
+    if (this._oz === undefined) {
+      const ph = [0, 1, 2].map((k) => rand2(0, 0, this.seed, 202 + k) * 6.28);
+      const R = COUNTRY.radius * (0.92 + rand2(0, 0, this.seed, 201) * 0.16);
+      this._oz = 2500 - this.radiusAt({ R, ph }, Math.PI / 2);
+    }
+    return [(I + (J & 1 ? 0.5 : 0)) * COUNTRY.spacing, this._oz + J * ROW];
+  }
+
+  // a continent's outline radius in direction a (lumpy: bays and headlands)
+  radiusAt(c, a) {
+    return c.R * (1 + 0.1 * Math.sin(2 * a + c.ph[0]) + 0.06 * Math.sin(3 * a + c.ph[1]) + 0.04 * Math.sin(5 * a + c.ph[2]));
+  }
+
+  // Metres inland from the coast (negative out at sea) - roughly a distance.
+  // The highest of the nearby continents, and any island
+  // Called thousands of times a chunk (every height asks), so: continents
+  // that can't win are skipped on distance alone (an outline never exceeds
+  // 1.2 R), and the coastline noise is skipped deep inland, where it
+  // can't change any answer that matters (everything coastal looks within
+  // 700 m; the noise moves the line by at most 1150 m).
+  coast(x, z) {
+    this.gridPoint(0, 0);
+    const J = Math.round((z - this._oz) / ROW), I = Math.round(x / COUNTRY.spacing - (J & 1 ? 0.5 : 0));
+    // the continents round this cell, kept to hand (no string keys per call)
+    if (I !== this._cI || J !== this._cJ) {
+      this._cI = I; this._cJ = J; this._near = [];
+      for (let a = I - 1; a <= I + 1; a++) for (let b = J - 1; b <= J + 1; b++) this._near.push(this.continent(a, b));
+      const [gx, gz] = this.gridPoint(I, J);
+      this._near.sort((p, q) => Math.hypot(p.cx - gx, p.cz - gz) - Math.hypot(q.cx - gx, q.cz - gz));
+    }
+    let best = -Infinity, who = null;
+    for (const c of this._near) {
+      const dx = x - c.cx, dz = z - c.cz, d = Math.hypot(dx, dz);
+      if (c.R * 1.2 - d <= best) continue;
+      const L = this.radiusAt(c, Math.atan2(dz, dx)) - d;
+      if (L > best) { best = L; who = c; }
+    }
+    this._raw = best;
+    this._who = who;
+    if (best > 2200) return best;
+    // coastline detail: kilometre bays and headlands, 250 m wiggles
+    best += this.nCoast(x / 3000, z / 3000) * 900 + this.nCoast2(x / 700, z / 700) * 250;
+    // islands out in the open sea (well clear of the mainland)
+    if (best < -2500) {
+      const isle = (this.nIsle(x / 2600, z / 2600) - 0.62) * 5000;
+      if (isle > best) best = Math.min(isle, -best - 2500);
+    }
+    return best;
+  }
+
+  // the country (continent) at (x, z): the nearest one even at sea
+  countryAt(x, z) { this.coast(x, z); return this._who; }
+
+  // Beach (0) or cliff (1) along this stretch of coast. Rules: cliffs where
+  // the land is high and rugged and on the exposed headlands; beaches in the
+  // bays and in front of towns (resorts grow where there's sand).
+  cliffiness(x, z) {
+    const head = this.nCliff(x / 4000, z / 4000) * 0.5 + 0.5;
+    const k = smoothstep(0.45, 0.7, head + this.biome(x, z).mountain * 0.4);
+    return k * (1 - smoothstep(0.03, 0.15, this.density(x, z)));
+  }
+
+  // Is (x, z) the sea (or within `margin` m of it)?
+  sea(x, z, margin = 0) { return this.coast(x, z) < margin; }
 
   // ---- Industrial sites -----------------------------------------------------
   // Each 800m highway cell can hold one site. The rules:
@@ -160,6 +287,7 @@ export class World {
       if (s.flat && this.density(x, z) > 0) return false;   // wind farms just skip turbines in town
       const r = this.river(x, z);
       if (r && r.dist < r.half + 25) return false;
+      if (this.coast(x, z) < 120) return false;          // and well back from the sea
       const h = this.baseHeight(x, z);
       lo = Math.min(lo, h); hi = Math.max(hi, h);
     }
@@ -243,6 +371,8 @@ export class World {
   river(x, z) {
     const raw = this.riverRaw(x, z);
     if (!raw || raw.mask <= 0) return null;
+    const sc = this.coast(x, z);
+    if (sc < -20) return null;                        // it has reached the sea
     // Rule: rivers dwindle away entering a town centre
     const d = this.density(x, z);
     const town = 1 - smoothstep(0.15, 0.3, d);
@@ -252,11 +382,16 @@ export class World {
     const b = this.biome(x, z);
     let smooth = this.nHeight(x * 0.0022, z * 0.0022) * 0.533 * (14 + 70 * b.mountain);
     if (d > 0.01) smooth = lerp(smooth, this.nPlateau(x * 0.0008, z * 0.0008) * 12, smoothstep(0.01, 0.16, d));
-    return { dist: raw.dist, half, W: smooth - 3 };
+    // rivers run down to meet the sea: their water level falls to just
+    // above sea level over the last 1.5 km
+    const W = lerp(SEA + 0.3, smooth + LAND_LIFT - 3, smoothstep(0, 1500, sc));
+    return { dist: raw.dist, half, W };
   }
 
   // Is this point in (or within `margin` m of) a river?
+  // Is this point in a river or the sea (or within `margin` m of one)?
   wet(x, z, margin = 0) {
+    if (this.coast(x, z) < margin) return true;
     const r = this.river(x, z);
     return !!r && r.dist < r.half + margin;
   }
@@ -273,16 +408,18 @@ export class World {
     s = null;
     // Always put a town at the spawn intersection so the start is lively.
     const forced = i === 0 && j === 0;
-    // Rule: nobody founds a town in the middle of a river
+    // Rule: nobody founds a town in the middle of a river, or in the sea
     const rv = this.riverRaw(i * HIGHWAY, j * HIGHWAY);
-    const flooded = rv && rv.mask > 0.2 && rv.dist < 200;
+    const flooded = (rv && rv.mask > 0.2 && rv.dist < 200) || this.coast(i * HIGHWAY, j * HIGHWAY) < 300;
     if (forced || (r < 0.55 && !flooded)) {
       let kind, peak, radius;
       if (forced || r < 0.1) { kind = 'city'; peak = 0.95 + r2 * 0.1; radius = 420 + r2 * 160; }
       else if (r < 0.3) { kind = 'town'; peak = 0.45 + r2 * 0.2; radius = 240 + r2 * 120; }
       else { kind = 'village'; peak = 0.26 + r2 * 0.1; radius = 130 + r2 * 60; }
-      const name = PREFIX[Math.floor(rand2(i, j, this.seed, 13) * PREFIX.length)] +
-        SUFFIX[Math.floor(rand2(i, j, this.seed, 14) * SUFFIX.length)];
+      // names in the country's own style (home: English)
+      const country = this.countryAt(i * HIGHWAY, j * HIGHWAY), pool = country.names || [PREFIX, SUFFIX];
+      const name = pool[0][Math.floor(rand2(i, j, this.seed, 13) * pool[0].length)] +
+        pool[1][Math.floor(rand2(i, j, this.seed, 14) * pool[1].length)];
       s = { i, j, x: i * HIGHWAY, z: j * HIGHWAY, kind, peak, radius, name };
     }
     this.settlements.set(key, s);
@@ -336,7 +473,32 @@ export class World {
       const plateau = this.nPlateau(x * 0.0008, z * 0.0008) * 12;
       h = lerp(h, plateau, smoothstep(0.01, 0.16, d));
     }
+    h += LAND_LIFT;
+    const c = this.coast(x, z), cont = this._who, raw = this._raw;
+    // a mountain range down the continent's spine, well inland (measured on
+    // the smooth outline, so it doesn't care whether the coast noise ran)
+    if (raw > 3000 && cont) {
+      const dx = x - cont.cx, dz = z - cont.cz, off = Math.abs(dx * Math.sin(cont.ridge) - dz * Math.cos(cont.ridge));
+      const spine = Math.exp(-((off / 7000) ** 2)) * smoothstep(3000, 9000, raw) * (1 - smoothstep(0.01, 0.2, d));
+      if (spine > 0.01) h += spine * (45 + 45 * Math.abs(this.nMount(x * 0.0011 + 7, z * 0.0011)));
+    }
+    if (c < 700) h = this.shore(x, z, c, h);
     return h;
+  }
+
+  // The coast: a beach or a cliff, then the sea floor shelving away.
+  //  beach: sand rising 3 cm a metre from the waterline to 3 m, then easing
+  //         up into the land over the next 600 m
+  //  cliff: a 20-30 m face (or the land itself, if that's higher) within
+  //         12 m of the water, straight down into 4 m+ of water
+  shore(x, z, c, land) {
+    const k = this.cliffiness(x, z);
+    const floor = -2 - Math.min(40, Math.max(0, -c) * 0.04);
+    const beach = c < 0 ? Math.min(-0.3, floor * (1 - smoothstep(-40, 0, c)) - 0.3) : Math.min(3, c * 0.03);
+    const top = Math.max(land, 20 + 10 * (this.nCliff(x / 900, z / 900) * 0.5 + 0.5));
+    const cliff = c < 0 ? Math.min(-4, floor) : lerp(-4, top, smoothstep(0, 12, c));
+    const sh = lerp(beach, cliff, k);
+    return c < 0 ? sh : lerp(sh, land, smoothstep(k > 0.5 ? 12 : 100, 700, c));
   }
 
   // Land with highways graded flat across their width
@@ -416,6 +578,8 @@ export class World {
 
   // Water surface height here if this point is in a river, else null
   waterAt(x, z) {
+    // the sea, wherever the ground is below sea level near or past the coast
+    if (this.coast(x, z) < 400 && this.ground(x, z) < SEA) return SEA;
     const r = this.river(x, z);
     return r && r.dist < r.half + 2 ? r.W : null;
   }
@@ -496,9 +660,13 @@ export class World {
 
   // Human readable description of a location for the HUD
   describe(x, z) {
+    const c = this.coast(x, z), country = this._who;
+    if (c < -1500) return 'The Open Sea';
+    if (c < 0) return `Off the coast of ${country.name}`;
     const { d, s } = this.densityInfo(x, z);
     const zone = this.zoneName(d);
     if (zone && s) return `${s.name} — ${zone}`;
+    if (c < 250) return this.cliffiness(x, z) > 0.5 ? 'The Cliffs' : 'The Beach';
     const site = this.siteAt(x, z);
     if (site && this.siteOutside(site, x, z) < 20) return site.name;
     const r = this.river(x, z);

@@ -86,6 +86,12 @@ function makeLine(world, vertical, c, a, b, A, B) {
   const id = (vertical ? 'v' : 'h') + c + ':' + a;
   const R = cache(world);
   if (R.lines.has(id)) return R.lines.get(id);
+  // Rule: a railway never crosses the sea (an inlet between two cities on
+  // the same highway means no line)
+  for (let s = a * HIGHWAY + RAIL.out - 100; s <= b * HIGHWAY - RAIL.out + 100; s += 100) {
+    const [x, z] = vertical ? [c * HIGHWAY + RAIL.side, s] : [s, c * HIGHWAY + RAIL.side];
+    if (world.coast(x, z) < 60) { R.lines.set(id, null); return null; }
+  }
   const d = DIRS[vertical ? 'v' : 'h'];
   const line = {
     id, vertical, c, a, b,

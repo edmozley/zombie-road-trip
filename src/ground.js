@@ -142,12 +142,15 @@ export function createGroundMaterial({ decal = false, shareUniforms = null } = {
         vec3 col = vec3(0.0);
         // derivatives taken once, up front (not inside branches)
         float aa = length(fwidth(vWorld.xz)) * 0.6;
-        // natural ground stops exactly at the highway's white edge line (6m)
-        float natural = max(vSurf.w, 0.0) * smoothstep(6.0, 6.4, highwayDist(vWorld.xz));
+        // natural ground stops exactly at the highway's white edge line (6m) -
+        // except where there's no road: w > 1 marks ground at the coast, where
+        // the highway has ended (otherwise its black band runs down a cliff)
+        float noRoad = smoothstep(1.2, 1.8, vSurf.w);
+        float natural = min(max(vSurf.w, 0.0), 1.0) * mix(smoothstep(6.0, 6.4, highwayDist(vWorld.xz)), 1.0, noRoad);
         {
           // rounded corners where two highways cross (8m kerb radius)
           float px = lineD(vWorld.x, 800.0) - 6.0, pz = lineD(vWorld.z, 800.0) - 6.0;
-          if (px < 8.0 && pz < 8.0) natural *= 1.0 - smoothstep(8.0, 8.3, length(vec2(8.0 - px, 8.0 - pz)));
+          if (px < 8.0 && pz < 8.0) natural *= mix(1.0 - smoothstep(8.0, 8.3, length(vec2(8.0 - px, 8.0 - pz))), 1.0, noRoad);
         }
         float paved = max(-vSurf.w, 0.0);
         if (vSurf.x < -1.5) {

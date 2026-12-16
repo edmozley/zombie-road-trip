@@ -305,6 +305,13 @@ export class HUD {
       }
     }
     // rivers (water cells from loaded chunks, every 10m)
+    // open sea: whole chunks of it
+    ctx.fillStyle = 'rgba(42,156,255,0.55)';
+    const sc = s.seaChunks || [];
+    for (let i = 0; i < sc.length; i += 2) {
+      const [x, y] = toMap(sc[i] * 100, sc[i + 1] * 100);
+      ctx.fillRect(Math.min(x, x + 100 * scale) - 0.5, Math.min(y, y + 100 * scale) - 0.5, 100 * scale + 1, 100 * scale + 1);
+    }
     ctx.fillStyle = '#2a9cff';
     for (const arr of s.water) {
       for (let i = 0; i < arr.length; i += 2) {

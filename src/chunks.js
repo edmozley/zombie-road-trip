@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, rgb, SURF } from './geo.js';
 import {
-  CHUNK, BLOCK, HIGHWAY, HIGHWAY_HALF, STREET_HALF, PAVEMENT, ZONE,
+  CHUNK, BLOCK, HIGHWAY, HIGHWAY_HALF, STREET_HALF, PAVEMENT, ZONE, SEA,
   clamp, lerp, smoothstep,
 } from './world.js';
 import { createGroundMaterial } from './ground.js';
@@ -66,16 +66,28 @@ export function buildChunk(world, cx, cz) {
 
 // ---- Terrain -------------------------------------------------------------
 // Grid line colour + ground surface weights [sand, rock, snow, natural]
-function terrainLook(world, x, z, h, d, r) {
+function terrainLook(world, x, z, h, d, r, coast) {
   const bio = world.biome(x, z);
-  const rockRaw = bio.mountain * clamp((h - 10) / 25, 0, 1);
-  const snowW = h > 48 ? clamp((h - 48) / 12, 0, 1) : 0;
+  let rockRaw = bio.mountain * clamp((h - 10 - 18) / 25, 0, 1);
+  // the coast: cliff faces are bare rock, beaches and the shallows sand
+  let beach = 0;
+  if (coast < 700) {
+    const k = world.cliffiness(x, z);
+    if (k > 0.5 && coast < 40) rockRaw = Math.max(rockRaw, 1 - smoothstep(20, 40, coast));
+    else beach = 1 - smoothstep(80, 160, coast);
+  }
+  const snowW = h > 66 ? clamp((h - 66) / 12, 0, 1) : 0;
   let c = mixCol(C.grass, C.grassHi, clamp(world.nDetail(x * 0.01, z * 0.01) * 0.5 + 0.5, 0, 1));
   c = mixCol(c, C.desert, bio.desert);
   c = mixCol(c, C.rock, rockRaw);
   if (snowW > 0) c = mixCol(c, C.snow, snowW);
 
   let wn = snowW, wr = rockRaw * (1 - wn), ws = bio.desert * (1 - wn - wr);
+  if (beach > 0) {
+    c = mixCol(c, C.desert, beach * 0.8);
+    ws = Math.max(ws, beach);
+    wr *= 1 - beach; wn *= 1 - beach;
+  }
   // sandy riverbanks
   if (r) {
     const bank = 1 - smoothstep(r.half + 2, r.half + 7, r.dist);
@@ -90,7 +102,10 @@ function terrainLook(world, x, z, h, d, r) {
   // (Highways are cut out per-pixel in the ground shader for a crisp edge.)
   // w > 0: natural ground; w < 0: paved town ground (pavements drawn by the shader)
   const natural = 1 - smoothstep(ZONE.SUBURB * 0.6, ZONE.SUBURB, d);
-  return { col: c, surf: [ws, wr, wn, natural * 2 - 1] };
+  // w = 2: natural ground where a highway has ended at the coast (the shader
+  // paints no road band here; see ground.js)
+  const w = coast < 25 && natural > 0.99 ? 2 : natural * 2 - 1;
+  return { col: c, surf: [ws, wr, wn, w] };
 }
 
 function buildTerrain(world, b, out, x0, z0, site) {
@@ -100,6 +115,7 @@ function buildTerrain(world, b, out, x0, z0, site) {
   const NG = new Uint8Array(S * S);   // 1 = no grass grid here (site ground / access road)
   const WL = new Float32Array(S * S).fill(NaN);   // water level per vertex (NaN = no river)
   const P = new Array(S * S);
+  const CO = new Float32Array(S * S);   // metres inland from the coast
   const COL = new Array(S * S);
   const SF = new Array(S * S);
   let anyWater = false;
@@ -110,9 +126,13 @@ function buildTerrain(world, b, out, x0, z0, site) {
       H[k] = world.ground(x, z);          // terrain only: bridges are built separately
       D[k] = world.density(x, z);
       P[k] = [x, H[k], z];
+      const cst = world.coast(x, z);
+      CO[k] = cst;
       const r = world.river(x, z);
       if (r) { WL[k] = r.W; if (H[k] < r.W) anyWater = true; }
-      const look = terrainLook(world, x, z, H[k], D[k], r);
+      // the sea: ground below sea level near or past the coast (inland hollows stay dry)
+      if (cst < 400 && H[k] < SEA) { WL[k] = SEA; anyWater = true; }
+      const look = terrainLook(world, x, z, H[k], D[k], r, cst);
       COL[k] = look.col;
       SF[k] = look.surf;
       if (site) {
@@ -127,6 +147,19 @@ function buildTerrain(world, b, out, x0, z0, site) {
     }
   }
   const sub = (k) => H[k] < WL[k];        // vertex is under water (false for NaN)
+  // Open sea: nothing under the waves needs drawing - one water surface, a
+  // sparser blue grid, and a flag for the minimap
+  if (CO.every((c, k) => c < 0 && WL[k] === SEA && H[k] < SEA - 1)) {
+    b.mat = SURF.WATER;
+    b.quad([x0, SEA, z0], [x0, SEA, z0 + CHUNK], [x0 + CHUNK, SEA, z0 + CHUNK], [x0 + CHUNK, SEA, z0]);
+    b.mat = SURF.NONE;
+    for (let t = 0; t <= CHUNK; t += 20) {
+      b.line([x0 + t, SEA + 0.05, z0], [x0 + t, SEA + 0.05, z0 + CHUNK], C.water);
+      b.line([x0, SEA + 0.05, z0 + t], [x0 + CHUNK, SEA + 0.05, z0 + t], C.water);
+    }
+    out.sea = true;
+    return;
+  }
   // Ground faces: hide what's behind hills, and carry the procedural texture
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
@@ -236,6 +269,8 @@ function roadAlong(world, b, out, vertical, c, v0, kind) {
 
   for (let k = 0; k < N; k++) {
     const va = v0 + k * CELL, vb = va + CELL, mid = va + CELL / 2;
+    // Rule: roads stop at the sea (a highway that reaches the coast just ends there)
+    if (world.coast(X(0, mid), Z(0, mid)) < 15) continue;
     let urb = urban[k] || urban[k + 1];
     if (kind === 'st' && !(exists(k) && exists(k + 1))) continue;
     if (!pts[0][k] || !pts[0][k + 1]) continue;
@@ -303,9 +338,13 @@ function roadAlong(world, b, out, vertical, c, v0, kind) {
     const r = rand2(Math.round(mid), c, world.seed, vertical ? 21 : 22);
     if (!onBridge && r < (urb ? 0.025 : 0.007) && !(crosses && Math.abs(mid - V) < hc + R + 6)) {
       const r2 = rand2(Math.round(mid), c, world.seed, 23);
-      const u = (r2 < 0.5 ? -1 : 1) * half * (0.35 + r2 * 0.3);
+      const side = r2 < 0.5 ? -1 : 1, u = side * half * (0.35 + r2 * 0.3);
+      // Rule: they sit in the lane they were driving in, facing the way that
+      // country's traffic goes (left at home, right abroad); a few slewed across
+      const leftOfPlus = vertical ? 1 : -1;                     // which side of the road is "left" going +v
+      const keep = world.countryAt(X(0, mid), Z(0, mid)).drive === 'left' ? leftOfPlus : -leftOfPlus;
       const roadYaw = vertical ? 0 : Math.PI / 2;
-      const yaw = roadYaw + (r2 < 0.25 ? Math.PI / 2 : 0) + (r * 40 - 0.5) * 0.7;
+      const yaw = roadYaw + (side === keep ? 0 : Math.PI) + (r2 < 0.12 || r2 > 0.88 ? Math.PI / 2 : 0) + (r * 40 - 0.5) * 0.7;
       wreck(b, out, world, X(u, mid), Z(u, mid), yaw, mulberry32(hash32(Math.round(mid), c, 99)));
     }
   }
@@ -517,7 +556,7 @@ function buildBlock(world, b, out, bx, bz, site) {
     for (let i = 0; i < count; i++) {
       const tx = lerp(lx0 + 1, lx1 - 1, rng()), tz = lerp(lz0 + 1, lz1 - 1, rng());
       const h = world.height(tx, tz);
-      if (h > 55 || world.wet(tx, tz, 3)) continue;
+      if (h > 55 + 18 || world.wet(tx, tz, 3)) continue;     // the tree line (the land sits LAND_LIFT up)
       if (turbines && turbines.some(([ux, uz]) => Math.hypot(ux - tx, uz - tz) < 14)) continue;
       if (buggy && Math.hypot(buggy[0] - tx, buggy[1] - tz) < 6) continue;
       if (nearBoatyard(world, tx, tz, 3)) continue;

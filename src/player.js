@@ -124,8 +124,15 @@ export class Player {
     }
     this.vel.x += (tx - this.vel.x) * k;
     this.vel.z += (tz - this.vel.z) * k;
+    const px = this.pos.x, pz = this.pos.z;
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
+    // Rule: you can wade, but not into water over your chest (1.3 m) - unless
+    // you're above it (on a jetty, coming down on a parachute)
+    const deep = this.world.waterAt(this.pos.x, this.pos.z);
+    if (deep !== null && this.pos.y < deep + 0.5 && deep - this.world.ground(this.pos.x, this.pos.z) > 1.3) {
+      this.pos.x = px; this.pos.z = pz; this.vel.x = 0; this.vel.z = 0;
+    }
 
     // walls: push out along the shortest way, keep sliding along them
     for (const c of this.chunks.collidersNear(this.pos.x, this.pos.z, RADIUS + 0.5, this._cols)) {

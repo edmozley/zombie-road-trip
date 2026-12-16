@@ -856,7 +856,7 @@ function trainCamera(dt) {
   _tl.set(lx, railY(world, L, st.s) + 1.5, lz);
   camera.lookAt(_tl);
 }
-let placesT = 0, places = [];
+let placesT = 0, places = [], countryT = 0, lastCountry = null;
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1019,21 +1019,32 @@ function frame() {
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   renderer.render(scene, camera);
 
-  placesT -= dt; railT -= dt;
+  placesT -= dt; railT -= dt; countryT -= dt;
+  // arriving in another country (on land)
+  if (countryT <= 0 && started) {
+    countryT = 1;
+    const fp = focusPos(), c = world.coast(fp.x, fp.z), here = world.countryAt(fp.x, fp.z);
+    if (c > 0 && here !== lastCountry) {
+      if (lastCountry) hud.message(`Welcome to ${here.name}${here.drive !== lastCountry.drive ? ` - they drive on the ${here.drive} here` : ''}`, 4);
+      lastCountry = here;
+    }
+  }
+  if (car.tooDeep && !onFoot) { car.tooDeep = 0; if (!car.spec.boat) hud.message('Too deep - you need a boat', 1.2); }
   if (railT <= 0) { railT = 2; railLines = linesNear(world, focusPos().x, focusPos().z, 3500); }
   if (placesT <= 0) { placesT = 2; places = world.placesNear(focusPos().x, focusPos().z, 3000); }
-  const stations = [], water = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left], boatyards = [];
+  const stations = [], water = [], seaChunks = [], pickups = [...fx.pickups.values()], gunShops = [], vehicles = [...fleet.left], boatyards = [];
   for (const ch of chunks.chunks.values()) {
     for (const s of ch.stations) stations.push(s);
     for (const v of ch.vehicles) vehicles.push(v);
     for (const y of ch.boatyards) boatyards.push(y);
     for (const s of ch.shops) gunShops.push(s);
     water.push(ch.water);
+    if (ch.sea) seaChunks.push(ch.cx, ch.cz);
   }
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
-    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, vehicles, boatyards, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
+    calls: renderer.info.render.calls, stations, pickups, zombieList: zombies.list, water, seaChunks, vehicles, boatyards, places, rail: { lines: railLines, time }, dragon: dragon.active ? dragon.pos : null,
   });
   // ?nav=N : preselect the Nth nearby place (testing)
   if (NAV_TEST && hud.poiList.length) { for (let i = 0; i < NAV_TEST; i++) hud.cyclePOI(1); NAV_TEST = 0; }
