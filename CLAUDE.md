@@ -41,6 +41,7 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `seaside.js` | Seafront blocks (promenade, hotels/shops), harbours (`harbourFor` per town, built in pieces per chunk), clifftop viewpoints |
 | `boatyards.js` | Boatyards on the rivers (`boatyardFor`: ~1 per km, pure, spaced by a hash contest; `buildBoatyard`; `nearBoatyard` keeps trees off). Speedboats are a vehicle (`SPECS.boat`, `Car.sail`) |
 | `rail.js` | Railways: lines between cities along highways (`railLine`), the track 14 m beside the road (`trackPos`), town blocks set back for it (`railClearance`), the deck height profile per line (`railY`: clearance, 4% slopes, level stations), viaduct/stations geometry (`buildRail`), trains to a timetable (`trainAt`, `drawTrain`, solid via FX faces) |
+| `mansion.js` | The estate's house and luxuries: wall-frame facades (rustication, quoins, pedimented sash windows, cornice + dentils, roof balustrade with urns), hipped roofs with dormers, the dome, the portico; lamp posts, statues, balustrades, the pool temple |
 | `animals.js` | Farm animals: chunks list pens (`out.animals`), `Animals` keeps the nearby herds alive (wander, graze, flee) and draws them into the FX buffer (lines + faces) |
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |

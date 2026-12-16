@@ -14,6 +14,7 @@ import { rgb, SURF, circlePoly } from './geo.js';
 import { mulberry32, hash32, lerp } from './noise.js';
 import { CHUNK, STREET_HALF } from './world.js';
 import { TAKEN, bakeVehicle, makeVehicle } from './vehicles.js';
+import { grandHouse, lampPost, statue, balustrade, poolTemple } from './mansion.js';
 
 const C = {
   fence: rgb(0x8a8aa0), wall: rgb(0xc0c0d0), gate: rgb(0xffcc00), barrier: rgb(0xff3b3b),
@@ -973,6 +974,7 @@ function estate(T, s, rnd) {
   const [s0, s1] = span(F, 50, 82);
   T.decal(s0, 134, s1, 142);
   for (let v = 18; v <= 100; v += 14) for (const k of [-1, 1]) formalTree(T, mu + k * 7.5, v);
+  for (let v = 25; v <= 109; v += 14) for (const k of [-1, 1]) lampPost(T, mu + k * 4.6, v);
   // parkland: a belt of trees inside the side and back walls, 6m in
   for (let v = 24; v <= 214; v += 14) { formalTree(T, 6, v); formalTree(T, L - 6, v); }
   for (let u = 20; u <= L - 20; u += 14) formalTree(T, u, 214);
@@ -983,21 +985,20 @@ function estate(T, s, rnd) {
     const u0 = Math.min(a, b2), u1 = Math.max(a, b2);
     hedge(T, u0, 72, u1, 73); hedge(T, u0, 99, u1, 100);
     hedge(T, u0, 73, u0 + 1, 99); hedge(T, u1 - 1, 73, u1, 99);
-    hedge(T, (u0 + u1) / 2 - 3, 84, (u0 + u1) / 2 + 3, 88);
+    statue(T, (u0 + u1) / 2, 86);
   }
 
-  // the house: three floors and a slate roof, a lower wing either side
-  mansion(T, mu, y);
+  // the house (mansion.js): portico, dome, pavilion wings and all the trimmings
+  grandHouse(T, mu, rnd);
+  for (const k of [-1, 1]) statue(T, mu + k * 16, 118);
 
   // behind the house: a terrace, the pool, sun loungers and a pool house
   T.decal(mu - 30, 177, mu + 30, 182, SURF.CONCRETE);
+  balustrade(T, mu - 26, mu + 26, 182.5, mu - 4, mu + 4);
   pool(T, mu - 13, 184, mu + 13, 196);
   for (let k = 0; k < 4; k++) lounger(T, mu - 10 + k * 6.5, 200);
   const [p0, p1] = span(F, 18, 30);
-  T.building(p0, 182, p1, 192, 4, C.stone, (b, r, yy) => {
-    windowRows(b, r, yy, 1, 4, C.glass, 2.5);
-    b.box(r.x0 - 0.4, yy + 4, r.z0 - 0.4, r.x1 + 0.4, yy + 4.4, r.z1 + 0.4, C.slate);
-  });
+  poolTemple(T, p0, 180, p1, 188);
   T.pickup(F(24), 198, 'repair');
 
   // FAR side: tennis court, garages + supercars, helipad and helicopter
@@ -1067,6 +1068,20 @@ function estateGate(T, s) {
       for (let i = 1; i < 6; i++) b.line(T.P(u - k * (0.6 + 0.6 * i / 6), y, 0.6 + 4 * i / 6), T.P(u - k * (0.6 + 0.6 * i / 6), y + 2.6, 0.6 + 4 * i / 6), C.gold);
     }, [T.col(u - 0.7, -0.7, u + 0.7, 0.7, y + 3.4)]);
   }
+  // a gold overthrow arching between the piers, with a crest at the top
+  T.at(gateU, 0, (b) => {
+    let prev = null, prev2 = null;
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12, uu = gateU - 5.6 + 11.2 * t, hh = y + 4.2 + Math.sin(t * Math.PI) * 1.8;
+      const p = T.P(uu, hh, 0), p2 = T.P(uu, hh - 0.5, 0);
+      if (prev) { b.line(prev, p, C.gold); b.line(prev2, p2, C.gold); }
+      if (i % 2 === 0) b.line(p, p2, C.gold);
+      prev = p; prev2 = p2;
+    }
+    const [cx, , cz] = T.P(gateU, 0, 0);
+    sphere(b, cx, y + 6.6, cz, 0.45, C.gold);
+    b.ring(circlePoly(0, 0, 0.9, 12).map(([p, q]) => T.P(gateU + p, y + 6.6 + q, 0)), C.gold);
+  });
   const [l0, l1] = [gateU - sd * 10, gateU - sd * 19];
   T.building(Math.min(l0, l1), 4, Math.max(l0, l1), 12, 4, C.stone, (b, r, yy) => {
     b.gable(r.x0, yy + 4, r.z0, r.x1, r.z1, 2.4, C.slate);
@@ -1124,48 +1139,6 @@ function fountain(T, u, v) {
     b.prism(circlePoly(x, z, 0.3, 6), y + 2.8, y + 3.6, C.stone);
     b.prism(circlePoly(x, z, 1, 8), y + 3.6, y + 3.9, C.stone);
   }, [T.col(u - 5, v - 5, u + 5, v + 5, y + 0.6)], { spinner: { kind: 'fountain', x, y: y + 4, z, r: 4.2 } });
-}
-
-// The big house. Main block 50 x 22 m, three floors; wings 18 m wide reach
-// back 40 m; a portico of four columns under a pediment over the front door.
-function mansion(T, mu, y) {
-  const main = [mu - 25, 140, mu + 25, 162], H = 13;
-  T.at(mu, 151, (b) => {
-    const r = T.aabb(...main);
-    b.box(r.x0, y - 0.5, r.z0, r.x1, y + H, r.z1, C.stone);
-    windowRows(b, r, y, 3, 4.2, C.glass, 3.5);
-    b.box(r.x0 - 0.4, y + H, r.z0 - 0.4, r.x1 + 0.4, y + H + 0.6, r.z1 + 0.4, C.stone);    // cornice
-    b.gable(r.x0, y + H + 0.6, r.z0, r.x1, r.z1, 4.5, C.slate);
-    for (const k of [-15, 15]) {
-      const [cx, cz] = T.W(mu + k, 151);
-      b.box(cx - 0.8, y + H + 2, cz - 0.8, cx + 0.8, y + H + 6.5, cz + 0.8, C.stone);      // chimneys
-    }
-  }, [T.col(...main, y + H + 5)]);
-  for (const k of [-1, 1]) {
-    const w = [Math.min(mu + k * 25, mu + k * 43), 136, Math.max(mu + k * 25, mu + k * 43), 176];
-    T.at((w[0] + w[2]) / 2, 156, (b) => {
-      const r = T.aabb(...w);
-      b.box(r.x0, y - 0.5, r.z0, r.x1, y + 9, r.z1, C.stone);
-      windowRows(b, r, y, 2, 4.2, C.glass, 3.5);
-      b.gable(r.x0, y + 9, r.z0, r.x1, r.z1, 4, C.slate);
-    }, [T.col(...w, y + 13)]);
-  }
-  // the portico: steps, four columns, an entablature and the pediment
-  T.at(mu, 134, (b) => {
-    const st = T.aabb(mu - 10, 128, mu + 10, 140);
-    b.box(st.x0, y - 0.3, st.z0, st.x1, y + 0.4, st.z1, C.stone);
-    for (const du of [-7.5, -2.5, 2.5, 7.5]) {
-      const [cx, cz] = T.W(mu + du, 131);
-      b.prism(circlePoly(cx, cz, 0.55, 8), y + 0.4, y + 10, C.stone);
-    }
-    const e = T.aabb(mu - 9.5, 130, mu + 9.5, 140);
-    b.box(e.x0, y + 10, e.z0, e.x1, y + 11, e.z1, C.stone);
-    const A = T.P(mu - 9.5, y + 11, 130), B = T.P(mu + 9.5, y + 11, 130), Top = T.P(mu, y + 14, 130);
-    const A2 = T.P(mu - 9.5, y + 11, 140), B2 = T.P(mu + 9.5, y + 11, 140), Top2 = T.P(mu, y + 14, 140);
-    b.ring([A, B, Top], C.stone); b.tri(A, B, Top);
-    b.line(Top, Top2, C.slate); b.quad(A, Top, Top2, A2); b.quad(B, B2, Top2, Top);
-    b.ring([T.P(mu - 1.6, y + 0.4, 139.95), T.P(mu + 1.6, y + 0.4, 139.95), T.P(mu + 1.6, y + 4.4, 139.95), T.P(mu - 1.6, y + 4.4, 139.95)], C.gold);   // front door
-  }, [T.col(mu - 10, 128, mu + 10, 140, y + 0.4), ...[-7.5, -2.5, 2.5, 7.5].map((du) => T.col(mu + du - 0.55, 130.45, mu + du + 0.55, 131.55, y + 10))]);
 }
 
 function pool(T, u0, v0, u1, v1) {

@@ -89,9 +89,10 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 
 Out in the countryside, away from the towns, the rich have walled themselves in - gold squares on the minimap, "<Name> Hall", "Manor", "Park", "Towers" in NEARBY. Drive in through the gate piers and up the tree-lined avenue:
 
-- **The house:** three floors with a portico of columns over the front door and a wing either side, a fountain in the forecourt, box hedges in the formal garden.
+- **The house:** a classical country house. Six fluted columns on a flight of steps hold up a pediment with a gold roundel, over a gold double door with a lit fanlight. It has a rusticated ground floor, quoins on the corners, and pedimented sash windows (most of them lit). A cornice with dentils and a balustrade with urns run along the roof. The roof is hipped slate, with dormers and chimney stacks and a dome with a lantern and a gold ball. Pavilion wings with pilasters and pediments sit either side.
+- **The gardens:** gold lamp posts and a tree avenue up the drive, a gold arch over the gates, statues in the box-hedged formal garden and the forecourt, and a fountain.
 - **The toys** (on the side with more room): a tennis court, a row of garages with **supercars** you can take - the fastest thing on wheels (about 170 mph), low and twitchy, and it won't take much of a beating - and a helipad with a helicopter.
-- **Behind the house:** the terrace, the swimming pool with sun loungers and a pool house.
+- **Behind the house:** a balustraded terrace, the swimming pool with sun loungers, and a pool house built like a little temple.
 - **The staff:** a lodge by the gate, a terrace of servants' cottages and their kitchen garden.
 - **The bunker:** a grassy mound in the back corner with a concrete portal and an open blast door. The family's **cash stash (£1,000)** is waiting at the door - once per visit, it doesn't come back.
 
@@ -99,6 +100,8 @@ Estates only go in map squares that no industrial site wanted, so adding them mo
 
 ![A billionaire's estate from the air: house, pool, bunker, helipad, tennis court and cottages](docs/images/estate-aerial.png)
 ![Taking a supercar up the drive](docs/images/estate-supercar.png)
+![The portico](docs/images/estate-portico.png)
+![The house at night](docs/images/estate-night.png)
 
 ## Farms and animals
 
