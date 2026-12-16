@@ -19,7 +19,8 @@
 //  - wind is a breeze (under 9 mph); the rough costs 15% of a shot, a
 //    bunker 25% (none with the sand wedge)
 //  - the cup is 40 cm across (a real one is 11), and anything that stops
-//    within 1.2 m of it on the green is a gimme
+//    within half a metre of it on the green is a gimme (a tap-in: anything
+//    longer you putt yourself - 1.2 m took the putt away, Ed 16 Dec)
 //  - water: dropped on the far bank (the side nearer the pin - kinder than
 //    the real rule), one stroke added; out of bounds: dropped back in, one stroke
 //  - par + 5 and the ball's picked up: no shame in it
@@ -38,7 +39,7 @@ export const CLUBS = [
   { name: 'Sand wedge', dist: 60, loft: 0.95 },
   { name: 'Putter', dist: 30, loft: 0, putter: true },
 ];
-export const SWING = { back: 1.1, down: 1.5, sweet: 0.1, worst: 0.18, curve: 2.6, gimme: 1.2, cup: 0.2, cupSpeed: 3.2, over: 5 };
+export const SWING = { back: 1.1, down: 1.5, sweet: 0.1, worst: 0.18, curve: 2.6, gimme: 0.5, cup: 0.2, cupSpeed: 3.2, over: 5 };
 // how each lie plays: power kept, bounce, speed kept on the first landing and
 // after, and how fast a rolling ball slows (m/s/s)
 const LIE = {
@@ -60,6 +61,7 @@ export class Golf {
     this.on = null;                       // the hole you're playing
     this.cards = new Map();               // course name -> { hole number: strokes }
     this.onPrize = null;                  // main.js pays you
+    this.onSay = null;                    // main.js puts the big news in the middle of the screen
     this.el = document.getElementById('golf');
     this.ui = Object.fromEntries(['g-hole', 'g-stroke', 'g-dist', 'g-lie', 'g-club', 'g-wind', 'g-fill', 'g-mark', 'g-zone', 'g-say'].map((id) => [id, document.getElementById(id)]));
   }
@@ -242,7 +244,16 @@ export class Golf {
       if (o.t > 1.2) this.next();
     } else if (o.phase === 'holed') {
       o.t += dt;
-      if (o.t > 3.5) { const done = o; this.quit(); return { done }; }
+      // Rule: straight on to the next hole's tee, ready to play (Ed: holing
+      // out used to just hand you your gun back); after the 9th, the round's done
+      if (o.t > 3.5) {
+        const next = o.c.holes[o.h.n];
+        if (next) { this.start({ s: o.s, c: o.c, h: next }); return { next: true }; }
+        const card = this.cards.get(o.s.name) || {}, n = Object.keys(card).length;
+        const total = Object.values(card).reduce((a, k) => a + k, 0), par = Object.keys(card).reduce((a, k) => a + o.c.holes[k - 1].par, 0);
+        if (this.onSay) this.onSay(`Round over at ${o.s.name}: ${total} strokes over ${n} hole${n > 1 ? 's' : ''}, ${total === par ? 'level par' : total > par ? `${total - par} over` : `${par - total} under`}`, 6);
+        const done = o; this.quit(); return { done };
+      }
     }
     return null;
   }
@@ -270,7 +281,7 @@ export class Golf {
   }
   next() {
     const o = this.on, d = this.distToPin(), on = surfaceAt(o.c, o.ball.x, o.ball.z).kind;
-    if (on === 'green' && d < SWING.gimme) { o.strokes++; this.message("That's a gimme"); return this.holed(); }
+    if (on === 'green' && d < SWING.gimme) { o.strokes++; o.gimme = true; return this.holed(); }
     if (o.strokes >= o.h.par + SWING.over) { o.picked = true; return this.holed(); }
     this.address();
     if (o.lie === 'bunker') this.message('In the sand - the sand wedge will get you out');
@@ -291,7 +302,10 @@ export class Golf {
     const played = Object.keys(card).length, vs = Object.entries(card).reduce((a, [n, k]) => a + k - o.c.holes[n - 1].par, 0);
     o.result = { prize, text, played, vs };
     if (prize && this.onPrize) this.onPrize(prize);
-    this.message(`${text} · round: ${played} hole${played > 1 ? 's' : ''}, ${vs === 0 ? 'level' : vs > 0 ? '+' + vs : vs}`);
+    const round = `round: ${played} hole${played > 1 ? 's' : ''}, ${vs === 0 ? 'level' : vs > 0 ? '+' + vs : vs}`;
+    const next = o.c.holes[o.h.n];
+    this.message(next ? `${round} · next: hole ${next.n} · E to walk off` : round);
+    if (this.onSay) this.onSay(`${o.gimme ? "That's a gimme! " : ''}${text}`, 3.5);
     return { prize, text };
   }
 

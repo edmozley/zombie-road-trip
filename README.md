@@ -184,7 +184,7 @@ Golf courses sit on the edge of towns: green squares on the minimap, "... Golf C
 - **Very forgiving:**
   - **Swing:** a wide sweet spot, and the worst hook or slice only bends a drive about 15 m.
   - **Aim line:** the shot's flight is drawn ahead of you, and a putt's whole roll, breaks and all.
-  - **Short putts:** the cup is generous, and anything that stops within 1.2 m on the green is given.
+  - **Short putts:** the cup is generous, and anything that stops within half a metre of the cup is given (longer, you putt it).
   - **Water:** drops you on the far bank, for one stroke.
   - **Picking up:** you pick up at par + 5.
 - **Prizes, never fines:** par £50, birdie £150, eagle £500, hole in one £1,000.

@@ -154,6 +154,7 @@ let flightCam = 0;
 // golf: the hole you're playing (golfplay.js), and the tee you're standing on
 const golf = new Golf(world);
 golf.onPrize = (n) => { player.inv.cash += n; saveGame(); };
+golf.onSay = (text, secs) => hud.message(text, secs);
 let nearTee = null;
 // the sat nav (N), and a seat in an arena or robot pit (E there)
 let satnav = null, seat = null, nearShow = null;
