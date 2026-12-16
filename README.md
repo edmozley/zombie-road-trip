@@ -32,6 +32,8 @@ It runs in the browser on plain JavaScript modules and [Three.js](https://threej
 | **Fly over the city**, between towers over 200 m tall | **Bail out** over the city and pick a roof |
 | ![Coming in to land on a skyscraper roof](docs/images/roof-landing.png) | ![A dragon breathing fire at a helicopter](docs/images/dragon.png) |
 | **Land on a skyscraper**, then base-jump off it | **Stay up too long** and the dragon comes for you |
+| ![A walled compound, its turrets firing at zombies outside](docs/images/compound.png) | ![A compound's job board](docs/images/job-board.png) |
+| **Compounds**: survivors behind walls, turrets on the corners | **Jobs**: food runs and passengers, paid by the crate or the head |
 
 ![Inside the gun shop: the laser rifle on the turntable](docs/images/shop.png)
 
@@ -64,6 +66,20 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 **The dragon:** the sky belongs to it. Stay in the air for a minute - in a helicopter or under a parachute - and it comes for you: faster than any helicopter, making passes and breathing fire whenever it's lined up behind you. Land and it loses interest after 8 seconds. Or shoot it down for £500: vehicle guns lock on to it first, and shots and grenades on foot hit it. It shows on the minimap as a flashing red diamond, pinned to the edge when it's further away so you know which way it's coming from.
 
 The kind of vehicle you're in is saved with your kit, so you start the next visit in it.
+
+## Compounds and missions
+
+Survivors have walled themselves into town blocks: one or two per town, a few per city, green on the minimap and in NEARBY. Zombies can't get in - not even through the open gate - and an automatic turret on each corner tower shoots the ones that crowd round it (those kills aren't yours). Inside: tents, a water tower, people round a fire, and a clear yard for vehicles and helicopters.
+
+Press **M** inside a compound for its **job board**, three jobs at a time:
+
+| Job | What you do | Paid |
+|---|---|---|
+| Food run | load crates at a **food depot** (yellow on the map: warehouses in the suburbs) by stopping in its hatched loading bay, and bring them back | per crate, more for a longer haul |
+| Passengers | take a group from here to another compound | by the head and the distance |
+| Rescue | collect a group from another compound and bring them here | by the head and the distance |
+
+What you can carry depends on the vehicle: a lorry takes 12 crates or 12 people, a van 8 crates but only 2 seats, a hatchback 3 crates or 4 people, a motorbike one person, a tank nothing. Families stay together, so you need a seat for everyone. Each step happens when you stop in the right place in a vehicle; the beacon and a line under the place name show where to go. Wreck the vehicle with them aboard and the job fails, and you can't swap into a vehicle your load won't fit in.
 
 ## Gun shops and weapons
 
@@ -114,6 +130,7 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | O | aim setting on foot: mouse / assisted / auto (also on the start screen) |
 | On foot: Q, mouse wheel, 1-5 | switch weapon (in the car 1-3 still set the quality) |
 | E at a red GUNS door | go into the gun shop |
+| M | inside a compound: its job board (elsewhere: what your job needs next) |
 | C | camera: chase / far / close / drone / cockpit (the cockpit is the car's only) |
 | V | jump straight to / from the cockpit view |
 | Tab / Shift+Tab | pick a destination from NEARBY (or click it) |
@@ -142,6 +159,8 @@ The design rules and roadmap live in [docs/DESIGN.md](docs/DESIGN.md) and [docs/
 | `src/car.js` | the vehicle you're in: arcade driving per vehicle, tracks, helicopter flight |
 | `src/vehicles.js` | every vehicle: handling, guns, wireframe models, parking them in chunks, the ones you left behind |
 | `src/dragon.js` | the dragon: when it comes, how it chases and breathes fire, being shot down, its wireframe |
+| `src/compounds.js` | walled compounds and food depots (built into chunks) and the compounds' turrets |
+| `src/missions.js` | the job board and the jobs: food runs, passengers, rescues |
 | `src/player.js` | on foot: walking, jumping, collisions, the inventory, the wireframe figure |
 | `src/weapons.js` | the five weapons: stats, prices, ammo, wireframe models; thrown grenades |
 | `src/shop.js` | the gun shop page and its turntable renderer |

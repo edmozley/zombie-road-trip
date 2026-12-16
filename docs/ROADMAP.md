@@ -22,6 +22,7 @@ _Last updated: 2026-12-16_
 17. Shots stop at buildings (`ChunkManager.rayBlock`), auto-aim and the turret need a clear line of sight, and your kit (cash, weapons, ammo) is saved in localStorage
 18. Vehicles (16 Dec): take any parked vehicle with E - motorbike, hatchback, van, dune buggy, army lorry, armoured car, tank, helicopter, army helicopter (`vehicles.js`). Parked by rules (car parks by town density, petrol station pumps, desert roadsides, military vehicle parks, airport and base helipads), baked into chunk geometry and removed by a one-chunk rebuild when taken. Helicopters fly (spin-up, hover, flare, crash with nobody at the controls); a mid-air exit is a parachute jump on a static line; tank shells explode; armour divides damage; the vehicle you're in is saved
 19. Roofs and the dragon (16 Dec): anything wider than 3 m is a floor (`ChunkManager.floorAt`) - helicopters land on skyscrapers, parachutes too, and a roof landing keeps the canopy for a base jump. Stay airborne a minute and a dragon (`dragon.js`) hunts you: faster than any helicopter, fire in bursts, bored 8 s after you land, worth £500 shot down
+20. Compounds and missions (16 Dec): walled compounds in towns (`world.placeForBlock`, `compounds.js`) that zombies can't enter, with corner turrets; food depots in the suburbs; a job board (M) with food runs, passengers and rescues (`missions.js`), cargo and seats per vehicle
 
 ## Known issues and loose ends
 - **Browser caching:** WAMP's Apache has `headers_module` off, so browsers can keep stale JS. The `.htaccess` file fixes this once the module is enabled (WAMP tray menu → Apache → Apache modules → headers_module). Until then, use Ctrl+F5.
@@ -38,6 +39,7 @@ _Last updated: 2026-12-16_
 - **Vehicles you leave behind:** only the last 8 are kept (`Fleet`, MAX_LEFT); older ones quietly vanish. Taken vehicles aren't saved either: reload and they're all parked again (only the kind you're in is saved).
 - **Only the car has a cockpit view;** V in anything else says so.
 - **The dragon flies through nothing but it doesn't steer round towers either:** it just pulls up over anything in its way. Its numbers (`DRAGON` in `dragon.js`: speed, fire reach, burn) are first guesses too.
+- **Missions:** the active job isn't saved (reload and it's gone; the cash you earned stays). Passengers aren't drawn in the vehicle. Job pay is a first guess.
 - **Helicopter feel** hasn't been tried by a person yet: climb rate, turn rate and the chase camera distance (`HELI` in `car.js`, `cam` in `SPECS`) are first guesses.
 
 ## Ideas: next steps (agreed or likely)

@@ -36,6 +36,8 @@ It must run at about 60fps on ordinary i7 laptops with integrated Intel graphics
 | `weapons.js` | The five weapons (stats, prices, ammo packs, wireframe models shared by the hands and the shop), `KILL_CASH`, `SELL_RATE`, and thrown `Grenades` |
 | `shop.js` | The gun shop page: DOM overlay plus its own small turntable renderer, created on open and disposed on close |
 | `zombies.js` | Spawning, AI and the batched rendering |
+| `compounds.js` | Walled compounds and food depots (geometry, in a local frame that turns to face the gate's street) and the compounds' `Turrets` (FX buffer, only near you). Where they go: `world.placeForBlock` |
+| `missions.js` | The job board (M in a compound) and jobs: food runs, passengers, rescues; cargo and seats come from `SPECS` |
 | `dragon.js` | The dragon: comes after a minute in the air, chases, breathes fire, can be shot down; drawn into the FX buffer |
 | `fx.js` | Pickups, tracers, target marker, spinners and the navigation beacon |
 | `hud.js` | DOM HUD, the minimap and the NEARBY points-of-interest panel |
