@@ -36,6 +36,8 @@ import { SatNav, safeSpot, nearestSite, siteGate } from './satnav.js';
 import { siteItems } from './sites.js';
 import { Humans } from './humans.js';
 import { Traffic } from './traffic.js';
+import { Skiing } from './ski.js';
+import { resortFor } from './skiplan.js';
 
 // ---------------------------------------------------------------- settings
 const QUALITY = {
@@ -173,6 +175,9 @@ let flightCam = 0;
 // golf: the hole you're playing (golfplay.js), and the tee you're standing on
 const golf = new Golf(world);
 
+// skiing: the ski resorts up in the mountains (ski.js), and whether you're on the snow or the lift
+const skiing = new Skiing(world, chunks);
+let nearSki = null;
 golf.onPrize = (n) => { player.inv.cash += n; saveGame(); };
 golf.onSay = (text, secs) => hud.message(text, secs);
 let nearTee = null;
@@ -180,6 +185,8 @@ let nearTee = null;
 let satnav = null, seat = null, nearShow = null;
 // zombies: hunt you, or run away so you can explore in peace (a setting: Z, and on the start screen)
 let zombieMode = params.get('zombies') || localStorage.getItem('zrt-zombies') || 'hunt';
+// the dragon: hostile (it hunts you in the air) or friendly (it keeps you company) - the start screen, or X
+let dragonMode = params.get('dragonmode') || localStorage.getItem('zrt-dragon') || 'hostile';
 // the compound whose walls (x, z) is inside, if its chunk is loaded
 function compoundAt(x, z) {
   for (const ch of chunks.chunks.values()) for (const c of ch.compounds) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return c;
@@ -211,6 +218,8 @@ function spawnAt(x, z, heading) {
 spawnAt(parseFloat(params.get('x') ?? 3), parseFloat(params.get('z') ?? -520), parseFloat(params.get('heading') ?? 0));
 // which vehicles make sense parked on the highway where a visit starts
 const ROAD_START = (spec, type) => !spec.boat && !spec.jet && type !== 'cart';
+// how high the lowlands are (m): the view opens out with height above them (see the fog, in the loop)
+const LOWLAND = 60;
 // back in the vehicle you had (?vehicle=tank etc overrides it, for testing)
 (function restoreVehicle() {
   const v = savedVehicle || {}, type = params.get('vehicle') || v.type;
@@ -234,7 +243,7 @@ addEventListener('keydown', (e) => {
   // the sat nav has the keyboard while it's open (what it doesn't use is typing)
   if (satnav && satnav.open) { if (satnav.key(e)) e.preventDefault(); return; }
   // the start screen: 1-8 picks where to begin, Enter drives
-  if (!started && !e.repeat && /^Digit[1-8]$/.test(e.code)) { begin(BEGIN[+e.code[5] - 1]); return; }
+  if (!started && !e.repeat && /^Digit[1-9]$/.test(e.code)) { begin(BEGIN[+e.code[5] - 1]); return; }
   // the shop page has the keyboard while it's open
   if (shop.open) { e.preventDefault(); if (!e.repeat) shop.key(e.code); return; }
   if (missions.open) { e.preventDefault(); if (!e.repeat) missions.key(e.code); return; }
@@ -253,6 +262,19 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'KeyH') document.getElementById('help').classList.toggle('hidden');
     return;
   }
+  // skiing, or on the lift: carve, tuck, brake, jump (all read as held keys), B swaps skis and board, E takes them off
+  if (skiing.active) {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === 'KeyB') skiing.setMode(skiing.mode === 'ski' ? 'board' : 'ski', hud);
+    else if (e.code === 'KeyE' || e.code === 'Escape') { if (skiing.lift) hud.message('Sit tight - enjoy the view', 1.5); else { skiing.stop(hud, `${skiing.mode === 'ski' ? 'Skis' : 'Board'} off`); player.ski = null; } }
+    else if (e.code === 'KeyR') { skiing.quit(); player.ski = null; respawn(); }
+    else if (e.code === 'KeyP') paused = !paused;
+    else if (e.code === 'KeyH') document.getElementById('help').classList.toggle('hidden');
+    else if (e.code === 'KeyN' && started && !gameOver && !skiing.lift) { skiing.stop(); player.ski = null; unlockMouse(); keys.clear(); satnav.show({ x: focusPos().x, z: focusPos().z, heading: player.heading }, scene.fog.color); }
+    return;
+  }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) hud.cyclePOI(e.shiftKey ? -1 : 1); return; }
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -261,6 +283,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !gameOver) { if (flights.flight) hud.message('Not on a plane, you don’t', 1.5); else { if (seat) leaveSeat(); respawn(); } }
   if (e.code === 'KeyN' && started && !gameOver) { unlockMouse(); keys.clear(); satnav.show({ x: focusPos().x, z: focusPos().z, heading: (onFoot ? player : car).heading }, scene.fog.color); return; }
   if (e.code === 'KeyZ') setZombieMode(zombieMode === 'flee' ? 'hunt' : 'flee', true);
+  if (e.code === 'KeyX') setDragonMode(dragonMode === 'friendly' ? 'hostile' : 'friendly', true);
   if (e.code === 'KeyE' && started && !gameOver) {
     if (flights.flight) hud.message(flights.flight.phase === 'boarding' ? 'The doors are closed' : 'Please remain seated until the plane is at the gate', 1.8);
     else if (seat) leaveSeat();
@@ -268,6 +291,7 @@ addEventListener('keydown', (e) => {
     else if (!onFoot && events.offer && !events.ev) events.start({ car, player, hud });
     else if (onFoot && nearSOS) hud.message(nearSOS.left ? `Clear the zombies round them first (${nearSOS.left} left)` : humans.help(nearSOS.h, player.inv), nearSOS.left ? 2 : 4.5);
     else if (onFoot && nearTee) { golf.start(nearTee); player.golf = golf.stance(); unlockMouse(); }
+    else if (onFoot && nearSki) { skiing.use(nearSki, player, hud); skiing.resetCam(); unlockMouse(); }
     else if (onFoot && nearShow) takeSeat(nearShow);
     else if (onFoot && nearShop) openShop();
     else if (onFoot && nearDesk) openDepartures();
@@ -376,9 +400,17 @@ function start() {
   hud.message('Find petrol. Find ammo. Don’t stop.', 3);
 }
 // The start screen: where do you want to begin? (and the zombie setting)
-const BEGIN = ['drive', 'golf', 'robots', 'airport', 'jet', 'race', 'derby', 'estate'];
+const BEGIN = ['drive', 'golf', 'robots', 'airport', 'jet', 'race', 'derby', 'estate', 'ski'];
 for (const b of document.querySelectorAll('[data-begin]')) b.addEventListener('click', (e) => { e.stopPropagation(); begin(b.dataset.begin); });
 for (const b of document.querySelectorAll('[data-zombies]')) b.addEventListener('click', (e) => { e.stopPropagation(); setZombieMode(b.dataset.zombies, false); });
+for (const b of document.querySelectorAll('[data-dragon]')) b.addEventListener('click', (e) => { e.stopPropagation(); setDragonMode(b.dataset.dragon, false); });
+function setDragonMode(mode, announce) {
+  dragonMode = mode === 'friendly' ? 'friendly' : 'hostile';
+  localStorage.setItem('zrt-dragon', dragonMode);
+  dragon.friendly = dragonMode === 'friendly';
+  for (const b of document.querySelectorAll('[data-dragon]')) b.classList.toggle('on', b.dataset.dragon === dragonMode);
+  if (announce) hud.message(dragon.friendly ? 'Dragon: FRIENDLY - it keeps you company' : 'Dragon: HOSTILE - stay low', 1.8);
+}
 function setZombieMode(mode, announce) {
   zombieMode = mode === 'flee' ? 'flee' : 'hunt';
   localStorage.setItem('zrt-zombies', zombieMode);
@@ -388,6 +420,7 @@ function setZombieMode(mode, announce) {
 }
 
 function respawn() {
+  if (skiing.active) { skiing.quit(); player.ski = null; }
   if (onFoot) { onFoot = false; player.active = false; car.engineOn = true; unlockMouse(); }
   // drop back onto the nearest highway
   const x = car.pos.x, z = car.pos.z;
@@ -689,6 +722,7 @@ function teleportTo(x, z, heading = 0, name = '') {
   if (flights.flight) { hud.message('You can’t teleport off a plane', 2); return null; }
   if (events.ev) { hud.message('Finish the race first', 2); return null; }
   if (golf.on) { golf.quit(); player.golf = null; }
+  if (skiing.active) { skiing.quit(); player.ski = null; }
   if (seat) leaveSeat(true);
   if (riding) { riding = null; player.active = true; }
   if (autoland) endAutoland('Autopilot off');
@@ -721,6 +755,21 @@ function begin(kind) {
   const atGate = (s) => { const g = siteGate(s); return teleportTo(g.x, g.z, g.heading, s.name); };
   // a car for the races (not a helicopter, a boat or a tank)
   if ((kind === 'race' || kind === 'derby') && (car.spec.fly || car.spec.boat || car.spec.tracks)) car.setSpec('car');
+  if (kind === 'ski') {
+    // the nearest ski resort to the start: on foot at the bottom of its lift
+    let best = null;
+    for (let i = -14; i <= 14; i++) for (let j = -14; j <= 14; j++) {
+      const r = resortFor(world, world.settlementAt(i, j));
+      if (r && (!best || Math.hypot(r.base.x, r.base.z) < Math.hypot(best.base.x, best.base.z))) best = r;
+    }
+    if (!best) { hud.message('No ski resort near here', 3); return; }
+    // your car parked a little way back down the hill, you on foot by the station
+    const L = best.lift, x = L.A.x - L.ux * 10, z = L.A.z - L.uz * 10;
+    if (!teleportTo(L.A.x - L.ux * 40, L.A.z - L.uz * 40, Math.atan2(L.ux, L.uz), best.name)) return;
+    onFootAt(x, z, Math.atan2(L.ux, L.uz));
+    hud.message(`${best.name}, above ${best.town}: E at the lift to go up`, 5);
+    return;
+  }
   if (kind === 'golf') {
     const s = near('golf'); if (!s || !atGate(s)) return;
     const c = courseOf(world, s), h = c.holes[0];
@@ -939,7 +988,7 @@ function footShoot(dt) {
   else if (aimMode === 'assist') target = zombies.nearestToRay(_o, _d, w.range);
   else target = null;
   // the dragon trumps zombies for the aim assists: it's the thing trying to kill you
-  if (aimMode !== 'mouse' && w.kind !== 'throw' && dragon.alive && dragon.pos.distanceTo(_o) < w.range) {
+  if (aimMode !== 'mouse' && w.kind !== 'throw' && dragon.target && dragon.pos.distanceTo(_o) < w.range) {
     _v.subVectors(dragon.pos, _o).normalize();
     if (aimMode === 'auto' || _v.dot(_d) > Math.cos(0.3)) target = dragon;
   }
@@ -1013,7 +1062,7 @@ function shoot(dt) {
   const ch = Math.cos(car.heading), sh = Math.sin(car.heading), [tx, ty, tz] = s.turret;
   _o.set(car.pos.x + tx * ch + tz * sh, car.pos.y + ty + 0.3, car.pos.z - tx * sh + tz * ch);
   // a dragon in range is target number one; otherwise the best zombie ahead
-  target = dragon.alive && dragon.pos.distanceTo(_o) < g.range && canSee(_o, dragon) ? dragon : zombies.findTarget(car, g.range);
+  target = dragon.target && dragon.pos.distanceTo(_o) < g.range && canSee(_o, dragon) ? dragon : zombies.findTarget(car, g.range);
   if (target && target !== dragon && !canSee(_o, target)) target = null;
   // swing the turret towards the target
   let want = 0;
@@ -1110,6 +1159,10 @@ function updateCamera(dt) {
   if (golf.on) {
     if (wasCockpit !== 'golf') { wasCockpit = 'golf'; car.setCockpit(false); camera.fov = 62; camera.near = 0.1; camera.updateProjectionMatrix(); }
     return golf.camera(camera, dt, _eye, _look);
+  }
+  if (skiing.active) {
+    if (wasCockpit !== 'ski') { wasCockpit = 'ski'; car.setCockpit(false); camera.fov = 68; camera.near = 0.1; camera.updateProjectionMatrix(); }
+    return skiing.camera(camera, dt, _eye, _look);
   }
   if (flights.flight) return flightCamera(dt);
   if (riding) return trainCamera(dt);
@@ -1259,6 +1312,7 @@ function frame() {
     if (riding) ride(dt);
     else if (flights.flight) fly(dt);
     else if (golf.on) playGolf(dt);
+    else if (skiing.active) { skiing.update(dt, keys, player, zombies, hud); player.ski = skiing.pose(); if (!skiing.active) player.ski = null; }
     else if (seat) { /* in the stands */ }
     else if (onFoot) player.update(dt, footInput);
     if (started && !flights.flight) events.update(dt, { car, onFoot, player, hud });
@@ -1321,7 +1375,7 @@ function frame() {
       if (p.type === 'cash') { player.inv.cash += p.amount; hud.message(`THE BUNKER STASH! +£${p.amount}`, 3); }
     }
 
-    if (started && !riding && !flights.flight && !golf.on) shoot(dt);
+    if (started && !riding && !flights.flight && !golf.on && !skiing.active) shoot(dt);
     // up in the air, the zombies are left behind (they'd only spawn and vanish under you)
     const highJet = (!onFoot && car.spec.jet && car.altitude > 300) || !!seat;      // (in the stands, nothing bites)
     if ((!flights.flight || flights.flight.pose.agl < 300) && !highJet) {
@@ -1364,8 +1418,8 @@ function frame() {
       shake = Math.max(shake, 0.12);
     }
     for (const e of dragon.events) {
-      if (e.type === 'arrive') hud.message('A DRAGON! Land, or shoot it down', 3.5);
-      if (e.type === 'leave') hud.message('The dragon has lost interest. For now.', 2.5);
+      if (e.type === 'arrive') hud.message(dragon.friendly ? 'A dragon - a friendly one. It keeps you company' : 'A DRAGON! Land, or shoot it down', 3.5);
+      if (e.type === 'leave') hud.message(dragon.friendly ? 'The dragon flies off home' : 'The dragon has lost interest. For now.', 2.5);
       if (e.type === 'killed') { player.inv.cash += DRAGON.bounty; hud.message(`DRAGON DOWN! +£${DRAGON.bounty}`, 3); }
       if (e.type === 'crash') grenades.explode(e.x, e.y, e.z, 12);
     }
@@ -1382,7 +1436,7 @@ function frame() {
       shake = Math.max(shake, Math.max(0.05, 0.6 - Math.hypot(dp) * 0.02));
     }
     fx.update(dt, time, who, target, viewDist(), (f) => {
-      player.draw(f); zombies.drawNear(f); humans.draw(f, time); traffic.draw(f, who.pos, viewDist()); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
+      player.draw(f); zombies.drawNear(f); humans.draw(f, time); traffic.draw(f, who.pos, viewDist()); skiing.draw(f, who.pos, time); grenades.draw(f); dragon.draw(f); turrets.draw(f); events.draw(f, time);
       if (flights.flight) flights.flight.draw(f, time);
       golf.draw(f);
       shows.update(dt, who.pos.x, who.pos.z, f, time);   // the amphitheatres' shows near you
@@ -1419,11 +1473,12 @@ function frame() {
     } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
     else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || !!flights.flight || !!golf.on || gameOver || shop.open || missions.open || player.health <= 0);
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || !!flights.flight || !!golf.on || skiing.active || gameOver || shop.open || missions.open || player.health <= 0);
   if (!flights.flight && !golf.on) findShop(); else nearShop = null;
   findDesk();
   nearSOS = started && onFoot && !golf.on && !seat && player.health > 0 ? humans.helpable(player.pos.x, player.pos.z, zombies) : null;
   nearTee = started && onFoot && !golf.on && !flights.flight && player.onGround && player.health > 0 ? golf.teeAt(player.pos.x, player.pos.z) : null;
+  nearSki = started && onFoot && !skiing.active && !golf.on && !flights.flight && player.onGround && player.health > 0 ? skiing.near(player.pos.x, player.pos.z) : null;
   nearShow = started && onFoot && !seat && !nearTee && !golf.on && !flights.flight && player.health > 0 ? showNearby() : null;
   satnav.update(focusPos().x, focusPos().z);
   satnav.tick(dt);
@@ -1432,13 +1487,16 @@ function frame() {
   const nearCar = onFoot && !flights.flight && player.onGround && !nearShop && !nearDesk && player.health > 0 && !gameOver ? vehicleNearby() : null;
   const here = started && !gameOver && !riding && !flights.flight ? compoundAt(focusPos().x, focusPos().z) : null;
   const plat = started && !gameOver ? platformNearby() : null;
-  promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearSOS && !nearTee && !nearShow && !seat && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
+  promptEl.classList.toggle('hidden', (!nearShop && !nearDesk && !nearSOS && !nearTee && !nearSki && !skiing.active && !nearShow && !seat && !nearCar && !here && !plat && !riding && !flights.flight && !events.prompt) || shop.open || missions.open || flights.open);
   const jetLine = started && !onFoot && car.spec.jet && !gameOver && car.health > 0;
   if (jetLine) promptEl.classList.remove('hidden');
   if (flights.flight) promptEl.innerHTML = flights.prompt();
   else if (jetLine && autoland) promptEl.innerHTML = `<b>AUTOLAND</b> ${autoland.dest.site.name} · ${autoland.phase} · <b>L</b> take back control`;
   else if (jetLine) promptEl.innerHTML = `Throttle ${Math.round(car.throttle * 100)}% · Mach ${(car.v / 343).toFixed(2)} · ${Math.round(car.pos.y * 3.281).toLocaleString('en-GB')} ft · <b>L</b> autoland${car.onGround ? ' · pull up (Space) past 160 mph' : ''}`;
   else if (events.prompt) promptEl.innerHTML = events.prompt;   // a race or derby on, or one on offer here
+  else if (skiing.lift) promptEl.innerHTML = `${skiing.lift.r.name} · up the lift · hold <b>Space</b> to hurry · <b>B</b> ${skiing.mode === 'ski' ? 'snowboard' : 'skis'}`;
+  else if (skiing.on) { const S = skiing.st, t = S.t; promptEl.innerHTML = `${skiing.mode === 'ski' ? 'Skis' : 'Board'} · ${Math.round(skiing.speed() * 2.237)} mph${t !== null ? ` · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : ''} · <b>A D</b> carve · <b>W</b> tuck · <b>S</b> brake · <b>Space</b> jump · <b>E</b> off`; }
+  else if (nearSki) promptEl.innerHTML = nearSki.kind === 'lift' ? `<b>E</b> ride the lift · ${nearSki.r.name} · ${nearSki.r.runs.length} runs` : `<b>E</b> ${skiing.mode === 'ski' ? 'skis' : 'snowboard'} on · <b>B</b> on the snow to swap · ${nearSki.r.name}`;
   else if (riding) {
     const st = riding.st || trainAt(riding.line, time), L = riding.line;
     promptEl.innerHTML = st.end !== null ? `<b>E</b> get off at ${L.names[st.end]} · leaves in ${Math.ceil(st.leaves)} s`
@@ -1480,8 +1538,11 @@ function frame() {
   // (from the usual 475 m at 150 m up to 11.5 km by 1.7 km up) and the far view
   // fills in the land beyond the loaded world
   const near = viewDist() * 0.95;
-  const camH = camera.position.y - world.height(camera.position.x, camera.position.z);
-  const want = camH < 150 ? near : Math.min(FAR.fog, near + (camH - 150) * 7);
+  // measured from the ground under you, or from the lowlands if that's lower: up a
+  // mountain (a hotel terrace, the top of a ski run) the view opens out over the valley
+  const under = world.height(camera.position.x, camera.position.z), camH = camera.position.y - Math.min(under, LOWLAND);
+  // standing on a mountain it opens out faster: from a summit hotel you see the town 4 km below
+  const want = camH < 150 ? near : Math.min(FAR.fog, near + (camH - 150) * (under > LOWLAND + 100 ? 16 : 7));
   range = range ? range + (want - range) * Math.min(1, dt * 1.5) : near;
   scene.fog.far = range;
   scene.fog.near = range < near * 1.05 ? near * 0.3 : range * 0.35;
@@ -1527,6 +1588,7 @@ function frame() {
 }
 setAim(aimMode, false);
 setZombieMode(zombieMode, false);
+setDragonMode(dragonMode, false);
 if (DEMO) start();
 // ?foot=1 : start on foot (testing)
 if (params.has('foot')) { started = true; document.getElementById('start').classList.add('hidden'); toggleVehicle(); }
@@ -1551,7 +1613,7 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { humans, animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland, golf, CLUBS, satnav, teleportTo, begin, seat: () => seat, takeSeat, setZombieMode,
+window.zrt = { skiing, dragon, humans, animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland, golf, CLUBS, satnav, teleportTo, begin, seat: () => seat, takeSeat, setZombieMode,
   // testing: play hole n of the nearest golf course, as if you'd walked onto its tee
   playHole: (n = 1) => {
     const p = focusPos(), ci = Math.floor(p.x / HIGHWAY), cj = Math.floor(p.z / HIGHWAY);

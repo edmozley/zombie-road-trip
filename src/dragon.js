@@ -10,6 +10,11 @@
 //  - Shoot it down for £500: vehicle guns lock on to it first, shots and
 //    grenades on foot hit it, a tank shell that gets near goes off.
 //  - When it dies it tumbles out of the sky and explodes where it lands.
+//  - Or it's friendly (a setting: the start screen, or X in the game): it
+//    still comes when you've been up a minute, but to keep you company - it
+//    circles round you (DRAGON.escort), breathes fire into the sky now and
+//    then for the show, never at you, and it's no target: your guns don't
+//    lock on to it and your shots go through. It leaves when you land.
 //
 // Drawn as lines into the FX buffer (no draw calls of its own): a 16-joint
 // spine that follows the head like a rope, so the neck and tail snake through
@@ -30,6 +35,7 @@ export const DRAGON = {
   bounty: 500,
   bored: 8,        // seconds on the ground before it gives up
   clearance: 6,    // it never flies lower than this above roofs and ground
+  escort: { r: 45, up: 12, turn: 0.55, show: 7 },   // friendly: circles you this far out, this far up, this fast (rad/s); fire for show every ~7 s
 };
 
 const RED = rgb(0xff2a2a), DARK = rgb(0xc0301a), WING = rgb(0xff8a00), WINGDIM = rgb(0x8a3c08),
@@ -108,6 +114,18 @@ export class Dragon {
         // up and away
         _w.set(this.dir.x, 0, this.dir.z).normalize().setY(0.6).normalize();
         if (this.stateT > 12) { this.reset(); return 0; }
+      } else if (this.friendly) {
+        // keeping you company: round and round you, a little above
+        const a = this.t * DRAGON.escort.turn;
+        _w.set(tx + Math.cos(a) * DRAGON.escort.r - this.pos.x, ty + DRAGON.escort.up - this.pos.y, tz + Math.sin(a) * DRAGON.escort.r - this.pos.z);
+        const d = _w.length();
+        _w.divideScalar(d || 1);
+        speed = Math.min(DRAGON.speed * 1.3, 18 + d * 0.9);
+        this.boredT = aloft ? 0 : this.boredT + dt;
+        if (this.boredT > DRAGON.bored) { this.state = 'leaving'; this.stateT = 0; this.events.push({ type: 'leave' }); }
+        // fire for the show, straight ahead, never at you
+        this.cool -= dt;
+        if (this.cool <= 0 && dist > 25 && this.dir.dot(_v) < 0.5) { this.breath = 1.2; this.cool = DRAGON.escort.show + Math.random() * 3; }
       } else {
         // a pass: close in, overshoot, swing round (it can't hover)
         if (dist < 16) this.passT = 1.6;
@@ -185,7 +203,7 @@ export class Dragon {
 
   // ---- being shot
   hit(dmg) {
-    if (!this.alive) return false;
+    if (!this.alive || this.friendly) return false;   // grenades, shells: a friend is never hurt
     this.health -= dmg;
     this.flash = 0.1;
     if (this.health <= 0) {
@@ -195,8 +213,12 @@ export class Dragon {
     return true;
   }
 
+  // can your guns hurt it? (not if it's your friend)
+  get target() { return this.alive && !this.friendly; }
+
   // distance along a ray (o + d t) to the body, or null
   rayHit(o, d, range) {
+    if (this.friendly) return null;           // your shots go straight through a friend
     if (!this.alive) return null;
     let best = null;
     for (let i = 0; i < N; i += 1) {

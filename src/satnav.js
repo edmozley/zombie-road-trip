@@ -25,15 +25,16 @@
 //    it touches the world you're in; it's all thrown away when you close
 import * as THREE from 'three';
 import { HIGHWAY, CHUNK } from './world.js';
+import { resortFor } from './skiplan.js';
 import { ChunkManager } from './chunks.js';
 
 export const NAV = { radius: 100000, budget: 3, rings: 126 };
 export const CATS = [
-  ['all', 'All'], ['towns', 'Towns'], ['airport', 'Airports'], ['golf', 'Golf'], ['robots', 'Robots v zombies'], ['racing', 'Racing'],
+  ['all', 'All'], ['towns', 'Towns'], ['airport', 'Airports'], ['golf', 'Golf'], ['ski', 'Skiing'], ['robots', 'Robots v zombies'], ['racing', 'Racing'],
   ['estate', 'Estates'], ['gov', 'Capitals'], ['military', 'Military'], ['industry', 'Industry'], ['nearby', 'Nearby'],
 ];
 const CAT_OF = {
-  city: 'towns', town: 'towns', village: 'towns', airport: 'airport', golf: 'golf', amphi: 'robots', pit: 'robots', race: 'racing', derby: 'racing',
+  city: 'towns', town: 'towns', village: 'towns', airport: 'airport', golf: 'golf', ski: 'ski', amphi: 'robots', pit: 'robots', race: 'racing', derby: 'racing',
   estate: 'estate', gov: 'gov', military: 'military', fort: 'military', navy: 'military', power: 'industry', solar: 'industry', wind: 'industry', spaceport: 'industry',
 };
 const KIND = {
@@ -134,6 +135,9 @@ export class SatNav {
           if (c && !capitals.has(c)) { capitals.add(c); const cap = w.capitalOf(c); if (cap) c._capitalName = cap.s.name; }
           const capital = c && c._capitalName === st.name && w.capitalOf(c) && w.capitalOf(c).s === st;
           this.add({ id: `s${i},${j}`, name: st.name, kind: st.kind, x: st.x, z: st.z, arrive: 80, country: c && c.name, capital, size: st.radius * 1.6 });
+          // its ski resort: you arrive at the bottom of the lift; the preview looks at the summit
+          const ski = resortFor(w, st);
+          if (ski) { const L = ski.lift; this.add({ id: ski.id, name: ski.name, kind: 'ski', x: L.A.x - L.ux * 12, z: L.A.z - L.uz * 12, heading: Math.atan2(L.ux, L.uz), arrive: 15, country: c && c.name, cx: ski.top.x, cz: ski.top.z, size: 900 }); }
         }
         const s = w.siteForCell(i, j);
         if (s) { const g = siteGate(s); this.add({ id: `x${i},${j}`, name: s.name, kind: s.type, x: g.x, z: g.z, heading: g.heading, arrive: 30, country: c && c.name, cx: s.cx, cz: s.cz, size: Math.max(s.L, s.D) }); }

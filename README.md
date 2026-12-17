@@ -79,6 +79,10 @@ Walk up to any parked vehicle and press **E** to take it. The one you were in st
 
 **The dragon:** the sky belongs to it. Stay in the air for a minute - in a helicopter or under a parachute - and it comes for you: faster than any helicopter, making passes and breathing fire whenever it's lined up behind you. Land and it loses interest after 8 seconds. Or shoot it down for £500: vehicle guns lock on to it first, and shots and grenades on foot hit it. It shows on the minimap as a flashing red diamond, pinned to the edge when it's further away so you know which way it's coming from.
 
+**A friendly dragon:** a setting on the start screen, and **X** in the game. A friendly dragon still comes when you've been up a minute, but to keep you company: it circles round you, breathes fire into the sky now and then for the show, and never at you. Your guns won't lock on to it and your shots go straight through it.
+
+![The friendly dragon circling a helicopter](docs/images/dragon-friendly.png)
+
 **Driveways:** in the suburbs about half the houses (a fifth in town) have a car, van or bike parked beside them, nose to the street, so there's usually something to take within a street or two.
 
 **The hatchback, van and lorry are detailed:** shaped bodies rather than boxes, with door shut lines and handles, side windows, wheel arches, mirrors, lights front and back, number plates, wipers and bumpers; the van has a sliding door and split rear doors, the lorry a cab-over, a box body with a roller shutter, side guards and mudflaps.
@@ -103,6 +107,25 @@ Traffic appears out of your sight (behind you or beyond the fog) and goes when i
 ![Town traffic](docs/images/traffic-town.png)
 ![An airliner overhead](docs/images/airliner-overhead.png)
 
+## Mountains and ski resorts
+
+**Mountain ranges** run down the middle of every continent: ridged peaks up to about 1,100 m, snow above the snowline (100 m), bare rock on the steep faces. Nobody builds a town up there, rivers rise in the foothills, and highways stop at the edge of a range the way they stop at the coast, so you go round by the low ground at its ends, or over the top on foot, by helicopter or on skis. Railways and petrol stations stop there too. Up a mountain the view opens out for miles.
+
+![A mountain range](docs/images/mountains.png)
+
+**Ski resorts** sit above the towns and cities in the foothills: a handful per range, each on its own mountain. In the sat nav they're under Skiing, and NEARBY lists the one you're near.
+
+- **The lift:** a chairlift from the bottom station to the summit, its chairs going round. **E** at the bottom station rides it; hold **Space** to hurry it along.
+- **The hotel:** a chalet on the summit facing the town, four storeys of balconies, a glass-walled restaurant, its name lit on the roof. Its **terrace** hangs out over the slope towards the town, with a glass rail, tables and parasols, loungers, a telescope and strings of lights: you can walk out on it and look down the valley.
+- **The runs:** three or four from the summit to the bottom station, 3-6 km long, named and coloured by how steep they are (blue, red, black), with marker poles down both sides and groomed snow all the way down, even below the snowline.
+
+**Skiing or snowboarding.** At the top you step off at the first run's start gate on your skis; **B** swaps to a snowboard (and back) any time. **A/D** carve, **W** tucks (and on the flat skates you along), **S** digs in to slow down, **Space** jumps. Gravity pulls you down the fall line, your edges turn you the way you're pointing, and sliding sideways scrubs off speed; a snowboard turns a little slower and slides a little more. Where the slope drops away faster than you do you fly: land pointing the way you're going, or you go over. Hit anything solid and you fall. Ski into a zombie and it goes down. Off the snow you grind to a stop. A run is timed from the summit to the bottom station: your time and top speed when you get there, and your best this visit. **E** takes your skis off anywhere; **E** on the summit or the terrace puts them back on.
+
+![On the lift](docs/images/ski-lift.png)
+![Skiing down](docs/images/ski-run.png)
+![Snowboarding](docs/images/ski-board.png)
+![The hotel terrace at night](docs/images/ski-terrace.png)
+
 ## The sea, the coast and other countries
 
 The world is a set of continents in the sea, each its own country, about 17 km apart - roughly **10 minutes flat out in a speedboat** to the next one (a hexagonal grid keeps the gaps even). You start about 3.5 km - a couple of minutes' drive - inland from the south coast of home, Albion. Inland, a mountain range runs down each continent's spine; at sea there are islands.
@@ -114,7 +137,7 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 
 ## Getting around
 
-**Where do you want to begin?** The start screen offers eight starts, 1-8 or a click:
+**Where do you want to begin?** The start screen offers nine starts, 1-9 or a click:
 
 - drive into town
 - play golf (on the first tee)
@@ -124,6 +147,7 @@ The world is a set of continents in the sea, each its own country, about 17 km a
 - go racing (on the start line)
 - a demolition derby
 - a billionaire's estate
+- go skiing (on foot at the bottom of the nearest ski lift)
 
 Enter just drives.
 

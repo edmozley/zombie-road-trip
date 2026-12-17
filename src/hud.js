@@ -3,6 +3,7 @@
 // pickups, zombies) and the NEARBY points-of-interest panel with waypoint
 // navigation (Tab / click to select; minimap shows the way and distance).
 import { HIGHWAY } from './world.js';
+import { resortFor } from './skiplan.js';
 import { trackPos as railPos, trainAt, stationDoor } from './rail.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,13 +13,13 @@ export const POI_COL = {
   city: '#00e5ff', town: '#ff4fd8', village: '#ffe066', petrol: '#33ff66',
   airport: '#00e5ff', spaceport: '#ff8a00', military: '#9acd32', power: '#b04dff', solar: '#3d6bff', wind: '#f0f0ff',
   car: '#ff8a00', guns: '#ff2a2a', compound: '#3cff7a', depot: '#ffcc00', mission: '#ffffff', rail: '#9ab8ff', boats: '#00e5ff', harbour: '#ffcc00', view: '#f0f0ff',
-  estate: '#ffd23c', fort: '#d8c8a0', navy: '#5c9dff', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00', amphi: '#ff4fd8', pit: '#ff4fd8', golf: '#6aff8a', sos: '#ff3b3b',
+  estate: '#ffd23c', fort: '#d8c8a0', navy: '#5c9dff', gov: '#ffffff', race: '#ff3b3b', derby: '#ff8a00', amphi: '#ff4fd8', pit: '#ff4fd8', golf: '#6aff8a', sos: '#ff3b3b', ski: '#e8f4ff',
 };
 const POI_LABEL = {
   city: 'city', town: 'town', village: 'village', petrol: 'fuel',
   airport: 'airport', spaceport: 'spaceport', military: 'base', power: 'power', solar: 'solar', wind: 'wind',
   car: 'parked', guns: 'guns', compound: 'compound', depot: 'food', mission: 'job', rail: 'trains', boats: 'boats', harbour: 'harbour', view: 'view',
-  estate: 'estate', fort: 'fort', navy: 'navy', gov: 'government', race: 'racing', derby: 'derby', amphi: 'arena', pit: 'robot pit', golf: 'golf', sos: 'help!',
+  estate: 'estate', fort: 'fort', navy: 'navy', gov: 'government', race: 'racing', derby: 'derby', amphi: 'arena', pit: 'robot pit', golf: 'golf', sos: 'help!', ski: 'skiing',
 };
 const WEAPON_LABEL = { pistol: 'PISTOL', shotgun: 'SHOTGUN', mg: 'MG', grenade: 'GRENADES', laser: 'LASER' };
 const AMMO_OF = { pistol: '9mm', shotgun: 'shells', mg: 'rounds', grenade: 'grenades', laser: 'cells' };
@@ -132,6 +133,9 @@ export class HUD {
       for (let j = cj - 7; j <= cj + 7; j++) {
         const st = this.world.settlementAt(i, j);
         if (st) all.push({ id: `s${i},${j}`, name: st.name, kind: st.kind, x: st.x, z: st.z, arrive: 80 });
+        // its ski resort, if it has one: to the bottom of the lift
+        const ski = st && resortFor(this.world, st);
+        if (ski) all.push({ id: ski.id, name: ski.name, kind: 'ski', x: ski.lift.A.x, z: ski.lift.A.z, arrive: 15 });
         const site = this.world.siteForCell(i, j);
         if (site) {
           // navigate to the gate: the end of the access road

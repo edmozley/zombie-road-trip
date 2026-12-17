@@ -90,7 +90,7 @@ function makeLine(world, vertical, c, a, b, A, B) {
   // the same highway means no line)
   for (let s = a * HIGHWAY + RAIL.out - 100; s <= b * HIGHWAY - RAIL.out + 100; s += 100) {
     const [x, z] = vertical ? [c * HIGHWAY + RAIL.side, s] : [s, c * HIGHWAY + RAIL.side];
-    if (world.coast(x, z) < 60) { R.lines.set(id, null); return null; }
+    if (world.coast(x, z) < 60 || world.roadEnds(x, z, 60, 0.03)) { R.lines.set(id, null); return null; }   // nor through a mountain range
   }
   const d = DIRS[vertical ? 'v' : 'h'];
   const line = {

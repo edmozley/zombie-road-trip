@@ -24,10 +24,10 @@
 //    separate one-byte flag) - Windows' GPUs (ANGLE/D3D) can't read those
 //    and convert every upload; headless Chrome's GPU process crashed on it
 import * as THREE from 'three';
-import { HIGHWAY, LAND_LIFT, RIVER_FREQ, ZONE, smoothstep } from './world.js';
+import { HIGHWAY, LAND_LIFT, RIVER_FREQ, ZONE, SNOW, RANGE, smoothstep } from './world.js';
 import { mulberry32, hash32 } from './noise.js';
 
-export const FAR = { tile: 2000, step: 200, radius: 13000, slots: 150, hole: 450, sink: 3, fog: 11500, contour: 30, shade: 9, bright: { day: 1, dusk: 0.8, night: 0.4 } };   // fog: as far as you see - short of the tiles, so their edge never shows
+export const FAR = { tile: 2000, step: 200, radius: 13000, slots: 150, hole: 450, sink: 3, rangeSink: 70, fog: 11500, contour: 30, shade: 9, bright: { day: 1, dusk: 0.8, night: 0.4 } };   // fog: as far as you see - short of the tiles, so their edge never shows
 const N = FAR.tile / FAR.step;            // cells a side (11 samples)
 const LV = 2600;                          // line vertices a slot (the busiest of 1,432 tiles used 2,516)
 const FV = N * N * 6 + 2400;              // face vertices a slot: the land, then up to 80 town blocks (TRAP: bigger slots crashed a GPU process)
@@ -154,7 +154,9 @@ export class FarView {
     const H = new Float32Array(E * E);
     for (let j = 0; j < E; j++) for (let i = 0; i < E; i++) {
       const x = x0 + (i - 1) * S, z = z0 + (j - 1) * S;
-      H[j * E + i] = w.coast(x, z) < 0 ? 0 : Math.max(0.2, w.baseHeight(x, z) - FAR.sink);
+      // sunk under the real ground so it never shows through - deeper in a mountain range, where 200 m
+      // samples miss the ridges and the coarse surface can rise above the real one between them
+      H[j * E + i] = w.coast(x, z) < 0 ? 0 : Math.max(0.2, w.baseHeight(x, z) - FAR.sink - FAR.rangeSink * w.rangeEnv(x, z, w._who, w._raw));
     }
     const h = new Float32Array(M * M), c = new Float32Array(M * M), y = new Float32Array(M * M);
     const rv = new Float32Array(M * M), rm = new Float32Array(M * M), fo = new Float32Array(M * M), dn = new Float32Array(M * M);
@@ -163,7 +165,8 @@ export class FarView {
       const x = x0 + i * S, z = z0 + j * S, k = j * M + i;
       h[k] = H[(j + 1) * E + i + 1];
       const coast = w.coast(x, z);
-      c[k] = coast;
+      // a highway needs land, and stops at a mountain range (world.roadEnds)
+      c[k] = coast > 0 && w.rangeEnv(x, z, w._who, w._raw) > RANGE.road ? 0 : coast;
       if (coast < 0) { face.push(C.water); line.push(C.sea); continue; }
       y[k] = w.baseHeight(x, z);
       const b = w.biome(x, z);
@@ -171,7 +174,7 @@ export class FarView {
       rv[k] = w.nRiver(x * RIVER_FREQ, z * RIVER_FREQ); rm[k] = smoothstep(-0.1, 0.2, w.nRiverMask(x * 0.00025, z * 0.00025));
       // like the ground shader: desert, rock on the mountains, snow on the tops
       let fc = C.fGrass, lc = C.grass;
-      if (y[k] > LAND_LIFT + 75) { fc = C.fSnow; lc = C.snow; }
+      if (y[k] > SNOW[0] + 8) { fc = C.fSnow; lc = C.snow; }
       else if (b.mountain > 0.45) { fc = C.fRock; lc = C.rock; }
       else if (b.desert > 0.5) { fc = C.fDesert; lc = C.desert; }
       else if (fo[k] > 0.45) fc = mixc(fc, C.fForest, Math.min(1, (fo[k] - 0.45) * 4));

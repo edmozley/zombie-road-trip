@@ -3,6 +3,7 @@
 
 import { createNoise2D, fbm, rand2, clamp, lerp, smoothstep, mulberry32, hash32 } from './noise.js';
 import { golfGrade } from './golfcourse.js';
+import { skiPadAt, SKI_EASE } from './skiplan.js';
 
 export const CHUNK = 100;      // metres per chunk side
 export const BLOCK = 50;       // city street grid spacing
@@ -28,13 +29,31 @@ export const RIVER_BANK = 10;        // bank slope width
 //  - Home is placed so its south coast is ~3 km south of the start (2
 //    minutes' drive), and home drives on the left; abroad they drive on the
 //    right, with their own names.
-//  - Mountain ranges run down each continent's spine, well inland.
+//  - Mountain ranges run down each continent's spine, well inland: rolling
+//    highlands, and on them a real range (RANGE) - ridged peaks up to about
+//    1200 m, snow above the snowline, rock on the steep faces. No town is
+//    founded up there, rivers rise in its foothills, and highways end at its
+//    edge the way they end at the coast (roadEnds): you go round by the low
+//    ground at its ends, or over it on foot, by helicopter - or on skis.
 //  - The land is lifted LAND_LIFT so it sits above the sea; near the coast it
 //    blends into a beach (bays, resort towns) or a cliff (high, rugged
 //    ground), then shelves down into deep water.
 export const SEA = 0;                 // sea level
 export const LAND_LIFT = 18;
 export const COUNTRY = { spacing: 59000, radius: 21000, jitter: 2000 };
+// The mountain range down each continent's spine (metres; envelope 0..1)
+export const RANGE = {
+  width: 3600,          // envelope = exp(-(off/width)^2), off = distance from the spine's axis
+  inland: [3000, 8000], // it rises from this far inland to its full height (3000: where the spine starts - no step)
+  massif: 300,          // the whole range stands this high at its axis...
+  peaks: 850,           // ...with ridged peaks on top, up to this (about 1100 m in all)
+  spacing: 4500,        // about this far between peaks
+  decay: 0.3,           // each finer octave of the ridges this much smaller (slopes: half under 19 deg, 1 in 100 over 54)
+  town: 0.14,           // no town is founded where the envelope is above this
+  road: 0.3,            // highways end where it's above this (roadEnds)
+  river: [0.04, 0.12],  // rivers fade away between these (they rise in the foothills)
+};
+export const SNOW = [100, 125];   // the snowline: snow starts at this height (m), complete at this
 const ROW = COUNTRY.spacing * Math.sqrt(3) / 2;     // hex grid: distance between rows
 const COUNTRIES = ['Albion', 'Valdoria', 'Norland', 'Estria', 'Kalmar', 'Ostmark', 'Lusenia', 'Merovia', 'Trevania', 'Ardenne', 'Corvinia', 'Halvard'];
 // town names abroad: other syllables, so you notice you've arrived somewhere else
@@ -82,6 +101,7 @@ export class World {
     this.nCoast2 = createNoise2D(seed + 12);
     this.nCliff = createNoise2D(seed + 13);
     this.nIsle = createNoise2D(seed + 14);
+    this.nRidge = createNoise2D(seed + 15);
     this.continents = new Map();
     this.settlements = new Map();
     this.places = new Map();     // compounds and depots, per block (placeForBlock)
@@ -534,10 +554,13 @@ export class World {
     if (!raw || raw.mask <= 0) return null;
     const sc = this.coast(x, z);
     if (sc < -20) return null;                        // it has reached the sea
+    // Rule: rivers rise in the foothills of a range (no gorges through the peaks)
+    const E = this.rangeEnv(x, z, this._who, this._raw);
+    if (E >= RANGE.river[1]) return null;
     // Rule: rivers dwindle away entering a town centre
     const d = this.density(x, z);
     const town = 1 - smoothstep(0.15, 0.3, d);
-    const half = (6 + 7 * (this.nRiverWidth(x * 0.002, z * 0.002) * 0.5 + 0.5)) * raw.mask * town;
+    const half = (6 + 7 * (this.nRiverWidth(x * 0.002, z * 0.002) * 0.5 + 0.5)) * raw.mask * town * (1 - smoothstep(RANGE.river[0], RANGE.river[1], E));
     if (half < RIVER_MIN || raw.dist > half + RIVER_BANK + 25) return null;
     // Water level follows a smoothed version of the land, 3m below it
     const b = this.biome(x, z);
@@ -571,7 +594,8 @@ export class World {
     const forced = i === 0 && j === 0;
     // Rule: nobody founds a town in the middle of a river, or in the sea
     const rv = this.riverRaw(i * HIGHWAY, j * HIGHWAY);
-    const flooded = (rv && rv.mask > 0.2 && rv.dist < 200) || this.coast(i * HIGHWAY, j * HIGHWAY) < 300;
+    const flooded = (rv && rv.mask > 0.2 && rv.dist < 200) || this.coast(i * HIGHWAY, j * HIGHWAY) < 300
+      || this.rangeEnv(i * HIGHWAY, j * HIGHWAY) > RANGE.town;   // and nobody builds a town up in the mountains
     if (forced || (r < 0.55 && !flooded)) {
       let kind, peak, radius;
       if (forced || r < 0.1) { kind = 'city'; peak = 0.95 + r2 * 0.1; radius = 420 + r2 * 160; }
@@ -646,9 +670,47 @@ export class World {
       const dx = x - cont.cx, dz = z - cont.cz, off = Math.abs(dx * Math.sin(cont.ridge) - dz * Math.cos(cont.ridge));
       const spine = Math.exp(-((off / 7000) ** 2)) * smoothstep(3000, 9000, raw) * (1 - smoothstep(0.01, 0.2, d));
       if (spine > 0.01) h += spine * (45 + 45 * Math.abs(this.nMount(x * 0.0011 + 7, z * 0.0011)));
+      // and the range itself, on top
+      const E = this.rangeEnv(x, z, cont, raw) * (1 - smoothstep(0.01, 0.2, d));
+      if (E > 0.002) h += E * (RANGE.massif + RANGE.peaks * E * this.ridged(x, z));
     }
     if (c < 700) h = this.shore(x, z, c, h);
     return h;
+  }
+
+  // The mountain range's envelope here, 0..1: how far into the range you are.
+  // Its axis runs through the continent's middle along `ridge`; it rises
+  // from RANGE.inland, and swells and dips along its length (high massifs,
+  // lower saddles). Pass cont/raw if coast() was just called here.
+  rangeEnv(x, z, cont, raw) {
+    if (cont === undefined) { this.coast(x, z); cont = this._who; raw = this._raw; }
+    if (!cont || raw < RANGE.inland[0]) return 0;
+    const dx = x - cont.cx, dz = z - cont.cz, sn = Math.sin(cont.ridge), cs = Math.cos(cont.ridge);
+    const off = dx * sn - dz * cs, along = dx * cs + dz * sn;
+    if (Math.abs(off) > RANGE.width * 2.6) return 0;
+    const swell = 0.72 + 0.28 * this.nRidge(along / 11000, cont.I * 7.3 + cont.J * 3.1);
+    return Math.exp(-((off / RANGE.width) ** 2)) * smoothstep(RANGE.inland[0], RANGE.inland[1], raw) * swell;
+  }
+
+  // Ridged noise for the peaks, 0..1: sharp crests where the noise crosses
+  // zero, each octave weighted by the one before (crests carry the detail)
+  ridged(x, z) {
+    let sum = 0, amp = 1, f = 1 / RANGE.spacing, w = 1, norm = 0;
+    for (let o = 0; o < 4; o++) {
+      let n = 1 - Math.abs(this.nRidge(x * f + o * 17.1, z * f - o * 9.7));
+      n = n * n * w;
+      w = clamp(n * 1.8, 0, 1);
+      sum += n * amp; norm += amp;
+      amp *= RANGE.decay; f *= 2.05;
+    }
+    return sum / norm;
+  }
+
+  // Do roads end here? At the coast, and at the edge of a mountain range
+  // (a highway just stops, like at the sea)
+  roadEnds(x, z, margin = 15, slack = 0) {
+    if (this.coast(x, z) < margin) return true;
+    return this.rangeEnv(x, z, this._who, this._raw) > RANGE.road - slack;
   }
 
   // The coast: a beach or a cliff, then the sea floor shelving away.
@@ -679,6 +741,12 @@ export class World {
     const dz = Math.abs(z - Z0);
     if (dz < 32) h = lerp(h, this.baseHeight(x, Z0), 1 - smoothstep(HIGHWAY_HALF + PAVEMENT, 32, dz));
 
+    // a ski resort's levelled summit and bottom station (skiplan.js: planned
+    // from baseHeight only, so asking here can't loop)
+    if (this.rangeEnv(x, z) > 0.015) {
+      const sp = skiPadAt(this, x, z);
+      if (sp) h = lerp(h, sp.y, 1 - smoothstep(0, SKI_EASE, sp.out));
+    }
     // sites: a levelled platform that eases into the land over 45 m round it
     // TRAP: that 45 m can reach into the next highway cell (a capital's arena
     // and government district sit right on a cell line), and siteAt only

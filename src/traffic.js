@@ -51,7 +51,7 @@ const HAZARD = rgb(0xffa020), BRAKE = rgb(0xff2020);
 // What road runs along line c (vertical: the line x = c) at v? 'hw', 'st' or null
 export function roadKind(world, vertical, c, v) {
   const x = vertical ? c : v, z = vertical ? v : c;
-  if (world.coast(x, z) < 15) return null;
+  if (world.roadEnds(x, z)) return null;          // the coast, a mountain range
   if (mod(c, HIGHWAY) === 0) return 'hw';
   if (mod(c, BLOCK) !== 0) return null;
   if (world.density(x, z) < ZONE.SUBURB) return null;

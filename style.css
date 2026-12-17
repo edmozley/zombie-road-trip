@@ -264,3 +264,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #zombie-pick { margin-top: 12px; font-size: 12px; letter-spacing: 3px; color: #ff4f6a; cursor: default; }
 #zombie-pick button { font: inherit; letter-spacing: 1px; margin-left: 8px; padding: 5px 12px; cursor: pointer; background: transparent; color: #aaa; border: 1px solid #555; border-radius: 4px; }
 #zombie-pick button.on { border-color: #ff4f6a; color: #ff4f6a; box-shadow: 0 0 8px rgba(255, 79, 106, 0.5); }
+#dragon-pick { margin-top: 12px; font-size: 12px; letter-spacing: 3px; color: #ff8a00; cursor: default; }
+#dragon-pick button { font: inherit; letter-spacing: 1px; margin-left: 8px; padding: 5px 12px; cursor: pointer; background: transparent; color: #aaa; border: 1px solid #555; border-radius: 4px; }
+#dragon-pick button.on { border-color: #ff8a00; color: #ff8a00; box-shadow: 0 0 8px rgba(255, 138, 0, 0.5); }

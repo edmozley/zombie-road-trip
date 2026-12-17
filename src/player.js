@@ -35,6 +35,8 @@ const HARD_LANDING = 12;             // m/s down before a landing hurts (a fall 
 // figure into parts, which reads far better than one colour all over
 const BODY = rgb(0x3ce8ff), HEAD = rgb(0xb8f6ff), TROUSERS = rgb(0x3d6bff), BOOT = rgb(0xa8a8bc),
   PACK = rgb(0xff8a00), GUN = rgb(0xffe23c);
+// on the snow (drawSkier): red skis, grey poles, an orange board
+const SKI_COL = rgb(0xff3a2e), POLE_COL = rgb(0xd8d8e4), BOARD_COL = rgb(0xff9a1a);
 
 export class Player {
   constructor(world, chunks) {
@@ -222,6 +224,7 @@ export class Player {
     };
     const seg = (a, b, c) => { const p = tf(...a), q = tf(...b); fx.seg(p[0], p[1], p[2], q[0], q[1], q[2], c); };
     if (this.golf) return this.drawGolfer(fx, tf, seg);
+    if (this.ski) return this.drawSkier(fx, tf, seg);
     const moving = this.speed > 0.4 && this.onGround;
     const sw = moving ? Math.sin(this.phase) * (this.speed > WALK + 0.5 ? 0.7 : 0.45) : 0;
     const bob = moving ? Math.abs(Math.sin(this.phase)) * 0.05 : 0;
@@ -279,6 +282,63 @@ export class Player {
     const h0 = [head[0] - fwd[0] * 0.02, head[1], head[2]];
     const box = [[-w, -0.02, -t], [w * 0.3, -0.02, -t], [w * 0.3, -0.02, t], [-w, -0.02, t]].map(([x, y, z]) => [h0[0] + x, h0[1] + y, h0[2] + z]);
     for (let i = 0; i < 4; i++) { seg(box[i], box[(i + 1) % 4], HEADC); seg(box[i], [box[i][0], box[i][1] + 0.05, box[i][2]], HEADC); }
+  }
+
+  // On skis or a snowboard (ski.js sets `ski`: mode, lean into the turn,
+  // crouch for the tuck, brake, seated on the lift, fallen).
+  //  - skis: knees bent forward, poles in your hands (tucked under your arms
+  //    in a tuck), two skis with turned-up tips; you lean into a turn
+  //  - board: you stand across it facing its left side, feet apart along it,
+  //    knees bent, arms out for balance; it's drawn under you along the way
+  //    you're going
+  //  - on the lift: sitting, skis (or the board) dangling
+  //  - fallen: lying on the snow
+  drawSkier(fx, tf, seg) {
+    const k = this.ski, board = k.mode === 'board';
+    let T = tf;
+    if (k.fallen) T = (x, y, z) => tf(x, z * 0.15 + 0.2, -y);
+    const sg = (a, b, c) => { const p = T(...a), q = T(...b); fx.seg(p[0], p[1], p[2], q[0], q[1], q[2], c); };
+    if (k.seated) {
+      const hip = 0.55;
+      const legs = [-0.13, 0.13].map((lx) => ({ hip: [lx, hip, 0], knee: [lx, hip + 0.02, 0.45], ankle: [lx, 0.1, 0.55], toe: 0.2, side: lx > 0 ? -1 : 1 }));
+      const arms = [0.24, -0.24].map((sx) => ({ shoulder: [sx, hip + 0.56, 0], elbow: [sx * 1.15, hip + 0.25, 0.2], wrist: [sx * 0.7, hip + 0.1, 0.4], side: sx > 0 ? 1 : -1 }));
+      drawFigure(fx, { hip: [0, hip, 0], left: legs[1], right: legs[0], armL: arms[0], armR: arms[1] }, T, -0.1, 0.1);
+      if (board) { sg([-0.13, 0.05, 0.55], [0.13, 0.05, 0.55], BOARD_COL); sg([-0.13, 0.05, 0.55], [-0.13, -1.0, 0.6], BOARD_COL); sg([0.13, 0.05, 0.55], [0.13, -1.0, 0.6], BOARD_COL); }
+      else for (const lx of [-0.13, 0.13]) sg([lx, 0.15, 0.1], [lx, -0.25, 1.6], SKI_COL);
+      return;
+    }
+    const c = clamp(k.crouch || 0, 0, 1), lean = k.lean || 0;
+    if (board) {
+      // facing the board's left (+x): the figure's own frame turned a quarter
+      const B = (x, y, z) => T(z, y, -x);
+      const hip = 0.88 - 0.22 * c, roll = lean * 0.12;
+      const legs = [-0.27, 0.27].map((lx) => ({ hip: [lx * 0.45, hip, roll], knee: [lx * 0.9, hip - 0.4, 0.2 + roll], ankle: [lx, 0.12, 0], toe: 0, side: lx > 0 ? -1 : 1 }));
+      const arms = [0.24, -0.24].map((sx) => ({ shoulder: [sx, hip + 0.54, roll], elbow: [sx * 2, hip + 0.45, 0.1], wrist: [sx * 3, hip + 0.38 - lean * sx * 0.6, 0.15], side: sx > 0 ? 1 : -1 }));
+      drawFigure(fx, { hip: [0, hip, roll], left: legs[1], right: legs[0], armL: arms[0], armR: arms[1] }, B, 0.2 + 0.2 * c, -0.2);
+      // the board: along the way you're going, under your feet; tipped onto its edge in a turn
+      const e = lean * 0.1, W = 0.15;
+      const P = [[-W, 0.06 + e, -0.78], [W, 0.06 - e, -0.78], [W, 0.06 - e, 0.78], [-W, 0.06 + e, 0.78]];
+      for (let i = 0; i < 4; i++) sg(P[i], P[(i + 1) % 4], BOARD_COL);
+      sg([-W, 0.06 + e, 0.78], [0, 0.18, 0.88], BOARD_COL); sg([W, 0.06 - e, 0.78], [0, 0.18, 0.88], BOARD_COL);
+      sg([-W, 0.06 + e, -0.78], [0, 0.18, -0.88], BOARD_COL); sg([W, 0.06 - e, -0.78], [0, 0.18, -0.88], BOARD_COL);
+      return;
+    }
+    // skis: knees forward, leaning into the turn; poles planted (or tucked)
+    const hip = 0.92 - 0.3 * c, roll = lean * 0.18;
+    const legs = [-0.12, 0.12].map((lx) => ({ hip: [lx + roll * 0.4, hip, 0], knee: [lx + roll, hip - 0.4, 0.2 + 0.12 * c], ankle: [lx, 0.12, 0], toe: 0, side: lx > 0 ? -1 : 1 }));
+    const wr = (sx) => (c > 0.7 ? [sx * 0.14, hip + 0.18, 0.4] : [sx * 0.38, hip + 0.22, 0.38]);
+    const arms = [0.24, -0.24].map((sx) => ({ shoulder: [sx + roll * 0.6, hip + 0.54, 0], elbow: [sx * 1.3 + roll * 0.4, hip + 0.3, 0.2], wrist: wr(sx > 0 ? 1 : -1), side: sx > 0 ? 1 : -1 }));
+    drawFigure(fx, { hip: [roll * 0.5, hip, 0], left: legs[1], right: legs[0], armL: arms[0], armR: arms[1] }, T, 0.25 + 0.35 * c, -0.25);
+    for (const sx of [1, -1]) {
+      const w0 = wr(sx);
+      // a pole: down and back to the snow, or tucked back under your arm
+      sg(w0, c > 0.7 ? [sx * 0.2, hip + 0.25, -0.9] : [sx * 0.45, 0.02, -0.35], POLE_COL);
+    }
+    for (const lx of [-0.12, 0.12]) {
+      const sx = lx + (k.brake ? (lx > 0 ? -0.12 : 0.12) : 0);       // a snowplough: the tips together
+      sg([lx, 0.05, -0.85], [sx, 0.05, 0.95], SKI_COL);
+      sg([sx, 0.05, 0.95], [sx, 0.16, 1.05], SKI_COL);
+    }
   }
 
   // The canopy: an arched wing of 8 cells (orange and white, so it reads as a

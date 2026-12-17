@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, rgb, SURF } from './geo.js';
 import {
-  CHUNK, BLOCK, HIGHWAY, HIGHWAY_HALF, STREET_HALF, PAVEMENT, ZONE, SEA,
+  CHUNK, BLOCK, HIGHWAY, HIGHWAY_HALF, STREET_HALF, PAVEMENT, ZONE, SEA, SNOW,
   clamp, lerp, smoothstep,
 } from './world.js';
 import { createGroundMaterial, createDetailLineMaterial } from './ground.js';
@@ -17,6 +17,8 @@ import { boatyardFor, buildBoatyard, nearBoatyard } from './boatyards.js';
 import { seafront, harbourFor, nearHarbour, buildHarbourChunk, viewpointFor, buildViewpoint } from './seaside.js';
 import { buildSiteChunk, siteItems } from './sites.js';
 import { coastalFor, coastalClaim, buildFort, buildDock } from './navy.js';
+import { buildSkiChunk } from './ski.js';
+import { SKI, resortsForCell, pisteNear } from './skiplan.js';
 import { hash32, mulberry32, rand2 } from './noise.js';
 import {
   PAL, groundRange, skyscraper, office, shop, house, lamp, trafficLight, wreck, detailTarget,
@@ -76,6 +78,7 @@ export function buildChunk(world, cx, cz) {
   // the forts and naval dockyards that reach into this chunk
   const navy = coastalFor(world, cx, cz);
   if (navy) for (const [kind, X] of navy) (kind === 'fort' ? buildFort : buildDock)(world, b, out, X, x0, z0);
+  buildSkiChunk(world, b, out, x0, z0);      // a ski resort's lift, stations, hotel and piste markers
   detailTarget(null);
   out.geo = b.build();
   return out;
@@ -93,7 +96,13 @@ function terrainLook(world, x, z, h, d, r, coast) {
     if (k > 0.5 && coast < 40) rockRaw = Math.max(rockRaw, 1 - smoothstep(20, 40, coast));
     else beach = 1 - smoothstep(80, 160, coast);
   }
-  const snowW = h > 66 ? clamp((h - 66) / 12, 0, 1) : 0;
+  let snowW = smoothstep(SNOW[0], SNOW[1], h);
+  // a mountain range: bare rock on its steep faces, even above the snowline
+  if (h > 60) {
+    const sl = Math.hypot(world.ground(x + 2.5, z) - h, world.ground(x, z + 2.5) - h) / 2.5;
+    const crag = smoothstep(0.75, 1.15, sl);
+    if (crag > 0) { rockRaw = Math.max(rockRaw, crag); snowW *= 1 - crag * 0.85; }
+  }
   let c = mixCol(C.grass, C.grassHi, clamp(world.nDetail(x * 0.01, z * 0.01) * 0.5 + 0.5, 0, 1));
   c = mixCol(c, C.desert, bio.desert);
   c = mixCol(c, C.rock, rockRaw);
@@ -121,7 +130,7 @@ function terrainLook(world, x, z, h, d, r, coast) {
   const natural = 1 - smoothstep(ZONE.SUBURB * 0.6, ZONE.SUBURB, d);
   // w = 2: natural ground where a highway has ended at the coast (the shader
   // paints no road band here; see ground.js)
-  const w = coast < 25 && natural > 0.99 ? 2 : natural * 2 - 1;
+  const w = world.roadEnds(x, z, 25, 0.02) && natural > 0.99 ? 2 : natural * 2 - 1;
   return { col: c, surf: [ws, wr, wn, w] };
 }
 
@@ -136,6 +145,9 @@ function buildTerrain(world, b, out, x0, z0, site) {
   const COL = new Array(S * S);
   const SF = new Array(S * S);
   let anyWater = false;
+  // the ski runs through this chunk: groomed snow all the way down, even below the snowline
+  const ski = resortsForCell(world, Math.floor(x0 / HIGHWAY), Math.floor(z0 / HIGHWAY))
+    .filter((r) => r.box.x1 >= x0 && r.box.x0 <= x0 + CHUNK && r.box.z1 >= z0 && r.box.z0 <= z0 + CHUNK);
   for (let j = 0; j < S; j++) {
     for (let i = 0; i < S; i++) {
       const x = x0 + i * CELL, z = z0 + j * CELL;
@@ -150,6 +162,10 @@ function buildTerrain(world, b, out, x0, z0, site) {
       // the sea: ground below sea level near or past the coast (inland hollows stay dry)
       if (cst < 400 && H[k] < SEA) { WL[k] = SEA; anyWater = true; }
       const look = terrainLook(world, x, z, H[k], D[k], r, cst);
+      if (ski.length) {
+        const pn = pisteNear(ski, x, z, SKI.half + 4);
+        if (pn) { const k2 = 1 - smoothstep(SKI.half, SKI.half + 4, pn.d); look.col = mixCol(look.col, C.snow, k2); look.surf = [look.surf[0] * (1 - k2), look.surf[1] * (1 - k2), Math.max(look.surf[2], k2), look.surf[3]]; }
+      }
       COL[k] = look.col;
       SF[k] = look.surf;
       if (site) {
@@ -288,8 +304,9 @@ function roadAlong(world, b, out, vertical, c, v0, kind) {
 
   for (let k = 0; k < N; k++) {
     const va = v0 + k * CELL, vb = va + CELL, mid = va + CELL / 2;
-    // Rule: roads stop at the sea (a highway that reaches the coast just ends there)
-    if (world.coast(X(0, mid), Z(0, mid)) < 15) continue;
+    // Rule: roads stop at the sea (a highway that reaches the coast just ends
+    // there), and at the edge of a mountain range
+    if (world.roadEnds(X(0, mid), Z(0, mid))) continue;
     let urb = urban[k] || urban[k + 1];
     if (kind === 'st' && !(exists(k) && exists(k + 1))) continue;
     if (!pts[0][k] || !pts[0][k + 1]) continue;
@@ -529,7 +546,8 @@ function buildBlock(world, b, out, bx, bz, site) {
   const lx0 = X0 + cw, lx1 = X1 - ce, lz0 = Z0 + cn, lz1 = Z1 - cs;
   const rng = mulberry32(hash32(bx, bz, world.seed * 31 + 5));
   const d = world.density(mx, mz);
-  const onHighway = mod(X0, HIGHWAY) === 0 || mod(X1, HIGHWAY) === 0 || mod(Z0, HIGHWAY) === 0 || mod(Z1, HIGHWAY) === 0;
+  // beside a highway - one that's there: not up a mountain range, where they end (no petrol station on a peak)
+  const onHighway = (mod(X0, HIGHWAY) === 0 || mod(X1, HIGHWAY) === 0 || mod(Z0, HIGHWAY) === 0 || mod(Z1, HIGHWAY) === 0) && !world.roadEnds(mx, mz, 15, 0.03);
   const pickupId = (n) => `${bx},${bz},${n}`;
 
   // rounded kerbs on this block's four corners (each block owns its corners)
@@ -558,7 +576,7 @@ function buildBlock(world, b, out, bx, bz, site) {
       petrolStation(world, b, out, lx0, lz0, lx1, lz1, rng, pickupId);
       return;
     }
-    if (roll > 0.97 && bio.desert < 0.5 && !blockWet) { farm(world, b, out, lx0, lz0, lx1, lz1, rng, bx, bz); return; }
+    if (roll > 0.97 && bio.desert < 0.5 && !blockWet && world.height(mx, mz) < SNOW[0] - 15) { farm(world, b, out, lx0, lz0, lx1, lz1, rng, bx, bz); return; }
     if (roll > 0.955 && roll <= 0.97 && !blockWet) { mast(world, b, out, mx, mz, rng); return; }
     // the farm's fields: every block round a farmhouse is fenced pasture or crops
     if (!blockWet && bio.desert < 0.5 && farmNear(world, bx, bz, site)) { field(world, b, out, lx0, lz0, lx1, lz1, bx, bz, bio); return; }
