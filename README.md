@@ -109,7 +109,7 @@ Traffic appears out of your sight (behind you or beyond the fog) and goes when i
 
 ## Mountains and ski resorts
 
-**Mountain ranges** run down the middle of every continent: ridged peaks up to about 1,100 m, snow above the snowline (100 m), bare rock on the steep faces. Nobody builds a town up there, rivers rise in the foothills, and highways stop at the edge of a range the way they stop at the coast, so you go round by the low ground at its ends, or over the top on foot, by helicopter or on skis. Railways and petrol stations stop there too. Up a mountain the view opens out for miles.
+**Mountain ranges** run down the middle of every continent: ridged peaks up to about 1,800 m (slopes like the Alps: half steeper than 28 degrees, crags past 60), snow above the snowline (100 m), bare rock on the steep faces. Nobody builds a town up there, rivers rise in the foothills, and highways stop at the edge of a range the way they stop at the coast, so you go round by the low ground at its ends, or over the top on foot, by helicopter or on skis. Railways and petrol stations stop there too. Up a mountain the view opens out for miles.
 
 ![A mountain range](docs/images/mountains.png)
 
@@ -118,6 +118,8 @@ Traffic appears out of your sight (behind you or beyond the fog) and goes when i
 - **The lift:** a chairlift from the bottom station to the summit, its chairs going round. **E** at the bottom station rides it; hold **Space** to hurry it along.
 - **The hotel:** a chalet on the summit facing the town, four storeys of balconies, a glass-walled restaurant, its name lit on the roof. Its **terrace** hangs out over the slope towards the town, with a glass rail, tables and parasols, loungers, a telescope and strings of lights: you can walk out on it and look down the valley.
 - **The runs:** three or four from the summit to the bottom station, 3-6 km long, named and coloured by how steep they are (blue, red, black), with marker poles down both sides and groomed snow all the way down, even below the snowline.
+
+**Which way:** every run's edges are drawn on the snow in its colour, with a pole every 24 m; a signpost at the top station points to each run's start gate, and each gate has an arrow on the snow. While you ski, the big arrow at the top of the screen points down the run you're on, with its name and how far is left (or back to it, if you've gone off piste), and chevrons on the snow point the same way.
 
 **Skiing or snowboarding.** At the top you step off at the first run's start gate on your skis; **B** swaps to a snowboard (and back) any time. **A/D** carve, **W** tucks (and on the flat skates you along), **S** digs in to slow down, **Space** jumps. Gravity pulls you down the fall line, your edges turn you the way you're pointing, and sliding sideways scrubs off speed; a snowboard turns a little slower and slides a little more. Where the slope drops away faster than you do you fly: land pointing the way you're going, or you go over. Hit anything solid and you fall. Ski into a zombie and it goes down. Off the snow you grind to a stop. A run is timed from the summit to the bottom station: your time and top speed when you get there, and your best this visit. **E** takes your skis off anywhere; **E** on the summit or the terrace puts them back on.
 

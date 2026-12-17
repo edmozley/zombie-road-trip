@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, rgb, SURF } from './geo.js';
 import {
-  CHUNK, BLOCK, HIGHWAY, HIGHWAY_HALF, STREET_HALF, PAVEMENT, ZONE, SEA, SNOW,
+  CHUNK, BLOCK, HIGHWAY, HIGHWAY_HALF, STREET_HALF, PAVEMENT, ZONE, SEA, SNOW, RANGE,
   clamp, lerp, smoothstep,
 } from './world.js';
 import { createGroundMaterial, createDetailLineMaterial } from './ground.js';
@@ -576,10 +576,10 @@ function buildBlock(world, b, out, bx, bz, site) {
       petrolStation(world, b, out, lx0, lz0, lx1, lz1, rng, pickupId);
       return;
     }
-    if (roll > 0.97 && bio.desert < 0.5 && !blockWet && world.height(mx, mz) < SNOW[0] - 15) { farm(world, b, out, lx0, lz0, lx1, lz1, rng, bx, bz); return; }
+    if (roll > 0.97 && bio.desert < 0.5 && !blockWet && farmland(world, mx, mz)) { farm(world, b, out, lx0, lz0, lx1, lz1, rng, bx, bz); return; }
     if (roll > 0.955 && roll <= 0.97 && !blockWet) { mast(world, b, out, mx, mz, rng); return; }
     // the farm's fields: every block round a farmhouse is fenced pasture or crops
-    if (!blockWet && bio.desert < 0.5 && farmNear(world, bx, bz, site)) { field(world, b, out, lx0, lz0, lx1, lz1, bx, bz, bio); return; }
+    if (!blockWet && bio.desert < 0.5 && farmland(world, mx, mz) && farmNear(world, bx, bz, site)) { field(world, b, out, lx0, lz0, lx1, lz1, bx, bz, bio); return; }
     // Rule: in the deep desert, dune buggies are left at the side of the
     // highway (about one block in ten along it), parked along the road
     let buggy = null;
@@ -853,9 +853,14 @@ function scatterBoulders(world, b, out, lx0, lz0, lx1, lz1, rng, col, amount) {
 // Is block (bx, bz) a farmyard? The same tests buildBlock makes, cheapest
 // first (it must agree with buildBlock exactly, or fields would ring a farm
 // that isn't there)
+// Farmland: never on the snow, nor up in a mountain range (fields on a 40
+// degree slope look wrong). TRAP: farms, and the fields round them, both ask -
+// fields once surrounded farms the snow rule had already removed
+const farmland = (world, x, z) => world.height(x, z) < SNOW[0] - 15 && world.rangeEnv(x, z) < RANGE.town;
 function farmAt(world, bx, bz, site) {
   if (mulberry32(hash32(bx, bz, world.seed * 31 + 5))() <= 0.97) return false;
   const X0 = bx * BLOCK, Z0 = bz * BLOCK, mx = X0 + BLOCK / 2, mz = Z0 + BLOCK / 2;
+  if (!farmland(world, mx, mz)) return false;
   if (world.density(mx, mz) >= ZONE.SUBURB || world.biome(mx, mz).desert >= 0.5 || world.wet(mx, mz, 30)) return false;
   // TRAP: the neighbour can be in the next highway cell - ask for ITS site
   const s = site && Math.floor(X0 / HIGHWAY) === site.i && Math.floor(Z0 / HIGHWAY) === site.j ? site : world.siteAt(mx, mz);

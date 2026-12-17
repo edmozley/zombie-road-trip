@@ -40,6 +40,7 @@ export class HUD {
     this.world = world;
     this.poiList = [];          // current nearby list
     this.selected = null;       // the POI we're navigating to
+    this.guideWp = null;        // skiing: the way down your run ({ x, z, col, label }) - the big arrow shows it instead, and never arrives
     this.poiT = 0;
     this.listEl = $('poi-list');
     this.wpEl = $('waypoint');
@@ -211,6 +212,13 @@ export class HUD {
       const r = relative(s.car, p.x, p.z);
       p.dist = r.dist; p.angle = r.angle;
       if (p.distEl) { p.distEl.textContent = fmtDist(r.dist); p.arrowEl.style.transform = `rotate(${r.angle}rad)`; }
+    }
+    // skiing: the big arrow points down your run (ski.js guide), over any waypoint
+    if (this.guideWp) {
+      const g = this.guideWp, r = relative(s.car, g.x, g.z);
+      this.wpEl.classList.remove('hidden');
+      this.wpEl.innerHTML = `<span class="big-arrow" style="color:${g.col};transform:rotate(${r.angle}rad)">&#9650;</span><span class="wp-name">${g.label}</span>`;
+      return;
     }
     // the selected waypoint
     const sel = this.selected;

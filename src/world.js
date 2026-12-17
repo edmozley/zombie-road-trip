@@ -45,10 +45,10 @@ export const COUNTRY = { spacing: 59000, radius: 21000, jitter: 2000 };
 export const RANGE = {
   width: 3600,          // envelope = exp(-(off/width)^2), off = distance from the spine's axis
   inland: [3000, 8000], // it rises from this far inland to its full height (3000: where the spine starts - no step)
-  massif: 300,          // the whole range stands this high at its axis...
-  peaks: 850,           // ...with ridged peaks on top, up to this (about 1100 m in all)
-  spacing: 4500,        // about this far between peaks
-  decay: 0.3,           // each finer octave of the ridges this much smaller (slopes: half under 19 deg, 1 in 100 over 54)
+  massif: 350,          // the whole range stands this high at its axis...
+  peaks: 1500,          // ...with ridged peaks on top, up to this (about 1800 m in all)
+  spacing: 3800,        // about this far between peaks
+  decay: 0.36,          // each finer octave of the ridges this much smaller (slopes measured: half under 28 deg, 1 in 10 over 55, 1 in 100 over 68)
   town: 0.14,           // no town is founded where the envelope is above this
   road: 0.3,            // highways end where it's above this (roadEnds)
   river: [0.04, 0.12],  // rivers fade away between these (they rise in the foothills)

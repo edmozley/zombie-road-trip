@@ -18,6 +18,10 @@
 //    (groomed, even below the snowline). Off the snow you grind to a stop.
 //  - You fall if you hit anything solid, land badly or land from too high.
 //    Ski into a zombie and it goes down (your kill).
+//  - Which way: every run's edges are lines in its colour on the snow, with
+//    a pole every 24 m; a signpost at the top station points to each run's
+//    start gate; and while you ski, chevrons on the snow ahead of you point
+//    down the run you're on (or back to it, off piste) - the prompt names it
 //  - A run is timed from the summit to the bottom station: your time and top
 //    speed when you get there. E takes your skis off anywhere; E on the
 //    summit's pad (or the terrace) puts them back on.
@@ -38,6 +42,7 @@ export const SKIING = {
   push: 2.6, pushTo: 6,                               // W on the flat: skating/poling (m/s/s), up to this speed
   jump: 4.8, hard: 15, spin: 3.2,                     // jump (m/s up); landing harder than this falls; turning in the air
   fall: 1.6,                                          // seconds on the ground after a fall
+  ahead: 45,                                          // the chevrons point at the run this far ahead of you (m)
   top: 45, bottom: 40,                                // metres round the summit / bottom station that count as there
 };
 const STEEL = rgb(0x9aa4b8), ROOF = rgb(0x8a3b2a), WALL = rgb(0xe8dcc0), WOOD = rgb(0xb07a48), GLASS = rgb(0x7fd4ff),
@@ -81,6 +86,7 @@ export function buildSkiChunk(world, b, out, x0, z0) {
     if (inC(L.A.x, L.A.z)) station(b, L.A, L.ux, L.uz, false);
     if (inC(L.B.x, L.B.z)) station(b, L.B, L.ux, L.uz, true);
     if (inC(r.hotel.x, r.hotel.z)) hotel(world, b, out, r);
+    { const L2 = r.lift, sx = L2.B.x - L2.ux * 10 + r.view.x * 6, sz = L2.B.z - L2.uz * 10 + r.view.z * 6; if (inC(sx, sz)) signpost(world, b, r); }
     for (const run of r.runs) markers(world, b, run, inC);
   }
 }
@@ -205,26 +211,52 @@ function hotel(world, b, out, r) {
 }
 const add = (a, o) => [a[0] + o[0], a[1] + o[1], a[2] + o[2]];
 
-// piste markers: a pole each side every ~36 m in the run's colour, and a
-// gate of two poles and a banner where it starts
+// piste markers: both edges drawn on the snow in the run's colour, a pole
+// each side every 24 m (orange-topped on the right, as on real pistes), and
+// a gate where it starts: two poles, a banner and an arrow down the run
+function edgePoint(world, P, k, s) {
+  const a = P[Math.max(0, k - 1)], c = P[Math.min(P.length - 1, k + 1)], dx = c[0] - a[0], dz = c[2] - a[2], L = Math.hypot(dx, dz) || 1;
+  const x = P[k][0] - dz / L * SKI.half * s, z = P[k][2] + dx / L * SKI.half * s;
+  return [x, world.height(x, z) + 0.12, z];
+}
 function markers(world, b, run, inC) {
   const P = run.path, col = RUN_COLS[run.colour];
-  for (let k = 1; k < P.length - 1; k += 3) {
-    const dx = P[k + 1][0] - P[k - 1][0], dz = P[k + 1][2] - P[k - 1][2], L = Math.hypot(dx, dz) || 1;
-    for (const s of [-1, 1]) {
-      const x = P[k][0] - dz / L * SKI.half * s, z = P[k][2] + dx / L * SKI.half * s;
-      if (!inC(x, z)) continue;
-      const y = world.height(x, z);
-      b.line([x, y, z], [x, y + 1.5, z], col);
-      b.line([x, y + 1.5, z], [x, y + 1.9, z], s > 0 ? [1, 0.55, 0.1] : col);
+  for (const s of [-1, 1]) {
+    let prev = null;
+    for (let k = 0; k < P.length; k++) {
+      const e = edgePoint(world, P, k, s);
+      if (prev && inC((prev[0] + e[0]) / 2, (prev[2] + e[2]) / 2)) b.line(prev, e, col);
+      if (k % 2 === 1 && inC(e[0], e[2])) {
+        b.line(e, [e[0], e[1] + 1.6, e[2]], col);
+        b.line([e[0], e[1] + 1.6, e[2]], [e[0], e[1] + 2.0, e[2]], s > 0 ? [1, 0.55, 0.1] : col);
+      }
+      prev = e;
     }
   }
   if (!inC(P[0][0], P[0][2])) return;
   const dx = P[3][0] - P[0][0], dz = P[3][2] - P[0][2], L = Math.hypot(dx, dz) || 1;
-  const q = (s, h) => { const x = P[0][0] - dz / L * s, z = P[0][2] + dx / L * s; return [x, world.height(x, z) + h, z]; };
-  b.line(q(-6, 0), q(-6, 4), col); b.line(q(6, 0), q(6, 4), col);
-  b.mat = SURF.LIT; b.quad(q(-6, 3), q(6, 3), q(6, 4), q(-6, 4)); b.mat = SURF.NONE;
-  b.ring([q(-6, 3), q(6, 3), q(6, 4), q(-6, 4)], col);
+  const q = (s, h, f = 0) => { const x = P[0][0] - dz / L * s + dx / L * f, z = P[0][2] + dx / L * s + dz / L * f; return [x, world.height(P[0][0], P[0][2]) + h, z]; };
+  b.line(q(-6, 0), q(-6, 4.2), col); b.line(q(6, 0), q(6, 4.2), col);
+  b.quad(q(-6, 3), q(6, 3), q(6, 4.2), q(-6, 4.2));
+  b.ring([q(-6, 3), q(6, 3), q(6, 4.2), q(-6, 4.2)], col);
+  for (let x = -5.4; x < 5.5; x += 0.6) b.line(q(x, 3), q(x + 0.6, 4.2), col);
+  // an arrow on the snow through the gate, pointing down the run
+  const A = [q(-2, 0.15, -2), q(2, 0.15, -2), q(2, 0.15, 4), q(4, 0.15, 4), q(0, 0.15, 9), q(-4, 0.15, 4), q(-2, 0.15, 4)];
+  b.ring(A, col);
+}
+
+// the signpost by the top station: one board per run, pointing at its start gate
+function signpost(world, b, r) {
+  const L = r.lift, x = L.B.x - L.ux * 10 + r.view.x * 6, z = L.B.z - L.uz * 10 + r.view.z * 6, y = world.height(x, z);
+  b.beam([x, y, z], [x, y + 3.6, z], 0.18, WOOD);
+  r.runs.forEach((run, i) => {
+    const col = RUN_COLS[run.colour], g = run.path[0], dx = g[0] - x, dz = g[2] - z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+    const h = y + 3.3 - i * 0.55, px = -uz * 0.2, pz = ux * 0.2;
+    const Q = (f, v) => [x + ux * f + px * v, h + v * 0.6, z + uz * f + pz * v];
+    const board = [Q(0.1, -0.35), Q(1.5, -0.35), Q(1.9, 0), Q(1.5, 0.35), Q(0.1, 0.35)];
+    b.ring(board, col);
+    for (let f = 0.2; f < 1.5; f += 0.25) b.line(Q(f, -0.3), Q(f, 0.3), col);
+  });
 }
 
 // ---- playing ------------------------------------------------------------
@@ -374,6 +406,32 @@ export class Skiing {
   }
   speed() { return this.st ? Math.hypot(this.st.vx, this.st.vz) : 0; }
 
+  // Which run you're on and which way it goes: the nearest point of the run
+  // you were on (it sticks, so a junction doesn't flip you onto another), or
+  // the nearest run of all; the way on is SKIING.ahead metres down it
+  guide() {
+    const S = this.st;
+    if (!S) return null;
+    const near = (run) => {
+      const P = run.path; let best = null;
+      for (let k = 1; k < P.length; k++) {
+        const ax = P[k - 1][0], az = P[k - 1][2], ex = P[k][0] - ax, ez = P[k][2] - az, L2 = ex * ex + ez * ez || 1;
+        const t = clamp(((S.x - ax) * ex + (S.z - az) * ez) / L2, 0, 1), d = Math.hypot(S.x - ax - ex * t, S.z - az - ez * t);
+        if (!best || d < best.d) best = { d, k };
+      }
+      return best;
+    };
+    let run = S.run, n = run && near(run);
+    if (!n || n.d > SKI.half + 25) {
+      run = null; n = null;
+      for (const u of S.r.runs) { const m = near(u); if (!n || m.d < n.d) { n = m; run = u; } }
+      S.run = run;
+    }
+    const P = run.path, on = n.d < SKI.half + 4;
+    const k = on ? Math.min(P.length - 1, n.k + Math.round(SKIING.ahead / SKI.step)) : n.k;
+    return { run, on, d: n.d, x: P[k][0], z: P[k][2], left: (P.length - 1 - n.k) * SKI.step };
+  }
+
   // riding up: the chair carries you up the cable; at the top you step off on your skis
   ride(dt, keys, player, hud) {
     const L = this.lift, lift = L.r.lift, Lh = liftLen(lift);
@@ -431,6 +489,22 @@ export class Skiing {
         chair(seg, p, lift.ux, lift.uz);
       }
       if (this.lift && this.lift.r === r) chair(seg, liftPoint(lift, Math.min(this.lift.d, Lh), 2.5), lift.ux, lift.uz);
+    }
+    // the way on: three chevrons on the snow ahead of you, pointing down your run (or back to it)
+    const g = this.on && this.st.fallen <= 0 ? this.guide() : null;
+    this.guideNow = g;
+    if (g) {
+      const S = this.st, dx = g.x - S.x, dz = g.z - S.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, px = -uz, pz = ux;
+      const col = g.on ? RUN_COLS[g.run.colour] : [1, 0.85, 0.2], pulse = (time * 2) % 1;
+      // TRAP: lifted well clear of the snow - the terrain mesh is a 5 m grid, and on a steep, curved
+      // slope it bulges up to half a metre over world.height: chevrons at +0.25 m were buried in it
+      for (let i = 0; i < 3; i++) {
+        const fw = 16 + i * 6 + pulse * 6, cx = S.x + ux * fw, cz = S.z + uz * fw, h = (x, z) => this.world.height(x, z) + 0.9;
+        for (const w of [1.6, 1.35]) {
+          const tip = [cx + ux * w * 0.8, h(cx + ux * w * 0.8, cz + uz * w * 0.8), cz + uz * w * 0.8];
+          for (const s of [-1, 1]) { const ex = cx + px * s * w - ux * w * 0.4, ez = cz + pz * s * w - uz * w * 0.4; seg([ex, h(ex, ez), ez], tip, col); }
+        }
+      }
     }
   }
 }

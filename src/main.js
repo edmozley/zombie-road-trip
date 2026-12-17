@@ -1495,7 +1495,7 @@ function frame() {
   else if (jetLine) promptEl.innerHTML = `Throttle ${Math.round(car.throttle * 100)}% · Mach ${(car.v / 343).toFixed(2)} · ${Math.round(car.pos.y * 3.281).toLocaleString('en-GB')} ft · <b>L</b> autoland${car.onGround ? ' · pull up (Space) past 160 mph' : ''}`;
   else if (events.prompt) promptEl.innerHTML = events.prompt;   // a race or derby on, or one on offer here
   else if (skiing.lift) promptEl.innerHTML = `${skiing.lift.r.name} · up the lift · hold <b>Space</b> to hurry · <b>B</b> ${skiing.mode === 'ski' ? 'snowboard' : 'skis'}`;
-  else if (skiing.on) { const S = skiing.st, t = S.t; promptEl.innerHTML = `${skiing.mode === 'ski' ? 'Skis' : 'Board'} · ${Math.round(skiing.speed() * 2.237)} mph${t !== null ? ` · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : ''} · <b>A D</b> carve · <b>W</b> tuck · <b>S</b> brake · <b>Space</b> jump · <b>E</b> off`; }
+  else if (skiing.on) { const S = skiing.st, t = S.t, g = skiing.guideNow, RC = { blue: '#4d8cff', red: '#ff3b3b', black: '#c8c8d0' }; promptEl.innerHTML = `${g ? (g.on ? `<b style="color:${RC[g.run.colour]}">${g.run.name}</b> (${g.run.colour}) ${g.left > 50 ? `${(g.left / 1000).toFixed(1)} km to go` : 'nearly down'} · ` : `<b>Off piste</b>: follow the arrows back to ${g.run.name} · `) : ''}${skiing.mode === 'ski' ? 'Skis' : 'Board'} · ${Math.round(skiing.speed() * 2.237)} mph${t !== null ? ` · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : ''} · <b>A D</b> carve · <b>W</b> tuck · <b>S</b> brake · <b>Space</b> jump · <b>E</b> off`; }
   else if (nearSki) promptEl.innerHTML = nearSki.kind === 'lift' ? `<b>E</b> ride the lift · ${nearSki.r.name} · ${nearSki.r.runs.length} runs` : `<b>E</b> ${skiing.mode === 'ski' ? 'skis' : 'snowboard'} on · <b>B</b> on the snow to swap · ${nearSki.r.name}`;
   else if (riding) {
     const st = riding.st || trainAt(riding.line, time), L = riding.line;
@@ -1578,6 +1578,9 @@ function frame() {
     water.push(ch.water);
     if (ch.sea) seaChunks.push(ch.cx, ch.cz);
   }
+  // skiing: the big arrow points down your run (or back to it)
+  const sg = skiing.on ? skiing.guideNow : null;
+  hud.guideWp = sg ? { x: sg.x, z: sg.z, col: sg.on ? { blue: '#4d8cff', red: '#ff3b3b', black: '#c8c8d0' }[sg.run.colour] : '#ffd23c', label: sg.on ? `${sg.run.name} - ${(sg.left / 1000).toFixed(1)} km` : `Back to ${sg.run.name}` } : null;
   hud.update(dt, {
     car: focus, vehicle: car, onFoot, aimMode: AIM_NAMES[aimMode], inv: player.inv, gunShops, kills: zombies.kills, quality: qualityName.toUpperCase(), viewDist: viewDist(),
     chunks: chunks.chunks.size, pending, zombies: zombies.list.length,
