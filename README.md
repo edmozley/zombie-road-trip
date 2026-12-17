@@ -107,6 +107,12 @@ Traffic appears out of your sight (behind you or beyond the fog) and goes when i
 ![Town traffic](docs/images/traffic-town.png)
 ![An airliner overhead](docs/images/airliner-overhead.png)
 
+## Grass
+
+Real grass grows round you: tens of thousands of blades swaying in the wind, on grass ground only (not on roads, in towns, on the snow, sand or desert, in water or on a site's concrete). The world is endless, so the grass is a patch that follows you, about 70 m across at High quality, 45 m at Medium, none at Low; it's always the same grass when you come back. `?grass=off` turns it off.
+
+![Grass](docs/images/grass.png)
+
 ## Mountains and ski resorts
 
 **Mountain ranges** run down the middle of every continent: ridged peaks up to about 1,800 m (slopes like the Alps: half steeper than 28 degrees, crags past 60), snow above the snowline (100 m), bare rock on the steep faces. Nobody builds a town up there, rivers rise in the foothills, and highways stop at the edge of a range the way they stop at the coast, so you go round by the low ground at its ends, or over the top on foot, by helicopter or on skis. Railways and petrol stations stop there too. Up a mountain the view opens out for miles.

@@ -37,6 +37,7 @@ import { siteItems } from './sites.js';
 import { Humans } from './humans.js';
 import { Traffic } from './traffic.js';
 import { Skiing } from './ski.js';
+import { Grass } from './grass.js';
 import { resortFor } from './skiplan.js';
 
 // ---------------------------------------------------------------- settings
@@ -83,6 +84,7 @@ function cycleSky() {
   skyName = names[(names.indexOf(skyName) + 1) % names.length];
   sky.setMode(skyName);
   far.setSky(skyName);
+  if (grass) grass.setSky(skyName);
   localStorage.setItem('zrt-sky', skyName);
 }
 
@@ -113,6 +115,9 @@ const fx = new FX(scene, world);
 // the land seen from high up (a jet, a climbing airliner): far.js
 const far = new FarView(world, scene);
 far.setSky(skyName);
+// grass round you (grass.js) - off at Low quality, or with ?grass=off
+const grass = params.get('grass') === 'off' ? null : new Grass(world, chunks, scene);
+if (grass) grass.setSky(skyName);
 // airliners crossing high overhead, now and then (scenery: overhead.js)
 const overhead = new Overhead(scene, seed);
 let range = 0, holeX = 0, holeZ = 0;
@@ -1583,6 +1588,7 @@ function frame() {
   sky.update(dt, camera);
   chunks.faceMat.uniforms.time.value = time;   // animates the rivers
   overhead.update(paused || gameOver ? 0 : dt, camera, skyName === 'night', scene.fog.color);
+  if (grass) { const gp = focusPos(); grass.update(gp.x, gp.z, time, qualityName); }
   renderer.render(scene, camera);
 
   placesT -= dt; railT -= dt; countryT -= dt;
