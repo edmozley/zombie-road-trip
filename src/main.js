@@ -325,6 +325,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit3') { qualityName = 'high'; applyQuality(); hud.message('Quality: HIGH'); }
   if (e.code === 'Digit4' && onFoot) selectWeapon(WEAPON_ORDER[3]);
   if (e.code === 'Digit5' && onFoot) selectWeapon(WEAPON_ORDER[4]);
+  if (e.code === 'Digit6' && onFoot) selectWeapon(WEAPON_ORDER[5]);
 });
 // mouse wheel cycles weapons on foot
 addEventListener('wheel', (e) => { if (golf.on) golf.clubStep(e.deltaY > 0 ? 1 : -1); else if (onFoot && !shop.open && !gameOver) cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
@@ -335,7 +336,9 @@ renderer.domElement.addEventListener('mousedown', (e) => {
   // on foot, the first click captures the mouse for aiming (and doesn't fire)
   if (onFoot && !gameOver && document.pointerLockElement !== renderer.domElement) { lockMouse(); return; }
   if (e.button === 0) mouseFire = true;
+  if (e.button === 2 && onFoot && WEAPONS[player.inv.current].scope) scoped = true;     // the scope, while held
 });
+addEventListener('mouseup', (e) => { if (e.button === 2) scoped = false; });
 // Mouse look on foot: x turns, y looks up and down.
 // TRAP: heading grows to the LEFT (forward = (sin h, cos h) and local +x is
 // the left side), so moving the mouse right must DECREASE it.
@@ -343,8 +346,9 @@ const MOUSE_SENS = 0.0024;
 addEventListener('mousemove', (e) => {
   if (golf.on) { if (document.pointerLockElement === renderer.domElement) golf.aimBy(-e.movementX * 0.0015); return; }
   if (!onFoot || document.pointerLockElement !== renderer.domElement || player.health <= 0) return;
-  player.heading -= e.movementX * MOUSE_SENS;
-  player.pitch = Math.max(-0.9, Math.min(0.75, player.pitch - e.movementY * MOUSE_SENS));
+  const sens = MOUSE_SENS * (scoped ? camera.fov / 70 : 1);      // through a scope, the mouse is finer
+  player.heading -= e.movementX * sens;
+  player.pitch = Math.max(-0.9, Math.min(0.75, player.pitch - e.movementY * sens));
 });
 function lockMouse() {
   const p = renderer.domElement.requestPointerLock();
@@ -969,7 +973,7 @@ function jitter(dir, spread, out) {
   const a = Math.random() * Math.PI * 2, r = spread * Math.sqrt(Math.random());
   return out.copy(dir).addScaledVector(_u, Math.cos(a) * r).addScaledVector(_v, Math.sin(a) * r).normalize();
 }
-const LASER = [1, 0.25, 0.85], PELLET = [1, 0.85, 0.5];
+const LASER = [1, 0.25, 0.85], PELLET = [1, 0.85, 0.5], RIFLE = [1, 1, 0.85];
 // Is there a clear line from `from` to a zombie's chest? (auto/assisted aim
 // and the car's turret mustn't lock on to zombies behind buildings)
 const _los = new THREE.Vector3();
@@ -1025,6 +1029,17 @@ function footShoot(dt) {
     if (dragon.rayHit(_o, _c, reach) !== null) dragon.hit(w.damage);
     _end.copy(_o).addScaledVector(_c, reach);
     fx.tracer(_muzzle, _end, LASER, 0.14);
+    return;
+  }
+  if (w.pierce) {
+    // a rifle round goes on through the first few zombies in line, up to a wall
+    const reach = chunks.rayBlock(_o, _c, w.range), hits = zombies.rayHitAll(_o, _c, reach).slice(0, w.pierce);
+    for (const h of hits) zombies.hit(h.z, h.head ? w.head : w.damage, _c.x * w.knock, 3, _c.z * w.knock);
+    const dh = dragon.rayHit(_o, _c, reach);
+    if (dh !== null) dragon.hit(w.damage * 3);
+    _end.copy(_o).addScaledVector(_c, hits.length === w.pierce ? hits[hits.length - 1].t : reach);
+    fx.tracer(_muzzle, _end, RIFLE, 0.12);
+    shake = Math.max(shake, 0.12);
     return;
   }
   const n = w.kind === 'spread' ? w.pellets : 1;
@@ -1120,7 +1135,24 @@ let wasCockpit = null;
 // looking where you aim. It's pulled in if a wall is in the way, so it never
 // ends up inside a building (which would fill the screen with black faces).
 const _head = new THREE.Vector3(), _aim = new THREE.Vector3(), _cam = new THREE.Vector3();
+// the sniper rifle's scope (right mouse, held): you look down it from your eye, zoomed
+let scoped = false;
 function footCamera(dt) {
+  const w = WEAPONS[player.inv.current];
+  if (scoped && (!w.scope || player.health <= 0)) scoped = false;
+  player.scoped = scoped;
+  document.getElementById('scope').classList.toggle('hidden', !scoped);
+  if (scoped) {
+    wasCockpit = 'scope';
+    const fov = 70 / w.scope;
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.near = 0.1; camera.updateProjectionMatrix(); }
+    const h = player.heading, p = player.pitch;
+    _aim.set(Math.sin(h) * Math.cos(p), Math.sin(p), Math.cos(h) * Math.cos(p));
+    camera.position.set(player.pos.x, player.pos.y + 1.62, player.pos.z).addScaledVector(_aim, 0.4);
+    _look.copy(camera.position).addScaledVector(_aim, 40);
+    camera.lookAt(_look);
+    return;
+  }
   if (wasCockpit !== 'foot') {
     wasCockpit = 'foot';
     car.setCockpit(false);
@@ -1473,7 +1505,7 @@ function frame() {
     } else if (!deadShown && car.health <= 0) { deadShown = true; hud.message('WRECKED — press R, or E to get out', 9999); }
     else if (!deadShown && car.fuel <= 0 && car.speed < 0.5) { deadShown = true; hud.message('OUT OF PETROL — press R, or E to get out', 9999); }
   }
-  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || !!riding || !!flights.flight || !!golf.on || skiing.active || gameOver || shop.open || missions.open || player.health <= 0);
+  document.getElementById('crosshair').classList.toggle('hidden', !onFoot || scoped || !!riding || !!flights.flight || !!golf.on || skiing.active || gameOver || shop.open || missions.open || player.health <= 0);
   if (!flights.flight && !golf.on) findShop(); else nearShop = null;
   findDesk();
   nearSOS = started && onFoot && !golf.on && !seat && player.health > 0 ? humans.helpable(player.pos.x, player.pos.z, zombies) : null;
@@ -1616,7 +1648,7 @@ addEventListener('resize', () => {
 // handy for debugging from the console
 // fire one shot of the current weapon now (testing: headless runs few frames)
 const fireOnce = () => { input.fire = true; footShoot(1); input.fire = false; };
-window.zrt = { skiing, dragon, humans, animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland, golf, CLUBS, satnav, teleportTo, begin, seat: () => seat, takeSeat, setZombieMode,
+window.zrt = { skiing, dragon, scope: (b) => { scoped = b; }, humans, animals, events, shows, flights, far, autoland: () => autoland, toggleAutoland, golf, CLUBS, satnav, teleportTo, begin, seat: () => seat, takeSeat, setZombieMode,
   // testing: play hole n of the nearest golf course, as if you'd walked onto its tee
   playHole: (n = 1) => {
     const p = focusPos(), ci = Math.floor(p.x / HIGHWAY), cj = Math.floor(p.z / HIGHWAY);

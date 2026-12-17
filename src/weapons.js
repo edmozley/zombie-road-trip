@@ -26,9 +26,12 @@ export const AMMO = {
   rounds:   { name: '5.56 rounds',     pack: 60, price: 45 },
   grenades: { name: 'Hand grenades',   pack: 3,  price: 75 },
   cells:    { name: 'Power cells',     pack: 12, price: 90 },
+  rifle:    { name: '.308 rounds',     pack: 10, price: 60 },
 };
 
-// kind: 'ray'     one hitscan shot (pistol, machine gun)
+// kind: 'ray'     one hitscan shot (pistol, machine gun, sniper rifle);
+//                 `pierce`: it goes on through that many zombies in line
+//                 `scope`: hold the right mouse button to look down a scope this many times closer
 //       'spread'  several pellets at once (shotgun)
 //       'beam'    passes through every zombie in line (laser)
 //       'throw'   a thrown grenade with a fuse and a blast
@@ -63,8 +66,14 @@ export const WEAPONS = {
     blurb: 'Military prototype, liberated from a base that no longer needs it. The beam goes through a whole queue of zombies.',
     stats: { damage: 1, rate: 0.35, range: 1, area: 0.6 },
   },
+  sniper: {
+    name: 'Sniper rifle', kind: 'ray', ammo: 'rifle', price: 1400,
+    damage: 4, head: 8, cooldown: 1.4, range: 500, spread: 0, knock: 22, pierce: 3, scope: 6,
+    blurb: 'Bolt action, with a 6x scope (hold the right mouse button). One shot drops anything, out to half a kilometre, and the round goes on through the next two in line.',
+    stats: { damage: 1, rate: 0.08, range: 1, area: 0.3 },
+  },
 };
-export const WEAPON_ORDER = ['pistol', 'shotgun', 'mg', 'grenade', 'laser'];
+export const WEAPON_ORDER = ['pistol', 'shotgun', 'mg', 'grenade', 'laser', 'sniper'];
 
 // ---------------------------------------------------------------- models
 // Each model is a list of [ax, ay, az, bx, by, bz, colour] segments.
@@ -150,6 +159,28 @@ const MODELS = {
     ringZ(0.03, 0.07, 0, 0.012, 6, C.gold);                          // pin ring
     return s;
   },
+  sniper() {
+    const { s, box, seg, tube, ringZ } = builder();
+    box(-0.03, -0.035, -0.12, 0.03, 0.04, 0.22, C.dark);           // receiver
+    tube(0, 0.01, 0.22, 1.02, 0.013, 8, C.steel);                    // the long barrel
+    ringZ(0, 0.01, 1.02, 0.02, 8, C.steel); ringZ(0, 0.01, 1.07, 0.02, 8, C.steel);   // muzzle brake
+    tube(0, 0.01, 1.02, 1.07, 0.02, 8, C.dark);
+    box(-0.028, -0.04, 0.22, 0.028, 0.0, 0.62, C.olive);             // fore-end
+    tube(0, 0.1, -0.06, 0.26, 0.022, 10, C.dark);                    // the scope
+    ringZ(0, 0.1, 0.3, 0.03, 10, C.glow); tube(0, 0.1, 0.26, 0.3, 0.03, 10, C.dark);   // objective lens
+    ringZ(0, 0.1, -0.1, 0.026, 10, C.dark); tube(0, 0.1, -0.1, -0.06, 0.026, 10, C.dark);
+    for (const z of [0.02, 0.18]) { seg([-0.02, 0.04, z], [-0.02, 0.078, z], C.steel); seg([0.02, 0.04, z], [0.02, 0.078, z], C.steel); }   // scope rings
+    seg([0, 0.122, 0.08], [0, 0.14, 0.08], C.steel); seg([0.022, 0.1, 0.08], [0.04, 0.1, 0.08], C.steel);   // turrets
+    seg([-0.03, 0.02, 0.02], [-0.07, 0.0, 0.0], C.steel); ringZ(-0.075, 0.0, 0.0, 0.01, 6, C.steel);         // bolt handle
+    box(-0.016, -0.1, 0.02, 0.016, -0.035, 0.1, C.dark);             // magazine
+    box(-0.015, -0.12, -0.12, 0.015, -0.035, -0.07, C.dark);         // grip
+    seg([-0.012, -0.05, -0.02], [-0.012, -0.07, 0.03], C.steel);     // trigger
+    box(-0.028, -0.09, -0.5, 0.028, 0.05, -0.12, C.olive);           // stock
+    seg([-0.028, 0.05, -0.36], [0.028, 0.065, -0.24], C.olive);      // cheek rest
+    seg([-0.028, -0.09, -0.5], [0.028, 0.05, -0.5], C.dark);         // butt pad
+    for (const x of [-0.02, 0.02]) seg([x, -0.04, 0.55], [x * 2, -0.06, 0.82], C.steel);   // bipod, folded
+    return s;
+  },
   laser() {
     const { s, box, seg, tube, ringZ } = builder();
     box(-0.035, -0.03, -0.2, 0.035, 0.07, 0.18, C.steel);         // body
@@ -188,7 +219,7 @@ export function newInventory() {
   return {
     cash: START_CASH,
     owned: new Set(['pistol']),
-    ammo: { '9mm': 48, shells: 0, rounds: 0, grenades: 0, cells: 0 },
+    ammo: { '9mm': 48, shells: 0, rounds: 0, grenades: 0, cells: 0, rifle: 0 },
     current: 'pistol',
   };
 }

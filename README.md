@@ -428,8 +428,14 @@ Every zombie is slower than you walk: if one gets you from behind, a few strides
 | Machine gun | £900 | 5.56, 60 for £45 | Hold the trigger |
 | Hand grenades | | 3 for £75 | Lobbed, 2.2 s fuse, kills everything within 7.5 m (you too) |
 | Laser rifle | £2,000 | power cells, 12 for £90 | The beam goes through every zombie in line |
+| Sniper rifle | £1,400 | .308, 10 for £60 | Bolt action, 1.4 s a shot; one shot drops anything out to 500 m, and the round goes through the next two in line. Hold the **right mouse button** for the 6x scope |
 
-On foot, switch weapons with **Q**, the mouse wheel or **1-5**. Shots stop at buildings, and auto-aim won't lock on to zombies you can't see.
+On foot, switch weapons with **Q**, the mouse wheel or **1-6**. Shots stop at buildings, and auto-aim won't lock on to zombies you can't see.
+
+**The sniper scope:** hold the right mouse button with the sniper rifle out and you look down it, 6x closer, with a red crosshair and range marks; the mouse moves finer while you're scoped. A round fired through it starts at your eye, so it goes straight down a line of zombies - on a slope, the line of fire doesn't follow the ground.
+
+![The sniper rifle](docs/images/sniper-rifle.png)
+![Through the scope](docs/images/sniper-scope.png)
 
 **Your kit is saved** in the browser (cash, weapons, ammo): the start screen shows what you've got, with **Forget** to start afresh. **Restart** after a game over also starts afresh; **Resurrect** keeps it.
 

@@ -213,7 +213,7 @@ export class Player {
   // low-poly body built once and moved onto its bones each frame), holding
   // the selected weapon out in front with both hands.
   draw(fx) {
-    if (!this.active) return;
+    if (!this.active || this.scoped) return;      // looking down a scope: you're behind the camera
     const cy = Math.cos(this.heading), sy = Math.sin(this.heading);
     const X = this.pos.x, Y = this.pos.y, Z = this.pos.z;
     const dead = this.health <= 0;

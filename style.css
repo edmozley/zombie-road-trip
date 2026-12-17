@@ -72,6 +72,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 @keyframes pulse { 50% { opacity: 0.3; } }
 
 /* ---- on foot ---- */
+/* the sniper rifle's scope: a round window, black outside, fine crosshairs and range marks */
+#scope { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 38vh, #000 38.3vh); }
+#scope::before, #scope::after { content: ''; position: absolute; background: rgba(255, 50, 40, 0.9); }
+#scope::before { left: 50%; top: 12vh; width: 1px; height: 76vh; }
+#scope::after { top: 50%; left: calc(50% - 38vh); height: 1px; width: 76vh; }
+#scope i { position: absolute; left: calc(50% - 3px); top: calc(50% + 4vh); width: 6px; height: 14vh; background: repeating-linear-gradient(rgba(255, 50, 40, 0.9) 0 2px, transparent 2px 3.5vh); }
 #crosshair { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; }
 #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #3ce8ff; box-shadow: 0 0 4px #3ce8ff; }
 #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
